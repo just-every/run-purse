@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.1 — 2026-11-30
+
+Release carries the site bundle.
+
+No database migrations are added in this release.
+
 ## 0.2.0
 
 The first release since 0.1.1 (25 Oct 2026). It carries the work landed on main since then and makes the hosted demo start.

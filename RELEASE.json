@@ -1,22 +1,8 @@
 {
-  "version": "0.2.0",
-  "previousVersion": "0.1.1",
-  "publicReleaseNotes": "Purse 0.2.0 adds an agent door with company money limits and named-person approvals, SAML sign-in, cross-team reviews, supplier tax and shipment records, deposits, travel requests, internal comments with search, and a Business that can run Purse with mail off. The hosted demo now starts in seconds: its sample suppliers are screened against a sample list instead of downloading the live screening list twelve times, and each published release redeploys the demo. Built with rer 0.2.140.",
-  "migrations": [
-    "migrations/core/0038_restore_history.sql",
-    "migrations/core/0039_comment_search.sql",
-    "migrations/core/0040_cross_team_reviews.sql",
-    "migrations/core/0041_supplier_tax.sql",
-    "migrations/core/0042_business_settings.sql",
-    "migrations/core/0043_business_people.sql",
-    "migrations/core/0044_agent_door.sql",
-    "migrations/core/0045_deposit_rule_authority.sql",
-    "migrations/core/0046_saml.sql",
-    "migrations/core/0047_budget_disposition.sql",
-    "migrations/core/0048_agent_artifact_erasure.sql",
-    "migrations/core/0049_agent_door_relay_upgrade.sql",
-    "migrations/core/0050_business_retired.sql"
-  ],
+  "version": "0.2.1",
+  "previousVersion": "0.2.0",
+  "publicReleaseNotes": "Release carries the site bundle.\n\nNo database migrations are added in this release.",
+  "migrations": [],
   "breaking": false,
-  "agentUpdateInstructions": "Retain the previous source and a private native export. Follow OPERATIONS.md for same-release recovery before upgrading; preserve existing migration bytes and installation secrets. The thirteen migrations 0038 to 0050 apply in order on the next deploy."
+  "agentUpdateInstructions": "Adopt v0.2.1 using the normal rer upgrade and retain existing configuration, customizations and the migration ledger. Apply pending migrations from earlier releases through rer."
 }
