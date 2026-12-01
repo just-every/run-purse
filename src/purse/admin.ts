@@ -15,7 +15,8 @@ export function administration(s: State, a: Actor, op: string, b: Data): Data | 
         for(const field of ['locations','costCentres','projects']){requireThat(Array.isArray(b[field])&&b[field].length>0&&b[field].length<=100,field+' requires 1–100 codes');requireThat(b[field].every((v:unknown)=>typeof v==='string'&&v.trim().length>0&&v.length<=200),field+' must contain nonempty names');requireThat(new Set(b[field]).size===b[field].length,field+' contains duplicates')}
         const timezone = Object.hasOwn(b, 'timezone') ? b.timezone || undefined : s.get('business:main')?.value.timezone;
         try { if (timezone) new Intl.DateTimeFormat('en-US',{timeZone:timezone}).format(); } catch { requireThat(false,'Use a valid IANA installation timezone'); }
-        const next = { timezone, name: text(b.name, 'Business name'), currencies, locations: b.locations ?? [], costCentres: b.costCentres ?? [], projects: b.projects ?? [] };
+        const next = { timezone, name: text(b.name, 'Business name'), currencies, locations: b.locations ?? [], costCentres: b.costCentres ?? [], projects: b.projects ?? [],
+            invoiceVarianceLimits: s.get('business:main')?.value.invoiceVarianceLimits };
         requireAdministrativeEdit(s, a, s.get('business:main')?.value, next);
         if (s.get('business:main')?.value.timezone !== timezone) pauseTravelReleaseRule(s, 'Business calendar changed; renew timed release consent');
         put(s, 'business', 'main', next);

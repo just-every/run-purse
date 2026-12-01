@@ -12,6 +12,26 @@ import { allowed, requirePermission } from './access';
 import { invoiceMatchEvidence, invoiceMatchSettings, saveInvoiceMatchPolicy } from './invoice-match-policy';
 import { receiptMatch } from './receipt-routing';
 
+function payableEvidenceHold(s: State, invoice: Data, order: Data) {
+    if (nativeDepositInvoice(invoice)) return 'Deposit bill terms and approval require the current exact-term owner rule and confirmed original';
+    if (!operationalOrder(s, order) || invoice.imported && !invoice.adoptedVia) return 'Native or explicitly adopted invoice evidence required';
+    if ((invoice.imported || invoice.supplierSubmission) && invoice.sourceConfirmation !== 'confirmed') return 'Confirm the private invoice original through a source-bound invoice reading before new cash-planning terms or approval';
+}
+
+export function payableApprovalHold(s: State, invoice: Data, payable: Data | undefined, rows: Data[], acceptPrice = false) {
+    return payableEvidenceHold(s, invoice, get(s, 'order', invoice.order))
+        ?? (payable?.approvedAt ? 'Approved cash-planning terms are immutable' : undefined)
+        ?? (!payable ? 'Record invoice date and payment terms first' : undefined)
+        ?? (invoice.disputed ? 'Resolve the invoice dispute before cash-planning approval' : undefined)
+        ?? (openInvoiceFlags(invoice).length ? 'Resolve invoice risk flags before cash-planning approval' : undefined)
+        ?? (invoice.exception || rows.some(d => (!acceptPrice && d.priceMismatch) || d.quantityMismatch || d.receiptShortfall || d.closedBalance || d.exception)
+            ? 'Resolve invoice discrepancies before cash-planning approval' : undefined);
+}
+
+export function recordPayableApproval(s: State, a: Actor, invoice: Data, payable: Data, reason: string) {
+    return recordApproval(s, a, 'approve-payable', invoice, payable, reason);
+}
+
 const automaticApprover = 'automatic-po-match';
 
 function approveMatchedPayable(s: State, a: Actor, invoice: Data, receipt?: string) {
@@ -88,9 +108,8 @@ export async function payables(s: State, a: Actor, op: string, b: Data, env?: Bi
     requirePermission(s, a, permission, invoice);
     requireThat(!invoice.nonPo, 'Non-PO bill terms come from the reviewed original and require the assigned approver', 409);
     const order = get(s, 'order', invoice.order);
-    requireThat(!nativeDepositInvoice(invoice), 'Deposit bill terms and approval require the current exact-term owner rule and confirmed original', 409);
-    requireThat(operationalOrder(s, order) && (!invoice.imported || invoice.adoptedVia), 'Native or explicitly adopted invoice evidence required', 409);
-    if (invoice.imported || invoice.supplierSubmission) requireThat(invoice.sourceConfirmation === 'confirmed', 'Confirm the private invoice original through a source-bound invoice reading before new cash-planning terms or approval', 409);
+    const evidenceHold = payableEvidenceHold(s, invoice, order);
+    requireThat(!evidenceHold, evidenceHold!, 409);
     requireThat(b.version === (old?.version ?? 0), 'Payable changed; reload', 409);
     requireThat(!old?.approvedAt, 'Approved cash-planning terms are immutable', 409);
     if (op === 'payable-terms') {
@@ -99,11 +118,9 @@ export async function payables(s: State, a: Actor, op: string, b: Data, env?: Bi
         put(s, 'payable', invoice.id, { invoice: invoice.id, ...entry, history: [...(old?.history ?? []), entry] });
         audit(s, a, op, invoice.id, entry);
     } else {
-        requireThat(old, 'Record invoice date and payment terms first', 409);
-        requireThat(!invoice.disputed, 'Resolve the invoice dispute before cash-planning approval', 409);
-        requireThat(!openInvoiceFlags(invoice).length, 'Resolve invoice risk flags before cash-planning approval', 409);
-        requireThat(!invoice.exception && !discrepancies(s, invoice.id, true).some(d => d.priceMismatch || d.quantityMismatch || d.receiptShortfall || d.closedBalance || d.exception), 'Resolve invoice discrepancies before cash-planning approval', 409);
-        recordApproval(s, a, op, invoice, old, text(b.reason, 'Approval reason'));
+        const hold = payableApprovalHold(s, invoice, old, discrepancies(s, invoice.id, true));
+        requireThat(!hold, hold!, 409);
+        recordPayableApproval(s, a, invoice, old!, text(b.reason, 'Approval reason'));
     }
     return get(s, 'payable', invoice.id);
 }

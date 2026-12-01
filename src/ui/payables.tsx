@@ -10,11 +10,12 @@ export function Payables({ data, mutate, openOrder }: { data: D; mutate: (op: st
         {data.invoice.some((i:D)=>i.maySetTerms||i.mayApprove)&&<Details label="Record bill terms and cash-planning approval">{data.invoice.filter((i: D) => (!i.imported||i.sourceConfirmation==='confirmed')&&(i.maySetTerms||i.mayApprove)).map((i: D) => {
             const p = data.payable.find((p: D) => p.invoice === i.id), o = data.order.find((o: D) => o.id === i.order);
             const riskHold = i.disputed || openInvoiceFlags(i).length > 0;
-            const matchHold = p?.automaticMatch && i.receiptMatch !== 'Ready for matching' ? i.receiptMatch : null;
+            const priceReview = data.discrepancies.some((row: D) => row.invoiceId === i.id && row.priceMismatch && !row.priceAccepted);
+            const matchHold = p?.approvedAt && i.receiptMatch !== 'Ready for matching' ? i.receiptMatch : null;
             return <section className="invoice" key={i.id}><h4>{i.reference} · {o.number} · {money(i.totalMinor, i.currency)}</h4>
                 {riskHold && <p role="alert">Cash-planning hold: resolve the invoice dispute and risk flags in the source PO.</p>}{p?.approvedAt ? <p>{riskHold || matchHold ? 'Historical approval held' : p.automaticMatch ? 'Automatically matched and approved for cash planning' : 'Approved for cash planning'} · {p.term} · Due {p.dueDate}{matchHold && <> · {matchHold}</>}</p> : <>{i.maySetTerms&&<Form label="Save bill terms" initial={{ invoice: i.id, version: p?.version ?? 0 }} onSubmit={b => mutate('payable-terms', b)}>
                     <Field label="Invoice date" name="invoiceDate" type="date" defaultValue={p?.invoiceDate ?? i.invoiceDate ?? ''}/><Field label="Payment term" name="term" options={paymentTerms.map(value => ({ value, label: value }))} defaultValue={p?.term ?? ''}/><Field label="Terms evidence" name="reason" defaultValue={p?.reason ?? ''}/>
-                </Form>}{p && <><p>Due {p.dueDate}{p.discountDate && <> · 2% discount through {p.discountDate}</>}</p>{i.mayApprove&&<Form label="Approve for cash planning" initial={{ invoice: i.id, version: p.version }} onSubmit={b => mutate('approve-payable', b)}><Field label="Cash-planning approval reason" name="reason"/></Form>}</>}
+                </Form>}{p && <><p>Due {p.dueDate}{p.discountDate && <> · 2% discount through {p.discountDate}</>}</p>{i.mayApprove&&(priceReview ? <p>Review the price variance in the invoice exception work queue.</p> : <Form label="Approve for cash planning" initial={{ invoice: i.id, version: p.version }} onSubmit={b => mutate('approve-payable', b)}><Field label="Cash-planning approval reason" name="reason"/></Form>)}</>}
                 {i.mayRecheckMatch && !riskHold && i.receiptMatch === 'Ready for matching' &&
                     <Form label="Recheck automatic match" onSubmit={() => mutate('invoice-match-evaluate', { invoice: i.id, reading: i.confirmedReading })}>{null}</Form>}</>}
             </section>;

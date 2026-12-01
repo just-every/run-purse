@@ -47,6 +47,11 @@ export function purchasingProjection(s: State, a: Actor) {
     const orders = all(s, 'order').filter(order => allowed(s, a, 'po.read', order));
     const invoices = all(s, 'invoice').filter(invoice => allowed(s, a, 'invoice.read', invoice));
     const requestIds = new Set(requests.map(request => request.id)), orderIds = new Set(orders.map(order => order.id)), invoiceIds = new Set(invoices.map(invoice => invoice.id));
+    const invoiceDiscrepancies = discrepancies(s).filter(row => invoiceIds.has(row.invoiceId));
+    const varianceInvoices = new Set(invoiceDiscrepancies.filter(row => row.priceMismatch).map(row => row.invoiceId));
+    const acceptedVariances = new Set(invoiceDiscrepancies.filter(row => row.priceAccepted).map(row => row.invoiceId));
+    const varianceReviews = new Set(all(s, 'invoiceException').filter(record => varianceInvoices.has(record.invoice)
+        && canReadRecord(s, a, 'invoiceException', record)).map(record => record.invoice));
     const data: Data = {
         request: requests.map(request => {
             const allocated = ordersForRequest(s, request.id).filter(order => order.sourceRequests);
@@ -66,7 +71,8 @@ export function purchasingProjection(s: State, a: Actor) {
             mayManageReceipt: allowed(s, a, 'procurement.manage', order), mayReassignReceipt: ['issued','adopted'].includes(order.status) && mayReceive(s, a, order) && allowed(s, a, 'receive', order),
             mayManagePurchasing: allowed(s, a, 'procurement.manage', order),
             mayAuthorizeSupplierInvoices:entityId(order)==='main' && a.owner, mayReadSupplierThread: allowed(s,a,'procurement.manage',order) || (s.get('request:'+order.request)?.value.requester === a.id && allowed(s,a,'po.read',order)), mayIssue: allowed(s, a, 'po.issue', order), supplierInitial: Boolean(!order.sourceRequests && entityId(order)==='main' && !order.imported && !order.adoption && order.issuedAt && !s.get('revision:'+order.request+':'+order.revision)?.value.amends && !order.cancellation), supplierChange: Boolean(!order.imported && !order.adoption && (s.get('revision:'+order.request+':'+order.revision)?.value.amends || order.cancellation)), positions: order.lines.map((line: Data) => ({ line: line.id, ...linePosition(s, order.id, line), ...(line.service ? servicePosition(s, order, line) : {}) })) })),
-        invoice: invoices.map(invoice => ({ ...publicEvidence(invoice), ...(nativeDepositInvoice(invoice)?{depositEligible:depositApprovalEligible(s,invoice),mayEvaluateDeposit:!invoice.paymentApproval && allowed(s,a,'payable.approve',invoice)}:{}), creditVersion: creditInvoiceVersion(s,invoice), creditAppliedMinor: invoiceCreditApplied(s,invoice.id), receiptMatch: receiptMatch(s, invoice), matchingException: discrepancies(s).find(d => d.invoiceId === invoice.id && d.exception === 'Invoice exceeds received service value')?.exception,
+        invoice: invoices.map(invoice => ({ ...publicEvidence(invoice), ...(nativeDepositInvoice(invoice)?{depositEligible:depositApprovalEligible(s,invoice),mayEvaluateDeposit:!invoice.paymentApproval && allowed(s,a,'payable.approve',invoice)}:{}), creditVersion: creditInvoiceVersion(s,invoice), creditAppliedMinor: invoiceCreditApplied(s,invoice.id), receiptMatch: receiptMatch(s, invoice), matchingException: invoiceDiscrepancies.find(d => d.invoiceId === invoice.id && d.exception === 'Invoice exceeds received service value')?.exception,
+            ...(varianceReviews.has(invoice.id) ? { priceVarianceAccepted: acceptedVariances.has(invoice.id) } : {}),
             maySetTerms: !invoice.nonPo && !nativeDepositInvoice(invoice) && allowed(s, a, 'payable.terms', invoice), mayApprove: !invoice.nonPo && !nativeDepositInvoice(invoice) && allowed(s, a, 'payable.approve', invoice),
             mayRecheckMatch: !invoice.nonPo && !a.agent && allowed(s, a, 'payable.approve', invoice) && invoiceMatchSettings(s).enabled &&
                 Boolean(invoiceMatchEvidence(s, invoice, get(s, 'order', invoice.order))),
@@ -75,7 +81,7 @@ export function purchasingProjection(s: State, a: Actor) {
         receipt: all(s, 'receipt').filter(receipt => orderIds.has(receipt.order)),
         orderClosure: all(s, 'orderClosure').filter(closure => orderIds.has(closure.order)),
         quoteAward: all(s, 'quoteAward').filter(award => requestIds.has(award.request) && (!award.rfq || allowed(s, a, 'rfq.read', award))),
-        discrepancies: discrepancies(s).filter(discrepancy => invoiceIds.has(discrepancy.invoiceId)),
+        discrepancies: invoiceDiscrepancies,
     };
     for (const kind of ['revision', 'decision', 'quote', 'commitment']) data[kind] = all(s, kind).filter(record => requestIds.has(record.request)
         && allowed(s, a, 'request.read', record) && (kind !== 'quote' || !record.rfq || allowed(s, a, 'rfq.read', record)));

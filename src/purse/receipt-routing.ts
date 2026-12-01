@@ -1,6 +1,6 @@
 import { operationalOrder } from './adoption-position';
 import { accessGrants, allowed, all, audit, get, put, requirePermission, requireThat, text, uid, type Actor, type Data, type State } from './types';
-import { discrepancies, linePosition } from './orders';
+import { discrepancies, hasMatchingException, linePosition } from './orders';
 
 const memberActor = (email: string): Actor => ({ id: '', email, owner: false, dev: false, session: '', version: 0 });
 export const activeReceiver = (s: State, email: string, order: Data) => allowed(s, memberActor(email), 'receive', order);
@@ -72,7 +72,7 @@ export function receiptMatch(s: State, invoice: Data) {
     if (invoice.depositKind === 'deposit') return 'Two-way deposit match; no goods receipt required';
     if (invoice.imported && !invoice.adoptedVia) return 'Imported historical evidence; PO not adopted';
     const rows = discrepancies(s, invoice.id);
-    return rows.some(d=>d.receiptShortfall) ? 'Held for receipt' : rows.some(d=>d.priceMismatch||d.quantityMismatch||d.closedBalance||d.exception) ? 'Matching exception' : 'Ready for matching';
+    return rows.some(d=>d.receiptShortfall) ? 'Held for receipt' : rows.some(hasMatchingException) ? 'Matching exception' : 'Ready for matching';
 }
 
 /** Operational receiving state only; invoice identities and evidence stay private. */

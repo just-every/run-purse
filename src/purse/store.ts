@@ -55,6 +55,11 @@ for (const [k, r] of after) {
         const source=after.get('nativeApprovalOperator:'+r.value.outOfOffice.from)?.value;
         q.push(db.prepare("INSERT INTO p_guard SELECT CASE WHEN EXISTS(SELECT 1 FROM oa_operators WHERE id=? AND version=? AND status='active') THEN 1 ELSE 0 END").bind(source?.id??'',source?.version??0));
     }
+    if (r.kind === 'invoiceException' && r.value.priceVarianceHistory?.length > (before.get(k)?.value.priceVarianceHistory?.length ?? 0)
+        && r.value.priceVarianceHistory.at(-1).stage === 'second') {
+        const first = r.value.priceVarianceHistory.at(-2);
+        q.push(db.prepare("INSERT INTO p_guard SELECT CASE WHEN EXISTS(SELECT 1 FROM oa_operators WHERE id=? AND version=? AND status='active') THEN 1 ELSE 0 END").bind(first.actor, first.operatorVersion));
+    }
     if(r.kind==='request' && r.value.budgetDisposition && r.value.budgetDisposition.id!==before.get(k)?.value.budgetDisposition?.id) {const d=r.value.budgetDisposition;q.push(db.prepare("INSERT INTO p_budget_disposition_authority(disposition,actor,operator_version) SELECT ?,id,version FROM oa_operators WHERE id=? AND version=? AND role='owner' AND status='active'").bind(d.id,a.id,a.version));}
     if(r.kind==='order' && r.value.budgetDisposition && ![...before.values()].some(row=>row.kind==='commitment'&&row.value.disposition===r.value.budgetDisposition.id) && ['prepared','issued'].includes(r.value.status)) {const d=r.value.budgetDisposition;q.push(db.prepare("INSERT INTO p_guard SELECT CASE WHEN EXISTS(SELECT 1 FROM p_budget_disposition_authority p JOIN oa_operators o ON o.id=p.actor WHERE disposition=? AND o.id=? AND o.version=p.operator_version AND o.version=? AND o.status='active' AND o.role='owner') THEN 1 ELSE 0 END").bind(d.id,d.actor,d.operatorVersion));}
     if(r.kind==='supplierTaxReview' && !before.has(k)) q.push(db.prepare("INSERT INTO p_supplier_tax_authority(review,actor,operator_version) SELECT ?,id,version FROM oa_operators WHERE id=? AND version=? AND role='owner' AND status='active'").bind(r.id,a.id,a.version));

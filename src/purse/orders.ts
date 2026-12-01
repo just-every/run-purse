@@ -210,12 +210,16 @@ export function discrepancies(s: State, invoiceId?: string, exact = false) {
             const withinQuantity = (available: number) => match && withinMatchTolerance(available - priorInvoiced, x.q, match.quantityBps);
             const billedLine = match?.lines.find(line => line.line === x.line);
             const priceMismatch = match ? !billedLine || !withinMatchTolerance(l.unitMinor, billedLine.unitMinor, match.priceBps) : x.amountMinor !== x.orderedMinor;
+            const variance = s.get('invoiceException:' + i.id)?.value.priceVarianceHistory?.at(-1);
+            const priceAccepted = !service && priceMismatch && ['single', 'second'].includes(variance?.stage)
+                && Boolean(payable?.approvedAt && payable.approvedMinor === i.totalMinor
+                    && payable.approvedBy === variance.actor && payable.approvalReason === variance.reason);
             return {
                 invoiceId: i.id, orderId: o.id, lineId: l.id, invoice: i.reference,
                 exception: i.exception ?? (openInvoiceFlags(i).length ? 'Unresolved invoice risk flags' :
                     unavailableOriginal ? 'Confirmed AP invoice original is unavailable' : service && !valueMatch ? 'Invoice exceeds received service value' : null),
                 order: o.number, line: l.description, currency: i.currency, invoiceMinor: x.amountMinor, expectedMinor: x.orderedMinor,
-                priceMismatch: !service && priceMismatch,
+                priceMismatch: !service && priceMismatch, priceAccepted,
                 closedBalance: position.closed > 0 && totalInvoiced > currentLine.q - position.closed,
                 quantityMismatch: !service && (totalInvoiced > currentLine.q && !withinQuantity(currentLine.q) ||
                     Boolean(match && (position.cancelled || position.closed) && totalInvoiced > currentLine.q - position.cancelled - position.closed)),
@@ -223,4 +227,8 @@ export function discrepancies(s: State, invoiceId?: string, exact = false) {
             };
         });
     });
+}
+
+export function hasMatchingException(row: Data): boolean {
+    return row.priceMismatch && !row.priceAccepted || row.quantityMismatch || row.receiptShortfall || row.closedBalance || Boolean(row.exception);
 }
