@@ -109,13 +109,20 @@ export async function seedDemo(env: Bindings, { ownerEmail, now }: { ownerEmail:
   await policy('Marketing · October', 'Marketing', owner.email, '10,000.00', '18,500.00')
   await policy('Engineering · October', 'Engineering', owner.email, '15,000.00', '32,000.00')
   await policy('Facilities · October', 'Facilities', owner.email, '10,000.00', '22,000.00')
+  for (const [costCentre, approver, budgetAmount] of [['Marketing', carla.email, '8,000.00'], ['Engineering', sam.email, '40,000.00']]) {
+    await on(at(-28, '12:00'), owner, 'policy', {
+      name: costCentre + ' office furniture', currency: 'USD', category: 'Furniture', project: '*', costCentre,
+      approver, budgetAmount, limitAmount: '5,000.00', splitDepartmentApprovals: true,
+      budgetPeriod: { from: date(-30), through: date(90) },
+    })
+  }
 
   // Slack and Teams post requests through integration tokens, each bound to its requester.
   const tokens: Data[] = []
   const integration = (name: string, p: { email: string; actor: Actor }) => { const t = { id: crypto.randomUUID(), name, requester: p.actor.id, requesterEmail: p.email }; tokens.push(t); return t }
   const anaSlack = integration('Slack', ana), jamalSlack = integration('Slack', jamal), nikhilTeams = integration('Teams', nikhil)
 
-  type Line = { description?: string; catalogue?: string; quantity: string; unitAmount?: string; category?: string; project: string }
+  type Line = { description?: string; catalogue?: string; quantity: string; unitAmount?: string; category?: string; project: string; allocations?: { costCentre: string; project: string; basisPoints: number }[] }
   async function request(when: number, by: { actor: Actor }, title: string, s: string, need: number, location: string, team: string, lines: Line[], extra: Data = {}, via?: Data) {
     const r = await on(when, by.actor, 'request', { title, supplier: s, currency: 'USD', needDate: date(need), location, costCentre: team, lines: lines.map(l => ({ ...l, project: l.project || team })), freightAmount: '0', taxAmount: '0', terms: 'Supplier quote, net 30 from invoice', ...extra })
     if (!via) return r
@@ -183,7 +190,12 @@ export async function seedDemo(env: Bindings, { ownerEmail, now }: { ownerEmail:
   await raise(at(0, '10:15'), palletLabels)
   const giveaways = await request(at(0, '10:19'), ana, 'Giveaways for the Gulf Coast Outdoor Expo, 300 water bottles.', gulfpromo, 20, 'Austin, TX', 'Marketing', [{ description: 'Insulated water bottle, Redbud logo', quantity: '300', unitAmount: '6.54', category: 'Event materials', project: 'Marketing' }], { freightAmount: '100.00', terms: 'Gulf Coast Promo quote GCP-4471, net 30' }, anaSlack)
   await submit(at(0, '10:19'), ana, giveaways)
-  const desks = await request(at(0, '10:23'), luis, "Eight standing desks for the Austin office; Marketing's half is these four.", brazos, 14, 'Austin, TX', 'Marketing', [{ description: 'Electric standing desk, 60 × 30 in', quantity: '4', unitAmount: '412.00', category: 'Furniture', project: 'Marketing' }], { terms: 'Brazos quote BOF-2208; delivery Tue ' + date(14) })
+  const signs = await request(at(0, '10:21'), ana, 'Wayfinding signs for the Expo booth.', hillcountry, 18, 'Austin, TX', 'Marketing', [{ description: 'Freestanding wayfinding sign', quantity: '4', unitAmount: '412.00', category: 'Event materials', project: 'Marketing' }], {}, anaSlack)
+  await submit(at(0, '10:22'), ana, signs)
+  const desks = await request(at(0, '10:23'), luis, 'Eight standing desks for the Austin office, split equally between Marketing and Engineering.', brazos, 14, 'Austin, TX', 'Marketing', [{
+    description: 'Electric standing desk, 60 × 30 in', quantity: '8', unitAmount: '412.00', category: 'Furniture', project: 'Marketing',
+    allocations: ['Marketing', 'Engineering'].map(department => ({ costCentre: department, project: department, basisPoints: 5000 })),
+  }], { terms: 'Brazos quote BOF-2208; delivery Tue ' + date(14) })
   await submit(at(0, '10:24'), luis, desks)
   const filters = await request(at(0, '10:27'), megan, 'Replacement filters for the Austin HVAC.', grainger, 3, 'Austin, TX', 'Facilities', [{ catalogue: filter, quantity: '12', project: 'Facilities' }])
   await submit(at(0, '10:27'), megan, filters)

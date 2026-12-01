@@ -92,7 +92,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "8fd2d217347b2d5912800470818796ef464d9e7bef28356a4c97a000f8198d9e",
+      "sha256": "bf586a6d229bc37b812bd9929d4de51f5253ee45170231d104531e768ea1ebac",
       "executable": false
     },
     "agent-surface.json": {
@@ -124,7 +124,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "680fd7d2b0a414f6849f05298ea6e2390c91a5ee07542283beb12b50b2005b09",
+      "sha256": "921b747ce84b8d654d3979c4768c8fc4d6097b57b48e3a5ed2f37dff983ae0a9",
       "executable": false
     },
     "DEMO.md": {
@@ -1364,7 +1364,7 @@
       "executable": false
     },
     "src/demo.ts": {
-      "sha256": "237f1da16c7d4db3ad5d4e2820c422dd751fa95ca0bdfd98c84d369e0af0ee15",
+      "sha256": "6bceada9ec946da522af8bb3424a2c7b724f87c64fbe22aef2c5671a1b58c07d",
       "executable": false
     },
     "src/dev-personas.ts": {
@@ -5840,7 +5840,7 @@
       "executable": false
     },
     "tests/demo-seed.test.mjs": {
-      "sha256": "1a75fa4035abdf832af0b836fd4b4fe96e00ee77a7216efdf4a65388f54d4c6d",
+      "sha256": "0b66397836b74c0db97906d6de05cd7c1afe57150f17d8a7a9898d35af4d8e10",
       "executable": false
     },
     "tests/demo-worker.ts": {
