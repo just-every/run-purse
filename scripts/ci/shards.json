@@ -57,7 +57,7 @@
     ["tests/browser-identity.mjs", "--width=1440"]
   ],
   "23": [
-    ["tests/browser.mjs", "--width=390", "--journey=payables"]
+    ["tests/browser.mjs", "--width=1440", "--journey=payables"]
   ],
   "24": [
     ["tests/browser.mjs", "--width=390", "--journey=po-documents"]

@@ -768,7 +768,7 @@
       "executable": false
     },
     "scripts/ci/shards.json": {
-      "sha256": "d7859d08187b59c2dc227157d455219fbf17d9a2097e60976dfd95f04b31fdd2",
+      "sha256": "f3f7cc1f4368cbf769cd43c681a0aba2598faf1719aff0e268507f00a50cce90",
       "executable": false
     },
     "scripts/ci/test-budget.mjs": {
