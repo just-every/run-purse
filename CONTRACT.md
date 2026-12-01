@@ -538,7 +538,7 @@ part, "contract, not yet in code" is the target only.
 | 10 | Received-not-billed accrual posted as a reversing journal | REPORT-004 | contract, not yet in code |
 | 11 | Moved from Procurify with open POs adopted under their own numbers, not re-sent | IMPORT-001, IMPORT-003 | partly: `src/purse/imports.ts`; `src/purse/import-mapping.ts`; `tests/purse.test.mjs` P13 |
 | 11 | Suppliers, approval routes, budgets and history brought over; bills linked to the POs already in QuickBooks | IMPORT-001, BUDGET-002, IMPORT-004 | partly: suppliers and history by reviewed CSV (PUR-013, code); budgets and ledger links are contract |
-| 11 | Also moves in from Coupa, Precoro and spreadsheets | IMPORT-002, PUR-013 | partly: spreadsheets by reviewed CSV move-in `src/purse/imports.ts` (code); Coupa and Precoro importers are contract |
+| 11 | Also moves in from Coupa, Precoro and spreadsheets | IMPORT-002, PUR-013 | partly: Coupa Supplier Information profiles and mapped spreadsheet CSV through `src/purse/imports.ts`; Precoro is contract |
 
 ## Backup and upgrade
 
@@ -559,8 +559,8 @@ STOCK-001, PO-010, SUPPLIER-007, SUPPLIER-005, CATALOG-001, SUPPLIER-003, SUPPLI
 | Clauses | Done | Partial | Missing | Total |
 | --- | ---: | ---: | ---: | ---: |
 | Published | 17 | 0 | 0 | 17 |
-| Target and push further | 37 | 51 | 22 | 110 |
-| All | 54 | 51 | 22 | 127 |
+| Target and push further | 37 | 52 | 21 | 110 |
+| All | 54 | 52 | 21 | 127 |
 
 | Clause | Title | Kind | Status | Evidence | Gap |
 | --- | --- | --- | --- | --- | --- |
@@ -661,7 +661,7 @@ STOCK-001, PO-010, SUPPLIER-007, SUPPLIER-005, CATALOG-001, SUPPLIER-003, SUPPLI
 | `API-001` | Public API, webhooks and automation | target | partial | `src/purse/api.ts`; `API.md`; `tests/purse.test.mjs` P17 | General API keys, OpenAPI and webhooks absent; INTAKE-007 supplies create-request-only tokens |
 | `SEARCH-001` | Search across purchasing records | target | done | `tests/search.test.mjs`; `tests/browser-search.mjs`; `tests/browser-search-scale.mjs`; `tests/browser.mjs` | Indexed current native and inert imported records, scoped exact source opens, currency/date/coding filters and private document text |
 | `IMPORT-001` | Procurify migration | target | partial | `src/purse/imports.ts`; `public/fixtures/procurify-shape.csv`; `tests/purse.test.mjs` P13; Fixture-qualified multi-line request, PO and invoice identities, inert source header and line definitions and values, source-row provenance, independent supplier and period reconciliation by currency, reviewed no-write preview, changed-input refusal, bounded idempotent resume, conflict-preserving undo, legacy supplier redaction, erasure and restored-batch custody: `tests/procurify-lines.test.mjs` — “Reviewed historical multi-line migration reconciles exact source identities, stays inert and continues safely through undo, restore and erasure”. Native web review, retained history, resume and undo: `tests/browser-procurify-lines.mjs` — historical import public web journey at 1440 with changed screens and phone smoke at 390. Legacy CSV behaviour: `tests/purse.test.mjs` P13. | Real Procurify export and API adapter, deposits, comments, travel requests, approval pools, custom fields, split allocations, vendor approval routing, pending vendor requests, purchaser variance limits and item-level decisions absent |
-| `IMPORT-002` | Coupa, Precoro and spreadsheet migration | target | missing |  | Coupa, Precoro and spreadsheet-template importers not built |
+| `IMPORT-002` | Coupa, Precoro and spreadsheet migration | target | partial | The configured Coupa Supplier Information CSV has reviewed supplier profiles with duplicate checks, source-only field reporting, byte-exact download, overlapping-batch replay, installation isolation, restore, resume and conflict-preserving undo. See `src/purse/coupa-supplier-import.ts`, `tests/coupa-supplier-import.test.mjs`, `tests/browser-coupa-supplier-import.mjs` and `docs/move-in.md`. | Coupa purchasing history, Precoro, the dedicated spreadsheet template, ledger vendor pulls and protected-data move-in remain open. |
 | `IMPORT-003` | Adopting open POs without re-sending | target | done | Owner exact-source review and 10 ordered/4 received/2 billed adoption; no mail or invented approval; original-number search/print/reading; receive 3 and match original-number invoice; imported budget/remainder, deposit credit once, AP/report sources, private originals/source-bound confirmation and duplicate/balance holds; native amendment/cancellation approval, collision-free numbering and archive validation: `tests/order-adoption.test.mjs` — “IMPORT-003 owner reviews source 10/4/2 balances, adopts without mail, receives three, confirms original-number invoices and preserves approval, budget, deposit, cash and archive lineage”. Supplier/currency unreceived-only replacement with old liabilities/credits retained: same file — “IMPORT-003 supplier and currency replacement approves only the unreceived remainder and retains old receipts, invoices, prepaid credits and cash in their source currency”. Both-width owner adoption/receiver/private original/report/change/deposit/cash screens: `tests/browser-order-adoption.mjs` — “orderAdoptionJourney”; actual built product and CLI export/import with continued receiving: `tests/browser-import-adoption.mjs` — “restoredOrderAdoption”. | |
 | `IMPORT-004` | Existing ledger records keep their ledger identity | target | missing |  | Ledger-ID matching and first-sync linking not built |
 | `AUDIT-001` | Audit log and approval evidence | target | done | `src/purse/audit-log.ts`; `src/purse/requests.ts`; `src/ui/audit-log.tsx`; `tests/audit-log.test.mjs`; `tests/browser-audit-log.mjs` |  |

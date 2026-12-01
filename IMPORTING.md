@@ -15,7 +15,7 @@ Before moving a department:
 
 The original documented shape keeps one line per historical request or order record. The multi-line extension below preserves that path. Source keys and reference fields are exact strings, including leading and trailing whitespace, scoped by source kind under `procurify`; duplicate records must agree. CSV quoting is strict: a closing quote must be followed by a delimiter, row end or end of file; malformed quotes are refused before a plan is created. A changed record under the same source key is a conflict, not a silent overwrite. Dates and original statuses remain in original custody and mapping decisions. `code` records retain their source identity and code type; owners review them before configuring native business codes. Attachments are reported missing and must be uploaded against the appropriate native record. No supplier messages, native approvals, invoice posting or payments occur on import.
 
-The complete owner-export checklist, supplier acceptance, actual Procurify export normalization and operating-cost comparison remain pilot evidence obligations. Precoro, Coupa, ERPNext and Odoo kits are later work.
+The complete owner-export checklist, supplier acceptance, actual Procurify export normalization and operating-cost comparison remain pilot evidence obligations. To move supplier profiles from Coupa, see [Bring suppliers from Coupa](docs/move-in.md#bring-suppliers-from-coupa). Precoro, ERPNext and Odoo kits are later work.
 
 After restore, native accounts and sessions are new. In Imports, choose **Take
 custody of restored batch** for each batch you need to continue. Only a current
