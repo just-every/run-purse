@@ -108,7 +108,7 @@
       "executable": false
     },
     "AGENTS.md": {
-      "sha256": "1e2d56ec84c32221a8fa91dfc83158e5a3ae5eb6e9b058b200f3dbe87bd7c4f7",
+      "sha256": "5d02d556d155c488026009fc3603030e3adba9b380317b1174583b101ce8f6e9",
       "executable": false
     },
     "API.md": {
@@ -452,7 +452,7 @@
       "executable": false
     },
     "package.json": {
-      "sha256": "82862daff1f02fd7c8269a79270ba907c02547cac77e37047e5c02f278a1dcf5",
+      "sha256": "11f8d109d3df1b24374dd62144ee3cb1016d1be7968da5b77eed2d2f1e80ca7f",
       "executable": false
     },
     "packaging.json": {
@@ -3692,7 +3692,7 @@
       "executable": false
     },
     "src/purse/budget-allocations.ts": {
-      "sha256": "9db85d6bb9d9b9c546cdce9fadd3c760057c22ec515fe9d3112a811188ea3e18",
+      "sha256": "561b6856fd46acc037e0221f0815a7a16362ef28cbd31c8457164e52b5630479",
       "executable": false
     },
     "src/purse/budget-dimensions.ts": {
@@ -4536,11 +4536,11 @@
       "executable": false
     },
     "src/purse/split-amounts.d.mts": {
-      "sha256": "84796e4f5cff4f634b90220c57006d7841097ee53483ae0ee3f14a981f10bfa7",
+      "sha256": "c3a7dfdd7e65e170493c57c8763b77b4a912162043a5fc430dc4a9b854aa0e18",
       "executable": false
     },
     "src/purse/split-amounts.mjs": {
-      "sha256": "39ff2c6f0eb6c612b7fed6facab2b9902331bd71fb636c824e4d3f875f62ef67",
+      "sha256": "157771f9b88ed4fcbb4e68476f28900666029f53d3ecd453d092f83118db3c1e",
       "executable": false
     },
     "src/purse/stockroom.ts": {

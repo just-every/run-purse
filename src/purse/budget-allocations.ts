@@ -10,9 +10,7 @@ export function budgetApportion(amount: number, weights: number[], distributeRem
     if (!weights.length) return [];
     if (!weights.some(weight => weight > 0)) return weights.map((_, index) => index ? 0 : amount);
     const total = Math.abs(amount);
-    const parts = distributeRemainder
-        ? apportionSupplied(total, weights)
-        : splitAmounts(total, weights);
+    const parts = splitAmounts(total, weights, distributeRemainder ? apportionSupplied : undefined);
     return amount < 0 ? parts.map(part => -part) : parts;
 }
 
