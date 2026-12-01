@@ -1,4 +1,5 @@
 import { approvalAbsenceSettings } from './approval-absence';
+import { nonPoApprovalTasks } from './payables';
 import { requireInvoiceExceptionAgentDownload } from './invoice-exception-agent';
 import { visibleEntities } from './entities';
 import { mayChooseSupplier } from './supplier-proposals';
@@ -122,6 +123,8 @@ export function visible(s: State, a: Actor, protectedViews?: Map<string, Data>) 
     data.orderAdoption = a.owner ? all(s, 'orderAdoption').filter(adoption => orderIds.has(adoption.order)) : [];
     data.supplierInvoiceRules = a.owner ? all(s,'orderSend').map(event=>({order:event.order,revision:event.revision,invoiceSubmission:event.invoiceSubmission===true,invoiceApprovalRule:event.invoiceApprovalRule})) : [];
     data.supplierInvoiceSubmission=all(s,'supplierInvoiceSubmission').filter(row=>invoiceIds.has(row.invoice));
+    data.nonPoPolicy = a.owner ? all(s, 'nonPoPolicy') : [];
+    data.nonPoApprovalTasks = nonPoApprovalTasks(s, a);
     data.payable = all(s, 'payable').filter(payable => invoiceIds.has(payable.invoice) && ['cash.read', 'payable.terms', 'payable.approve']
         .some(permission => allowed(s, a, permission, get(s, 'invoice', payable.invoice))));
     data.cashExpectation = all(s, 'cashExpectation').filter(expectation => orderIds.has(expectation.order)
@@ -165,7 +168,7 @@ export function visible(s: State, a: Actor, protectedViews?: Map<string, Data>) 
     data.buyerRoleLimit = all(s, 'buyerRoleLimit').filter(limit => allowed(s, a, 'access.manage', limit));
     data.buyerZeroSubjects = buyerZeroSubjects(s, a);
     data.mayZeroBuyerRoleLimits = unrestrictedPermission(s, a, 'access.manage');
-    return { actor: { id: a.id, email: a.email, roles: roles(s, a), mayReadAssignedAgreement:data.agreement.some((r:Data)=>r.termsOnly), mayReviewRecurring:data.recurringScenario.length>0||data.recurringDiscoveryNotice.length>0, mayReviewSupplier: data.supplierProposal.some((p: Data) => p.assignedReviewer), permissions, grants: accessGrants(s, a), dev: a.dev }, data };
+    return { actor: { id: a.id, email: a.email, roles: roles(s, a), mayApproveNonPo: data.nonPoApprovalTasks.length > 0, mayReadAssignedAgreement:data.agreement.some((r:Data)=>r.termsOnly), mayReviewRecurring:data.recurringScenario.length>0||data.recurringDiscoveryNotice.length>0, mayReviewSupplier: data.supplierProposal.some((p: Data) => p.assignedReviewer), permissions, grants: accessGrants(s, a), dev: a.dev }, data };
 }
 
 export function recordScope(s: State, a: Actor, kind: string, record: Data) { requireRecordRead(s, a, kind, record); }
@@ -196,8 +199,8 @@ export function accounting(s: State, a: Actor) {
     const byAllocation = new Map(discrepancies(s).map(discrepancy => [JSON.stringify([discrepancy.invoiceId, discrepancy.lineId]), discrepancy]));
     const rows = [['invoice', 'po', 'line', 'currency', 'quantity', 'amount_minor', 'price_mismatch', 'quantity_mismatch', 'receipt_shortfall', 'invoice_kind', 'gross_minor', 'deposit_applied_minor', 'net_minor', 'prepaid_posting'],
         ...all(s, 'invoice').filter(invoice => allowed(s, a, 'invoice.read', invoice)).flatMap(invoice => invoice.allocations.map((line: Data) => {
-            const order = get(s, 'order', invoice.order), discrepancy = byAllocation.get(JSON.stringify([invoice.id, line.line]))!;
-            return [invoice.reference, order.number, line.line, invoice.currency, line.quantity, line.amountMinor, discrepancy?.priceMismatch ?? false, discrepancy?.quantityMismatch ?? false, discrepancy?.receiptShortfall ?? false, invoice.depositKind ?? 'goods', invoice.grossMinor ?? invoice.totalMinor, invoice.depositAppliedMinor ?? 0, invoice.totalMinor, invoice.depositKind ? 'Unmapped; unpostable' : ''];
+            const order = invoice.nonPo ? null : get(s, 'order', invoice.order), discrepancy = byAllocation.get(JSON.stringify([invoice.id, line.line]))!;
+            return [invoice.reference, order?.number ?? '', line.line, invoice.currency, line.quantity, line.amountMinor, discrepancy?.priceMismatch ?? false, discrepancy?.quantityMismatch ?? false, discrepancy?.receiptShortfall ?? false, invoice.nonPo ? 'non-PO' : invoice.depositKind ?? 'goods', invoice.grossMinor ?? invoice.totalMinor, invoice.depositAppliedMinor ?? 0, invoice.totalMinor, invoice.depositKind ? 'Unmapped; unpostable' : ''];
         }))];
     return new Response(rows.map(row => row.map(cell).join(',')).join('\r\n'), { headers: {
         'content-type': 'text/csv', 'content-disposition': 'attachment; filename="purse-accounting.csv"' } });

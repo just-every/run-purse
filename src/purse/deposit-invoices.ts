@@ -1,3 +1,4 @@
+import { confirmedInvoiceSource } from './invoice-status';
 import { allocateInvoiceCharges, readingAmounts } from './invoice-amounts';
 import { apportionSupplied } from './po-charge-apportion.mjs';
 import type { Bindings } from '../auth.server';
@@ -5,7 +6,7 @@ import { all, audit, get, put, requireThat, text, type Actor, type Data, type St
 import { allowed, requirePermission } from './access';
 import { linePosition, discrepancies } from './orders';
 import { depositAcknowledgment, depositDueDate, depositTermKey } from './deposit-terms';
-import { confirmedDepositSource, depositApprovalEligible, liveDepositRule, nativeDepositInvoice } from './deposit-position';
+import { depositApprovalEligible, liveDepositRule, nativeDepositInvoice } from './deposit-position';
 import { termDates } from './payment-terms';
 
 export function depositCommands(s: State, a: Actor, op: string, b: Data) {
@@ -13,7 +14,7 @@ export function depositCommands(s: State, a: Actor, op: string, b: Data) {
         const invoice = get(s,'invoice',b.invoice), order = get(s,'order',invoice.order);
         requirePermission(s,a,'payable.approve',invoice);
         requireThat(nativeDepositInvoice(invoice) && !invoice.paymentApproval && b.termKey===depositTermKey(order) && b.ruleVersion===s.get('depositRule:'+order.id)?.value.version
-            && b.documentSha256===invoice.document?.sha256 && confirmedDepositSource(s,invoice) && liveDepositRule(s,order), 'Current exact source and consent required',409);
+            && b.documentSha256===invoice.document?.sha256 && confirmedInvoiceSource(s,invoice) && liveDepositRule(s,order), 'Current exact source and consent required',409);
         requireThat(!invoice.disputed && !invoice.exception && !invoice.flags.some((flag:Data)=>!invoice.riskReviews.some((review:Data)=>review.flag===flag.id))
             && !discrepancies(s).some(row=>row.invoiceId===invoice.id&&(row.priceMismatch||row.quantityMismatch||row.receiptShortfall||row.closedBalance||row.exception)),
             'Resolve source, receipt and risk holds before evaluation',409);
@@ -70,7 +71,7 @@ export function prepareNativeDeposit(s: State, order: Data, candidate: Data, inp
 export async function approveNativeDeposits(env: Bindings, s: State, a: Actor) {
     for (const invoice of all(s, 'invoice')) {
         if (!nativeDepositInvoice(invoice) || invoice.paymentApproval || !allowed(s, a, 'payable.approve', invoice)
-            || !confirmedDepositSource(s, invoice) || invoice.disputed || invoice.exception || invoice.flags.some((flag: Data) => !(invoice.riskReviews ?? []).some((review: Data) => review.flag === flag.id))) continue;
+            || !confirmedInvoiceSource(s, invoice) || invoice.disputed || invoice.exception || invoice.flags.some((flag: Data) => !(invoice.riskReviews ?? []).some((review: Data) => review.flag === flag.id))) continue;
         const order = get(s, 'order', invoice.order), rule = liveDepositRule(s, order);
         if (!rule || invoice.depositTermKey !== depositTermKey(order)) continue;
         // The installation table is not archived. The SQL write fence rechecks this proof atomically.

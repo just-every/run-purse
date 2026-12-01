@@ -68,6 +68,7 @@ export function receiptPrompts(s: State, now = Date.now()): Data[] {
     });
 }
 export function receiptMatch(s: State, invoice: Data) {
+    if (invoice.nonPo) return 'Non-PO bill approval';
     if (invoice.depositKind === 'deposit') return 'Two-way deposit match; no goods receipt required';
     if (invoice.imported && !invoice.adoptedVia) return 'Imported historical evidence; PO not adopted';
     const rows = discrepancies(s, invoice.id);

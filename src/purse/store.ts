@@ -68,6 +68,13 @@ for (const [k, r] of after) {
         const policy = after.get('invoiceMatchPolicy:main')!.value;
         q.push(db.prepare("INSERT INTO p_guard SELECT CASE WHEN EXISTS(SELECT 1 FROM oa_operators WHERE id=? AND version=? AND role='owner' AND status='active') THEN 1 ELSE 0 END").bind(policy.actor,policy.operatorVersion));
     }
+    const route = r.kind === 'invoice' && r.value.nonPoApproval;
+    const assigned = r.kind === 'nonPoPolicy' ? [r.value.within, r.value.above]
+        : route && (!prior || route.version !== prior.nonPoApproval?.version) ? [route] : [];
+    for (const assignee of assigned) {
+        q.push(db.prepare("INSERT INTO p_guard SELECT CASE WHEN EXISTS(SELECT 1 FROM oa_operators WHERE id=? AND lower(email)=? AND version=? AND status='active') THEN 1 ELSE 0 END")
+            .bind(assignee.actor, assignee.email, assignee.operatorVersion));
+    }
     const newRule = r.kind === 'orderSend' && r.value.invoiceApprovalRule?.enabled && r.value.invoiceApprovalRule.version !== prior?.invoiceApprovalRule?.version;
     const nativeDeposit = ['deposit-two-way','deposit-final-three-way'].includes(r.value.paymentApproval?.match);
     const newApproval = r.kind === 'invoice' && r.value.paymentApproval && !prior?.paymentApproval && !nativeDeposit;

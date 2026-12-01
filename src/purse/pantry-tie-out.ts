@@ -57,7 +57,7 @@ export async function pantryTieOut(env: Bindings, state: State, credential: Pant
     for (const payable of all(state, 'payable')) {
         if (!payable.approvedAt) continue;
         const invoice = get(state, 'invoice', payable.invoice);
-        if (invoice.currency !== currency || invoice.imported || invoice.depositKind || invoice.depositAppliedMinor) continue;
+        if (invoice.nonPo || invoice.currency !== currency || invoice.imported || invoice.depositKind || invoice.depositAppliedMinor) continue;
         if (get(state, 'order', invoice.order).poDetails?.deposit) continue;
         const sync = state.get('pantrySync:' + invoice.id)?.value;
         const externalId = sync?.origin === credential.origin && sync.currency === currency ? sync.externalId ?? null : null;

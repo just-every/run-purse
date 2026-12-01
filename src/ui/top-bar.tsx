@@ -5,7 +5,7 @@ export function workspaceTabs(actor: D) {
     const has = (...permissions: string[]) => permissions.some(permission => actor.permissions.includes(permission));
     return [...(has('request.read','request.create','request.approve') ? ['Requests'] : []),
         ...(has('request.read','po.read','invoice.read') ? ['Overview'] : []),
-        ...(has('po.read','invoice.read') ? ['Orders'] : []), 'Search',
+        ...(has('po.read','invoice.read') || actor.mayApproveNonPo ? ['Orders'] : []), 'Search',
         ...(has('report.read','performance.read') ? ['Reports'] : []), ...(has('request.read') ? ['Value'] : []),
         ...(has('request.create','procurement.manage','invoice.read') || actor.mayReviewSupplier ? ['Suppliers'] : []),
         ...(has('procurement.manage') ? ['Catalogue'] : []), ...(has('procurement.manage','performance.read') || actor.mayReadAssignedAgreement ? ['Agreements'] : []),

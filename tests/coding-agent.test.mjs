@@ -82,7 +82,7 @@ test('AGENT-008 flags preferred supplier sources and separates day, requester, c
  const run = await cmd('coding-agent-run', { kind: 'request', id: one.id }, approver);
  assert.ok(!run.flags.some(row => row.code === 'possible-split-purchase'));
  const flag = run.flags.find(row => row.code === 'non-preferred-supplier'); assert.ok(flag); assert.equal(flag.supplier, supplier.id); assert.deepEqual(flag.alternatives, [preferred.id]);
- assert.ok(flag.sources.some(ref => ref.kind === 'catalogue')); assert.ok(run.limitations.some(line => line.includes('Non-PO invoice intake is unavailable')));
+ assert.ok(flag.sources.some(ref => ref.kind === 'catalogue')); assert.ok(run.limitations.some(line => line.includes('Repeated non-PO supplier evidence')));
  const crossOrigin = await fetch(h.origin + '/api/purse/command/coding-agent-run', { method: 'POST', headers: { origin: 'https://invalid.example.test', cookie: requester, 'content-type': 'application/json' }, body: JSON.stringify({ kind: 'request', id: one.id }) }); assert.equal(crossOrigin.status, 403);
  const reviewRun = await cmd('coding-agent-run', { kind: 'request', id: one.id }, requester);
  await cmd('coding-agent-review', { id: reviewRun.id, proposal: reviewRun.proposals[0].id, coding: { project: 'Unknown project' }, reason: 'Unknown coding' }, requester, 400);

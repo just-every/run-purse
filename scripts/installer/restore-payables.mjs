@@ -28,6 +28,11 @@ export function validatePayables(all,get,check) {
      (BigInt(line.q)*BigInt(line.unitMinor)+500n)/1000n===BigInt(line.amountMinor);
    }), 'invoice_match_reading_lines');
  }
+ for (const policy of all('nonPoPolicy')) {
+  check(policy.id===policy.currency && /^[A-Z]{3}$/.test(policy.currency) && Number.isSafeInteger(policy.version) && policy.version>0
+   && Number.isSafeInteger(policy.thresholdMinor) && policy.thresholdMinor>=0 && typeof policy.actor==='string' && Number.isFinite(Date.parse(policy.at))
+   && [policy.within,policy.above].every(assigned=>assigned && typeof assigned.actor==='string' && typeof assigned.email==='string' && assigned.email.includes('@')), 'non_po_policy');
+ }
  for (const p of all('payable')) {
   const i=get('invoice',p.invoice);check(p.id===i.id && (!i.imported || i.adoptedVia && i.sourceConfirmation==='confirmed') && (!i.supplierSubmission || i.sourceConfirmation==='confirmed') && Array.isArray(p.history) && p.history.length>0,'payable_link');
   for(const [index,h] of p.history.entries()) {

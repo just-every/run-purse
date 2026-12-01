@@ -54,12 +54,12 @@ export function documentMetadata(input: unknown): Data {
 }
 
 /** Detection only: reads state, returns safe evidence, and grants no authority. */
-export function invoiceRisk(s: State, order: Data, candidate: Data, input: Data): Data {
+export function invoiceRisk(s: State, order: Data | null, candidate: Data, input: Data): Data {
     const missingHistoricalDate = candidate.imported && input.historicalDateMissing === true;
     const invoiceDate = missingHistoricalDate ? null : date(input.invoiceDate === undefined ? new Date().toISOString().slice(0, 10) : input.invoiceDate, 'Invoice date');
-    const flags: Data[] = releaseInvoiceRisk(s, order, candidate);
+    const flags: Data[] = order ? releaseInvoiceRisk(s, order, candidate) : [];
     if (missingHistoricalDate) flags.push({ code: 'source-date-missing', reason: 'Imported invoice date is not recorded; confirm the private original before new cash-planning approval' });
-    const validity=order.poDetails?.blanket;
+    const validity=order?.poDetails?.blanket;
     if(validity && invoiceDate && (invoiceDate<validity.validFrom || invoiceDate>validity.validThrough)) flags.push({code:'blanket-validity',reason:'Invoice date falls outside the approved blanket PO inclusive validity period'});
     const result: Data = { invoiceDate, invoiceDateSource: missingHistoricalDate ? 'not-recorded' : input.invoiceDate === undefined ? 'default-current-utc' : 'supplied', flags };
     const invoices = all(s, 'invoice').filter(i => i.id !== candidate.id);
@@ -68,7 +68,7 @@ export function invoiceRisk(s: State, order: Data, candidate: Data, input: Data)
         const previousDate = previous.invoiceDate ?? s.get('payable:' + previous.id)?.value.invoiceDate ?? previous.at?.slice(0, 10);
         if (previous.reference !== candidate.reference && previous.currency === candidate.currency &&
             (previous.grossMinor ?? previous.totalMinor) === (candidate.grossMinor ?? candidate.totalMinor) && previousDate === invoiceDate &&
-            canonicalSupplier(s, get(s, 'order', previous.order).supplier) === supplierId) {
+            canonicalSupplier(s, previous.supplier ?? get(s, 'order', previous.order).supplier) === supplierId) {
             flags.push({ code: 'near-duplicate', reason: 'Same supplier, currency, amount and invoice date with a different reference', relatedInvoice: previous.id });
         }
     }
@@ -104,10 +104,12 @@ export function invoiceRisk(s: State, order: Data, candidate: Data, input: Data)
         if (!matched) flags.push({ code: 'remit-details-changed', reason: 'Remit details changed: payee/postal address differs from the supplier record or has no recorded baseline; verification is not established' });
     }
 
-    result.sender = { supplied: input.senderEmail !== undefined, authentication: 'unverified', baseline: 'immutable-po-contacts', comparison: 'not-supplied' };
+    const senderBaseline = order ? 'immutable-po-contacts' : 'supplier-register-contacts';
+    result.sender = { supplied: input.senderEmail !== undefined, authentication: 'unverified', baseline: senderBaseline, comparison: 'not-supplied' };
+    const senderBasisLabel = order ? 'immutable PO contacts' : 'supplier register contacts';
     if (input.senderEmail !== undefined) {
         const sender = senderAddress(input.senderEmail);
-        const domains = (order.supplierSnapshot?.contacts ?? []).flatMap((contact: Data) => {
+        const domains = ((order ? order.supplierSnapshot?.contacts : supplier.contacts) ?? []).flatMap((contact: Data) => {
             // Historical contacts were not email-validated. Invalid historical
             // values cannot establish a sender-domain baseline.
             try { return [senderAddress(contact.email).domain]; } catch { return []; }
@@ -117,10 +119,12 @@ export function invoiceRisk(s: State, order: Data, candidate: Data, input: Data)
             result.sender.comparison = domains.length ? 'mismatched' : 'baseline-missing';
             const relation = senderDomainRelation(domains, sender.domain);
             flags.push({ code: 'sender-domain', reason: domains.length ?
-                'Unverified sender has a ' + relation + ' from the immutable PO contacts; sender authentication is not established' :
-                'Unverified sender cannot be compared because the immutable PO has no valid contact domain; sender authentication is not established' });
+                'Unverified sender has a ' + relation + ' from the ' + senderBasisLabel + '; sender authentication is not established' :
+                'Unverified sender cannot be compared because the ' + senderBasisLabel + ' has no valid contact domain; sender authentication is not established' });
         }
     }
+
+    if (!order) return result;
 
     // Amendments replace the issued face value, while earlier invoice evidence
     // continues to consume the same request's balance. Currencies stay separate.

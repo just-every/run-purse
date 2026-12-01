@@ -1,6 +1,6 @@
 # Purse clause status
 
-Generated from `CONTRACT.md` by `node scripts/contract-docs.mjs write <clause IDs>`. Current candidate counts: 54 done, 53 partial, 20 missing; 127 total.
+Generated from `CONTRACT.md` by `node scripts/contract-docs.mjs write <clause IDs>`. Current candidate counts: 54 done, 54 partial, 19 missing; 127 total.
 
 | Clause | Title | Status |
 | --- | --- | --- |
@@ -77,7 +77,7 @@ Generated from `CONTRACT.md` by `node scripts/contract-docs.mjs write <clause ID
 | `INVOICE-003` | Duplicate and fraud checks | done |
 | `MATCH-001` | Automatic two- and three-way matching with tolerances | partial |
 | `MATCH-002` | Exception queue and resolution | partial |
-| `INVOICE-004` | Non-PO invoices and invoice approval | missing |
+| `INVOICE-004` | Non-PO invoices and invoice approval | partial |
 | `INVOICE-005` | Supplier invoice submission from the PO (PO flip) | done |
 | `AP-001` | BILL handoff | missing |
 | `AP-002` | Ledger and ACH payment handoff | missing |

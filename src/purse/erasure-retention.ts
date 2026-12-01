@@ -18,13 +18,14 @@ export function setRetention(state: State, years: unknown, warningAcknowledged: 
  requireThat((years as number) >= retentionDefaultYears || warningAcknowledged === true, 'Acknowledge the IRS Pub. 583 warning to keep records for fewer than seven years');
  put(state, 'erasureRetention', 'main', { years, warningAcknowledged: (years as number) < retentionDefaultYears, actor: actorId, at: new Date().toISOString() });
 }
-/** The clock runs from the supplier's latest supported payable: the newest invoice date entered against one of its orders. */
+/** The clock runs from the supplier's latest supported payable: the newest invoice date recorded for that supplier. */
 function latestPayables(state: State): Map<string, string> {
  const latest = new Map<string, string>();
  for (const invoice of all(state, 'invoice')) {
-  const order = state.get('order:' + invoice.order)?.value, date = String(invoice.invoiceDate ?? '').slice(0, 10);
-  if (!order || !/^\d{4}-\d{2}-\d{2}$/.test(date)) continue;
-  const supplier = canonicalSupplier(state, order.supplier);
+  const supplierId = invoice.supplier ?? state.get('order:' + invoice.order)?.value.supplier;
+  const date = String(invoice.invoiceDate ?? '').slice(0, 10);
+  if (!supplierId || !/^\d{4}-\d{2}-\d{2}$/.test(date)) continue;
+  const supplier = canonicalSupplier(state, supplierId);
   if (!latest.has(supplier) || latest.get(supplier)! < date) latest.set(supplier, date);
  }
  return latest;
@@ -70,8 +71,8 @@ export function planRetentionErasure(before: State, ready: Ready[], id: string, 
  // An invoice whose evidence hash binds an erased bank value keeps hash, state and attestation, and says so.
  const invoices: Data[] = [];
  for (const invoice of all(state, 'invoice')) {
-  const order = state.get('order:' + invoice.order)?.value;
-  if (!order || !invoice.evidenceHash || !invoice.evidence?.bankBinding || !erasedBank.has(canonicalSupplier(state, order.supplier))) continue;
+  const supplier = invoice.supplier ?? state.get('order:' + invoice.order)?.value.supplier;
+  if (!supplier || !invoice.evidenceHash || !invoice.evidence?.bankBinding || !erasedBank.has(canonicalSupplier(state, supplier))) continue;
   put(state, 'invoice', invoice.id, { ...invoice, sourceValuesErased: id });
   invoices.push({ id: invoice.id, hash: invoice.evidenceHash, evidence: erasureDigest(invoice.evidence), retained: erasureDigest(retainedEvidence(invoice)) });
  }

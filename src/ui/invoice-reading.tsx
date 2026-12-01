@@ -1,13 +1,20 @@
 import { useState } from 'react';
 import { Details, Field, Form, type D } from './shared';
 import { InvoiceReadingReview } from './invoice-reading-review';
+export async function invoiceDocument(file: File) {
+    if (file.size > 1_000_000) throw new Error('Invoice originals accept up to 1 MB');
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    let raw = '';
+    for (const byte of bytes) raw += String.fromCharCode(byte);
+    return { name: file.name, mediaType: file.type || 'application/octet-stream', base64: btoa(raw) };
+}
 export function InvoiceReading({ data, order, mutate }: { data:D; order:D; mutate:(op:string,b:D)=>Promise<any> }) {
     const [chosen,choose]=useState(''),[handoff,setHandoff]=useState<D>();
     const sources=(data.invoiceSource??[]).filter((source:D)=>source.order===order.id), readings=(data.invoiceReading??[]).filter((reading:D)=>reading.order===order.id);
     const selected=readings.find((reading:D)=>reading.id===chosen)??readings.at(-1);
     if(!order.mayCaptureInvoice&&!sources.length)return null;
     return <section aria-label="Invoice document review"><h3>Read invoice document</h3><p className="quiet">Invoice originals stay private within your invoice access. Authorized capture members stage originals, review facts and confirm evidence. Nothing becomes an invoice until confirmation. Text PDFs and email bodies use labelled parsing; scans and images use an external reader you choose.</p>
-        {order.mayCaptureInvoice&&<Form label="Stage and read invoice original" onSubmit={async b=>{const file=b.original as File;if(file.size>1000000)throw new Error('Invoice originals accept up to 1 MB');const bytes=new Uint8Array(await file.arrayBuffer());let raw='';for(const byte of bytes)raw+=String.fromCharCode(byte);const source=await mutate('invoice-source',{order:order.id,document:{name:file.name,mediaType:file.type||'application/octet-stream',base64:btoa(raw)}});const reading=await mutate('invoice-extract',{source:source.id});choose(reading.id);}}><label className="field">Invoice reading original<input aria-label="Invoice reading original" name="original" type="file" required/></label></Form>}
+        {order.mayCaptureInvoice&&<Form label="Stage and read invoice original" onSubmit={async b=>{const source=await mutate('invoice-source',{order:order.id,document:await invoiceDocument(b.original as File)});const reading=await mutate('invoice-extract',{source:source.id});choose(reading.id);}}><label className="field">Invoice reading original<input aria-label="Invoice reading original" name="original" type="file" required/></label></Form>}
         {order.mayCaptureInvoice&&data.invoice.some((invoice:D)=>invoice.order===order.id&&invoice.supplierSubmission&&invoice.sourceConfirmation==='pending')&&<Form label="Review supplier invoice original" onSubmit={async input=>{const source=await mutate('invoice-source',{order:order.id,invoice:input.invoice});const reading=await mutate('invoice-extract',{source:source.id});choose(reading.id);}}><Field label="Supplier invoice original" name="invoice" options={data.invoice.filter((invoice:D)=>invoice.order===order.id&&invoice.supplierSubmission&&invoice.sourceConfirmation==='pending').map((invoice:D)=>({value:invoice.id,label:invoice.reference}))}/></Form>}
         {order.mayCaptureInvoice && data.invoice.some((invoice:D)=>invoice.order===order.id&&invoice.imported&&invoice.document) && <Form label="Review retained historical original" onSubmit={async input=>{const source=await mutate('invoice-source',{order:order.id,invoice:input.invoice});const reading=await mutate('invoice-extract',{source:source.id});choose(reading.id);}}><Field label="Historical invoice original" name="invoice" options={data.invoice.filter((invoice:D)=>invoice.order===order.id&&invoice.imported&&invoice.document).map((invoice:D)=>({value:invoice.id,label:invoice.reference}))}/></Form>}
         <Details label="Prepare invoice with an external reader"><p>You choose the reader and share the original yourself. Purse sends nothing to a model and stores no provider key. Reader/model/run and source quotations are declarations, not verified execution. Return payee and postal remit details only; bank digits must never enter prepared JSON.</p>

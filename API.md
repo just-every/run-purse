@@ -213,6 +213,43 @@ and audit log. The current cash view uses the approved bill's original
 tolerances and drops it on later risk or receipt holds. Policy edits apply to
 future approvals. Cash approval records a planning obligation. Pantry posting
 still requires an exact match and separate confirmation through its native door.
+## Native non-PO bills
+
+In Orders, the native owner can set one approval threshold per currency with
+`non-po-policy` using `{currency,version,threshold,within,above}`. Version zero
+creates the policy. The two mailboxes must belong to active native approvers.
+Amounts at the threshold route to `within`, and greater amounts route to
+`above`. Updates apply to newly confirmed bills.
+
+AP can stage a private original through `invoice-source` using
+`{nonPo:true,supplier,costCentre,location,project,document}`. Capture and read
+permissions must cover the selected business coding. The existing reading
+commands propose and correct the source fields. The confirmation command
+requires `reviewed:true` and one `{id,glAccount,class?}` per source line.
+A confirmed reading must identify the chosen supplier, carry an enabled currency
+and supported payment term, and reconcile all original amounts. A supplied due
+date must agree with that term. Confirmation records the assignment and terms.
+
+The assigned current member sees the pending bill in `data.nonPoApprovalTasks`
+on the native state route. The task exposes the coded bill summary. Original
+downloads still require scoped invoice read access. Use `approve-non-po` with
+`{invoice,version,routeVersion,reason}` after AP clears any risk or dispute hold. The initial route version is 1. The
+assigned member must stay in scope and be independent of the confirmer. Each
+approval creates one weekly cash obligation, retaining the due and discount
+dates. Non-PO bills do not create a PO or record a payment.
+
+The current native owner can use `reassign-non-po` with
+`{invoice,routeVersion,reason}` after changing the policy. The pending bill
+keeps its original threshold band and terms and takes the current policy’s
+approver for that band. Restored assignments stay historical until the owner
+rebinds them to current native identities. Each reassignment is audited.
+
+`GET /api/purse/performance-report` includes in-scope non-PO evidence in
+PO coverage, off-contract and unapproved measures. The private state route
+returns `data.nonPoBlanketSuggestions` with exact original links when the
+owner enables AGENT-008 for all purchase types and the reader can see
+unheld, source-confirmed bills for the same supplier and currency on
+distinct invoice dates.
 
 ## SOURCE-001 supplier RFQs
 

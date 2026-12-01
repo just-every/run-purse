@@ -1,3 +1,4 @@
+import { nonPoBillJourney } from './non-po-bill-flow.mjs';
 import { depositAcknowledgmentJourney, depositsJourney } from './deposits.test.mjs';
 import { supplierCreditsJourney } from './supplier-credits.test.mjs';
 import test from 'node:test'
@@ -89,3 +90,5 @@ test('AP-003 terms, ordered due bills, expiring discount and weekly cash obligat
  await supplierCreditsJourney(t);
  await depositsJourney(t);
 });
+
+test('INVOICE-004 above-threshold non-PO utility bill enters weekly cash once after assigned approval', nonPoBillJourney);

@@ -6,7 +6,9 @@ import { all, get, requireThat, text, type Data, type State } from './types';
 
 export const pantryFingerprint = (value: Data) => createHash('sha256').update(JSON.stringify(value)).digest('hex');
 export function pantryPlan(state: State, input: Data, connection: Data) {
-    const invoice = get(state, 'invoice', input.invoice), order = get(state, 'order', invoice.order);
+    const invoice = get(state, 'invoice', input.invoice);
+    requireThat(!invoice.nonPo, 'Pantry posting requires a PO bill', 409);
+    const order = get(state, 'order', invoice.order);
     const supplier = get(state, 'supplier', order.supplier), payable = get(state, 'payable', invoice.id);
     requireThat(invoiceCreditApplied(state, invoice.id) === 0, 'Native credit applications need ledger credit transport before syncing this bill',409);
     requireThat(invoice.currency === connection.currency, 'Invoice currency must match the owner-confirmed Pantry book currency', 409);
