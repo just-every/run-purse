@@ -16,8 +16,16 @@ try {
  await new Promise(resolve=>{process.once('disconnect',resolve);process.once('SIGTERM',resolve);process.on('message',async message=>{
   try {
    let result;
-   if(message.action==='pay')result=await h.command('payment.record',{direction:'paid',contactId:message.vendorId,date:'2026-10-23',amount:message.amount,method:'ach',bankAccountId:bank.id,allocations:[{targetId:message.billId,amount:message.amount}]});
+   if(message.action==='pay')result=await h.command('payment.record',{direction:'paid',contactId:message.vendorId,date:message.date??'2026-10-23',amount:message.amount,method:'ach',bankAccountId:bank.id,allocations:[{targetId:message.billId,amount:message.amount}]});
    else if(message.action==='reverse')result=await h.command('journal.reverse',{id:message.journalId,date:'2026-10-24',memo:'Returned payment correction'});
+   else if(message.action==='postBill')result=await h.command('bill.save',message.bill);
+   else if(message.action==='changePostedBillAmount'){
+    // Deliberate drift in the disposable peer. Pantry refuses edits to posted bills.
+    await h.db.batch([
+     h.db.prepare('UPDATE pt_bills SET total_cents = ? WHERE id = ?').bind(message.amountMinor,message.billId),
+     h.db.prepare('UPDATE pt_bill_lines SET amount_cents = ? WHERE bill_id = ? AND line_no = 1').bind(message.amountMinor,message.billId),
+    ]);
+   }
    else if(message.action==='snapshot')result=await h.view('sales');
    else if(message.action==='rotate'){await h.command('integration.revoke',{id:credential.id});credential=await issue();result={token:credential.token};}
    else if(message.action==='close'){resolve();return;}

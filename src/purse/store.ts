@@ -74,6 +74,6 @@ catch (e) {
         throw new Fault(409, 'State or authority changed; reload before trying again');
     throw e;
 } }
-export async function readFence(db: D1Database, a: Actor, revision: number) { const auth = authority(a); const result = await db.prepare(`SELECT CASE WHEN (${auth.sql}) AND (SELECT revision FROM p_meta WHERE id=1)=? THEN 1 ELSE 0 END AS ok`).bind(...auth.params, revision).first<{
+export async function readFence(db: D1Database, a: Actor, revision: number, owner = false) { const auth = authority(a, owner); const result = await db.prepare(`SELECT CASE WHEN (${auth.sql}) AND (SELECT revision FROM p_meta WHERE id=1)=? THEN 1 ELSE 0 END AS ok`).bind(...auth.params, revision).first<{
     ok: number;
 }>(); requireThat(result?.ok === 1, 'State or authority changed; reload', 409); }

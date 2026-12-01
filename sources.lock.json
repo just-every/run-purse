@@ -4068,7 +4068,7 @@
       "executable": false
     },
     "src/purse/pantry-api.ts": {
-      "sha256": "0b620182af97993602d90b81c2f0a41affe3ed637636c10094dc0560a10c5313",
+      "sha256": "06e805c94c39e1b3ab7a509d62bc3fbd811ea29deaeae855dbd8407e9434a7a6",
       "executable": false
     },
     "src/purse/pantry-client.ts": {
@@ -4089,6 +4089,10 @@
     },
     "src/purse/pantry-return.ts": {
       "sha256": "1ac6582a1554cdf9147f86c6d7c46be8d212619f645c76f7af3a5c77acd7cf25",
+      "executable": false
+    },
+    "src/purse/pantry-tie-out.ts": {
+      "sha256": "43f5b0d5250077b2e7c8ece7944de8a96ed5537854455168f5696576896c1e47",
       "executable": false
     },
     "src/purse/payables.ts": {
@@ -4452,7 +4456,7 @@
       "executable": false
     },
     "src/purse/store.ts": {
-      "sha256": "b52590fa95fad7c2687a7dfa16661cc807194d665e4edf721f1c2dc584b81dfb",
+      "sha256": "7acbd3f53e0ca484cab493087e0f42d6b67f5ddee7c3c32880438e9a96d2c8ee",
       "executable": false
     },
     "src/purse/supplier-credits.ts": {
@@ -5072,7 +5076,7 @@
       "executable": false
     },
     "src/ui/pantry.tsx": {
-      "sha256": "4c99332f4ca277c409ef5da13bb65c3c72c224a663e00f8b0e1ce82a2904627f",
+      "sha256": "c210126f7be1d3c27e861456b14814987d0e9cebd876cab764e16fb30b784be1",
       "executable": false
     },
     "src/ui/payables.tsx": {
@@ -5632,7 +5636,7 @@
       "executable": false
     },
     "tests/browser-pantry.mjs": {
-      "sha256": "3f5175261230a078805d781a8205273ef9169f7920daf655888abc359f3e7dc4",
+      "sha256": "8a1dbb4b2524edc533280078ea9bcf29015b47136c61545fdb9cbf5e407e26fa",
       "executable": false
     },
     "tests/browser-payables.mjs": {
@@ -6016,15 +6020,15 @@
       "executable": false
     },
     "tests/pantry-fixture.mjs": {
-      "sha256": "333f970d80d72195a1402462f7cceda41c68eeecb90491366d0cdaf27d4139e9",
+      "sha256": "0d3a25b09f8956da4f7345b40253a54c0d5bd303810f7847c2dfa938fe027805",
       "executable": false
     },
     "tests/pantry-flow.mjs": {
-      "sha256": "5916dfd0c937aac8b21ea6733c110770dda44dc1fe40b93d0c2c5cc171952e64",
+      "sha256": "9f7c82cdd3f7cb9aadf1ee1deb699b40dd3e56a24a26c2cf5df742a67db630e3",
       "executable": false
     },
     "tests/pantry-native.mjs": {
-      "sha256": "d2ae01e70105af0a842620f19698ed9729dc9eb1996b9de6ba2fad1865fd1c20",
+      "sha256": "85c66245f48c57fc24deec2cc7aa7d9a4e196c7908a09662d9358583f9f54e6a",
       "executable": false
     },
     "tests/payables.test.mjs": {

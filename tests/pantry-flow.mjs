@@ -13,10 +13,13 @@ const f=await pantryFixture();let restored;
 try {
  const {h,ready,call,input,invoice,payable}=f;
  const connection={origin:ready.origin,currency:'USD',token:ready.token,generation:0,confirmed:true};
- for(const [path,body] of [['',undefined],['/options',undefined],['/preview',input],['/sync',input],['/refresh',{invoice:invoice.id}],['/connection/revoke',{}],['/connection/delete',{}]])for(const cookie of ['',f.requester,f.approver])await call(path,body,cookie,cookie?403:401);
+ const october='/tie-out?from=2026-10-01&through=2026-10-31';
+ for(const [path,body] of [['',undefined],['/options',undefined],[october,undefined],['/preview',input],['/sync',input],['/refresh',{invoice:invoice.id}],['/connection/revoke',{}],['/connection/delete',{}]])for(const cookie of ['',f.requester,f.approver])await call(path,body,cookie,cookie?403:401);
+ await call(october,undefined,h.owner,409);
  await call('/connection',connection,'',401);await call('/connection',connection,f.requester,403);
  await call('/connection',{...connection,confirmed:false},h.owner,400);await call('/connection',{...connection,currency:'AUD'},h.owner,400);
  await call('/connection',connection);
+ for(const path of ['/tie-out','/tie-out?from=2026-02-30&through=2026-10-31','/tie-out?from=2026-11-01&through=2026-10-31']) await call(path,undefined,h.owner,400);
  const stored=await h.db.prepare("SELECT * FROM p_pantry_credentials WHERE id='main'").first();assert.ok(!JSON.stringify(stored).includes(ready.token),'Pantry secret is encrypted');
  await h.configureMail({PROTECTED_DATA_KEY:'b'.repeat(64),PROTECTED_DATA_PREVIOUS_KEY:'a'.repeat(64)});
  let keys=await h.send('/api/purse/protected-keys',undefined,h.owner);assert.equal(keys.status,200);assert.equal(keys.value.awaitingRotation,1);assert.equal(keys.value.previousKeyMayBeRemoved,false);
@@ -34,10 +37,21 @@ try {
  const paid=await f.command('pay',{vendorId:first.externalVendorId,billId:first.externalId,amount:'100.00'});
  const partial=(await call('/refresh',{invoice:invoice.id})).sync;assert.equal(partial.returned.paymentStatus,'partially-paid');assert.equal(partial.returned.paidMinor,10000);assert.equal(partial.returned.openMinor,15000);assert.equal(partial.returned.payments[0].id,paid.id);
  const outstanding=(await h.state()).data.cashRequirements.bills.find(b=>b.invoice===invoice.id);assert.equal(outstanding.amountMinor,15000);assert.equal(outstanding.discountMinor,300);assert.equal(outstanding.dueDate,'2026-11-22');assert.equal(outstanding.discountDate,'2026-11-02');
- await f.command('pay',{vendorId:first.externalVendorId,billId:first.externalId,amount:'150.00'});
+ const matching=await call('/tie-out?from=2026-10-23&through=2026-10-23');
+ assert.deepEqual(matching.differences,[]);
+ assert.deepEqual(matching.totals,{bills:{count:1,purseMinor:25000,pantryMinor:25000},payments:{purseMinor:10000,pantryMinor:10000}});
+ assert.ok(!JSON.stringify(matching).includes(ready.token));
+ const later=await f.command('pay',{vendorId:first.externalVendorId,billId:first.externalId,amount:'150.00',date:'2026-10-24'});
+ const paymentOnly=await call('/tie-out?from=2026-10-24&through=2026-10-24');
+ assert.deepEqual(paymentOnly.totals,{bills:{count:0,purseMinor:0,pantryMinor:0},payments:{purseMinor:0,pantryMinor:15000}});
+ assert.deepEqual(paymentOnly.differences,[{kind:'unrecorded-payment',invoice:invoice.id,reference:invoice.reference,externalId:first.externalId,paymentId:later.id,purseMinor:null,pantryMinor:15000}]);
+ assert.equal((await call('')).syncs[0].returned.paidMinor,10000,'Tie-out reads ledger drift without applying a payment return');
+ assert.equal((await h.state()).data.cashRequirements.bills[0].amountMinor,15000,'Tie-out leaves AP-003 cash planning untouched');
  const settled=(await call('/refresh',{invoice:invoice.id})).sync;assert.equal(settled.returned.paymentStatus,'paid');assert.equal(settled.returned.reconciliationStatus,'unknown');
  assert.equal((await h.state()).data.cashRequirements.bills.length,0);await call('/refresh',{invoice:invoice.id});assert.equal((await h.state()).data.cashRequirements.weeks.length,0,'Repeated payment return never creates another liability or payment');
- await f.command('reverse',{journalId:paid.journal_id});const reversed=(await call('/refresh',{invoice:invoice.id})).sync;assert.equal(reversed.returned.paymentStatus,'partially-paid');assert.equal(reversed.returned.openMinor,10000);assert.equal((await h.state()).data.cashRequirements.bills[0].amountMinor,10000,'A reversed Pantry payment returns to outstanding cash exactly once');
+ await f.command('reverse',{journalId:paid.journal_id});
+ assert.deepEqual((await call(october)).differences,[{kind:'missing-payment',invoice:invoice.id,reference:invoice.reference,externalId:first.externalId,paymentId:paid.id,purseMinor:10000,pantryMinor:null}]);
+ const reversed=(await call('/refresh',{invoice:invoice.id})).sync;assert.equal(reversed.returned.paymentStatus,'partially-paid');assert.equal(reversed.returned.openMinor,10000);assert.equal((await h.state()).data.cashRequirements.bills[0].amountMinor,10000,'A reversed Pantry payment returns to outstanding cash exactly once');
  await f.command('pay',{vendorId:first.externalVendorId,billId:first.externalId,amount:'100.00'});assert.equal((await call('/refresh',{invoice:invoice.id})).sync.returned.paymentStatus,'paid');
  const poToken=await h.send('/api/purse/integration-tokens',{name:'Locket payment comparison',scope:'read-purchase-orders',suppliers:[f.supplier.id]},h.owner);assert.equal(poToken.status,200);const poRead=await h.mf.dispatchFetch(h.origin+'/api/purse/integration/orders/'+f.order.id,{headers:{authorization:'Bearer '+poToken.value.token}});assert.equal(poRead.status,200);const po=(await poRead.json()).order;assert.equal(po.bills[0].paymentStatus,'paid');assert.ok(po.bills[0].paymentStatusAt);assert.ok(!('payments' in po.bills[0]));
  const replacement=await f.command('rotate');await call('/connection',{...connection,token:replacement.token,generation:1});assert.equal((await call('/sync',body)).sync.externalId,first.externalId);assert.equal((await f.command('snapshot')).bills.length,1,'Rotated credential adopts retained external ID');
@@ -54,7 +68,25 @@ try {
  const archived=rows(await records(archive));assert.ok(!archived.some(row=>row.table==='p_pantry_credentials'));for(const secret of [ready.token,replacement.token])assert.ok(!JSON.stringify(archived).includes(secret));
  restored=await harness();await importArchive(await createPortability({db:restored.db,buckets:{ORIGINALS:restored.originals},policy:portability}),archive,[]);
  assert.equal((await restored.db.prepare('SELECT COUNT(*) n FROM p_pantry_credentials').first()).n,0);const history=await restored.db.prepare("SELECT value FROM p_records WHERE kind='pantrySync' AND id=?").bind(invoice.id).first();assert.equal(JSON.parse(history.value).returned.paymentStatus,'paid');
- await call('/connection/revoke',{});await call('/refresh',{invoice:invoice.id},h.owner,409);await call('/connection/delete',{});assert.equal((await call('')).connection,null);
+ const missing=await f.approveBill('FIELD-841','2026-10-23',12000);
+ await f.approveBill('FIELD-842','2026-11-01',11900);
+ const missingInput={...missing.input,vendorId:first.externalVendorId};
+ const missingPreview=(await call('/preview',missingInput)).plan;
+ await f.command('changePostedBillAmount',{billId:first.externalId,amountMinor:25500});
+ const mismatch=await call(october);
+ assert.deepEqual(mismatch.totals,{bills:{count:2,purseMinor:49000,pantryMinor:25500},payments:{purseMinor:25000,pantryMinor:25000}});
+ assert.deepEqual(mismatch.differences,[
+  {kind:'bill-amount',invoice:invoice.id,reference:invoice.reference,externalId:first.externalId,purseMinor:25000,pantryMinor:25500},
+  {kind:'missing-bill',invoice:missing.invoice.id,reference:missing.invoice.reference,externalId:null,purseMinor:24000,pantryMinor:null},
+ ]);
+ const postedBill=await f.command('postBill',{bill:{vendorId:first.externalVendorId,...missingPreview.payload}});
+ assert.deepEqual((await call(october)).differences,mismatch.differences,'Matching vendor and reference do not substitute for a retained ID');
+ const postedMissing=(await call('/sync',{...missingInput,fingerprint:missingPreview.fingerprint,confirmed:true,reason:'Reviewed for posting'})).sync;
+ assert.equal(postedMissing.externalId,postedBill.id,'Sync adopts the existing posted bill and retains its ID');
+ assert.equal((await call(october)).differences.length,1,'The retained ledger ID resolves the missing bill');
+ await f.command('reverse',{journalId:postedBill.journal_id});
+ assert.deepEqual((await call(october)).differences[1],{kind:'missing-bill',invoice:missing.invoice.id,reference:missing.invoice.reference,externalId:postedMissing.externalId,pantryStatus:'void',purseMinor:24000,pantryMinor:null});
+ await call('/connection/revoke',{});await call(october,undefined,h.owner,409);await call('/refresh',{invoice:invoice.id},h.owner,409);await call('/connection/delete',{});assert.equal((await call('')).connection,null);
  assert.equal((await h.state()).data.payable.find(p=>p.invoice===invoice.id).approvedAt,payable.approvedAt,'Accounting/payment return never rewrites cash approval evidence');
- console.log(JSON.stringify({outcome:'passed',pantryHead:ready.head,invoice:invoice.id,bill:first.externalId,paidMinor:25000,scope:'vendor/bill/re-sync/payment-return; reconciliation unknown'}));
+ console.log(JSON.stringify({outcome:'passed',pantryHead:ready.head,scope:'vendor, bill, re-sync, payment return and period tie-out'}));
 }finally{await restored?.close();await f.close();}
