@@ -11,7 +11,9 @@ function affectedRequests(s: State, id: string) {
 /** Bind the supplier, every affected request and exact ledger events, including changes after approval. */
 function reviewBasis(s: State, proposal: Data) {
     const requests = affectedRequests(s,proposal.id), ids = new Set(requests.map(r=>r.id));
+    const evidence = new Set([proposal.onboarding?.w9, proposal.onboarding?.insurance]);
     const rows = [...s.values()].filter(row=>
+        row.kind==='attachment' && evidence.has(row.id) ||
         row.kind==='supplierProposal' && row.id===proposal.id || row.kind==='supplier' && row.id===proposal.id ||
         ['request','order','commitment','decision'].includes(row.kind) && (ids.has(row.id) || ids.has(row.value.request)));
     return sha256(canonicalJson(rows.sort((a,b)=>(a.kind+':'+a.id).localeCompare(b.kind+':'+b.id)).map(row=>[row.kind,row.id,row.revision])));
@@ -55,6 +57,8 @@ function reviewOnboarding(s: State, a: Actor, b: Data) {
     requireThat(onboardingCandidate(proposal, supplier) && onboarding && !onboarding.reviewedAt, 'Onboarding is no longer pending review', 409);
     requireThat(b.version === (proposal.version ?? 1) && b.basis === reviewBasis(s, proposal), 'Supplier review changed; reload and review again', 409);
     requireThat(b.confirm === true, 'Confirm you reviewed the signed W-9 and certificate of insurance');
+    requireThat([onboarding.w9, onboarding.insurance].every(id => !get(s, 'attachment', id).erasure),
+        'Onboarding evidence was withdrawn', 409);
     const reason = text(b.reason, 'Review reason');
     const insurance = supplierDocuments(s, a, 'supplier-document', { supplier: supplier.id, version: 0, type: 'insurance',
         attachment: onboarding.insurance, expires: b.insuranceExpiry, required: true, reminderDays: [] })!;

@@ -59,7 +59,8 @@ export function supplierDocuments(s: State, a: Actor, op: string, b: Data): Data
     }
     const reviewed = !previous || op === 'review-supplier-document' || file !== previous.attachment || values.expires !== previous.expires;
     const review = reviewed ? { actor: a.id, at: now, attachment: file, expires: values.expires, submission: submission?.id ?? null } : previous.review;
-    const result: Data = { ...previous, ...values, supplier: supplier.id, attachment: file, onboardingEvidence: previous?.onboardingEvidence || get(s, 'attachment', file).onboardingEvidence, version: (previous?.version ?? 0) + 1,
+    const onboardingEvidence = previous?.onboardingEvidence || get(s, 'attachment', file).onboardingEvidence;
+    const result: Data = { ...previous, ...values, supplier: supplier.id, attachment: file, ...(onboardingEvidence ? { onboardingEvidence: true } : {}), version: (previous?.version ?? 0) + 1,
         createdBy: previous?.createdBy ?? a.id, createdAt: previous?.createdAt ?? now, updatedBy: a.id, updatedAt: now,
         reviewedBy: reviewed ? a.id : previous!.reviewedBy, reviewedAt: reviewed ? now : previous!.reviewedAt,
         review, history: history(previous) };

@@ -7,6 +7,8 @@ export function unrestrictedAccess(s:State,a:Actor,permission:string) {
 /** Resolve a historical subject before attaching its revision or policy evidence. */
 export function auditEventAllowed(s:State,a:Actor,event:Data,permission='audit.read') {
  if(event.action.startsWith('supplier-proposal') || event.action.startsWith('supplier-onboarding'))return a.owner;
+ if(event.attachment && s.get('attachment:'+event.attachment)?.value.onboardingEvidence)
+  return unrestrictedAccess(s,a,'procurement.manage');
  if(event.action==='supplier-tax-review')return a.owner;
  if(unrestrictedAccess(s,a,permission))return true;
  if(!allowed(s,a,permission))return false;

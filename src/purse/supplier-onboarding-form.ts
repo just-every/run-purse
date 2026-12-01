@@ -85,8 +85,8 @@ export function readOnboardingForm(form: FormData, at: string) {
         certification, signer: required('signer', 200), signedAt: at };
     const insuranceExpiry = date(form.get('insuranceExpiry'), 'Insurance expiration date');
     // Preserve the TIN only in the encrypted field, even if pasted into another field.
-    requireThat(![...form.values(), insurance.name].some(value => typeof value === 'string' && value !== tin
-        && value.replace(/[\s().-]+/g, '').includes(tin))
-        && ![...form.entries()].some(([name, value]) => name !== 'tin' && value === tin), 'Keep the TIN in the dedicated TIN field');
+    const unprotectedInputs = [...form.entries()].filter(([name]) => name !== 'tin').map(([, value]) => value);
+    requireThat(![...unprotectedInputs, insurance.name].some(value => typeof value === 'string'
+        && value.replace(/[\s().-]+/g, '').includes(tin)), 'Keep the TIN in the dedicated TIN field');
     return { business, w9, tin, insurance, insuranceExpiry };
 }

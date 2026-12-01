@@ -34,7 +34,7 @@ import { currentPrice } from './catalogue';
 import { supplierScorecards } from './supplier-performance';
 import { supplierDocumentStatus } from './supplier-documents';
 import { accessGrants, allowed, requirePermission, resolvedPermissions } from './access';
-import { canReadRecord,  mayReadProtectedSupplier, requireRecordRead, unrestrictedPermission } from './access-records';
+import { canReadRecord, mayReadProtectedSupplier, requireRecordRead, unrestrictedPermission } from './access-records';
 import { analyticState, peopleProjection, projectPurchaseLinks, purchasingProjection, scopeAuditRows } from './access-projection';
 import { scopedAgreementEvidence } from './access-agreement-sources';
 import { buyerZeroSubjects } from './access-zero';

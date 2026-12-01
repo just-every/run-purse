@@ -43,7 +43,7 @@ export function SupplierOnboarding({ entry, mutate, reload }: {
                 <p>Possible duplicate suppliers</p>
                 <ul>{entry.possibleMatches.map((match: D) => <li key={match.id}>{match.name} · {match.status} · {match.reasons.join(', ')}</li>)}</ul>
             </>}
-            {onboarding.reason && <p>Review reason{' '}{onboarding.reason}</p>}
+            {onboarding.reason && <p>Reviewer note · {onboarding.reason}</p>}
             {entry.status === 'pending' && <p>Vendor approval and bank verification are required before activation.</p>}
             {entry.mayReview && <Form label="Record onboarding review"
                 initial={{ id: entry.id, version: entry.version, basis: entry.basis }}

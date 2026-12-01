@@ -89,6 +89,8 @@ supplierOnboardingApi.all('/api/purse/supplier-onboarding/:token', async c => {
                 size: signedW9.length, base64: signedW9.toString('base64') }),
             insert(env.DB, 'attachment', { ...attachment, id: insuranceId, name: insurance.name.trim(), mediaType: insurance.type || 'application/octet-stream',
                 size: insurance.size, base64: insuranceBytes.toString('base64') }),
+            ...[w9Id, insuranceId].map(id => insert(env.DB, 'audit',
+                { id: uid(), actor: 'supplier-link', action: 'attachment', record: supplier.id, attachment: id, at })),
             insert(env.DB, 'audit', { id: uid(), actor: 'supplier-link', action: 'supplier-onboarding-submit', record: proposal.id, at }),
             env.DB.prepare('DELETE FROM p_guard'),
         ]);

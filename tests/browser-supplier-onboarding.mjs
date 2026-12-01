@@ -1,6 +1,10 @@
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import { build } from 'esbuild';
+import { join } from 'node:path';
+import { createPortability } from '@runeditrun/rer/modules/portability';
+import { exportArchive } from '@runeditrun/rer/modules/portability/files';
+import portability from '../scripts/installer/portability.mjs';
 import { nativeWebContext } from './native-web-fixture.mjs';
 import { supplierProposalsFixture, proposalEmail } from './supplier-proposals-fixture.mjs';
 import { validatePurchasingArchive } from '../scripts/installer/restore-validation.mjs';
@@ -141,6 +145,10 @@ try {
     assert.equal(reviewed.supplierDocument.find(document => document.supplier === proposal.id && document.type === 'insurance').required, true);
     assert.ok(reviewed.supplierTax.find(row => row.supplier === proposal.id).evidence.some(file => file.attachment === entry.onboarding.w9));
     assert.equal(validatePurchasingArchive(await f.snapshot()), true);
+    const archive = await createPortability({ db: h.db, buckets: { ORIGINALS: h.originals }, policy: portability });
+    const receipt = await exportArchive(archive, join(h.dir, 'onboarding.rer'), []);
+    assert.ok(receipt.exclusions.tables.includes('p_supplier_onboarding_links'));
+    assert.ok(receipt.exclusions.tables.includes('p_supplier_protected'));
     console.log('Supplier onboarding passed in a signed-out mobile browser with private review, encrypted tax storage, one-use links and purchasing holds.');
 } finally {
     await browser?.close();
