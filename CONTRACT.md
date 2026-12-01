@@ -534,7 +534,7 @@ part, "contract, not yet in code" is the target only.
 | 08 | The agent asks the supplier for the back-order date and records the answer on the PO | AGENT-003 | partly: `src/purse/late-order-resolution.ts`; `tests/late-order-resolution.test.mjs` (buyer-confirmed source-bound promise and requester notice; broader formats/outbound alternatives remain Gap) |
 | 08, 10 | Paid by ACH in QuickBooks, with the status back in Purse | AP-002 | contract, not yet in code |
 | 10 | A repeated invoice never entered twice | INVOICE-003, PUR-011 | code: `src/purse/invoice-risk.ts`; `tests/invoice-risk.test.mjs` |
-| 10 | A sync timeout retried without a second bill; the month's tie-out against QuickBooks | SYNC-005 | contract, not yet in code |
+| 10 | A sync timeout retried without a second bill; the month's tie-out against QuickBooks | SYNC-005 | partly: date-range bill and payment tie-out in Pantry accounting (`src/purse/pantry-api.ts`, `src/ui/pantry.tsx`). QuickBooks and timeout retry remain targets. |
 | 10 | Received-not-billed accrual posted as a reversing journal | REPORT-004 | contract, not yet in code |
 | 11 | Moved from Procurify with open POs adopted under their own numbers, not re-sent | IMPORT-001, IMPORT-003 | partly: `src/purse/imports.ts`; `src/purse/import-mapping.ts`; `tests/purse.test.mjs` P13 |
 | 11 | Suppliers, approval routes, budgets and history brought over; bills linked to the POs already in QuickBooks | IMPORT-001, BUDGET-002, IMPORT-004 | partly: suppliers and history by reviewed CSV (PUR-013, code); budgets and ledger links are contract |
@@ -559,8 +559,8 @@ STOCK-001, PO-010, SUPPLIER-007, SUPPLIER-005, CATALOG-001, SUPPLIER-003, SUPPLI
 | Clauses | Done | Partial | Missing | Total |
 | --- | ---: | ---: | ---: | ---: |
 | Published | 17 | 0 | 0 | 17 |
-| Target and push further | 37 | 51 | 22 | 110 |
-| All | 54 | 51 | 22 | 127 |
+| Target and push further | 37 | 52 | 21 | 110 |
+| All | 54 | 52 | 21 | 127 |
 
 | Clause | Title | Kind | Status | Evidence | Gap |
 | --- | --- | --- | --- | --- | --- |
@@ -648,7 +648,7 @@ STOCK-001, PO-010, SUPPLIER-007, SUPPLIER-005, CATALOG-001, SUPPLIER-003, SUPPLI
 | `SYNC-002` | Xero | target | missing |  | Xero connection and sync not built |
 | `SYNC-003` | NetSuite | target | missing |  | NetSuite connection and sync not built |
 | `SYNC-004` | Pantry | target | partial | `tests/pantry-flow.mjs` — real Purse/Pantry native vendor, approved bill, idempotent re-sync, partial/full/reversed payment return, AP-003 due/discount/outstanding cash, AUDIT-001 read/CSV, credential lifecycle/key rotation and credential-excluding archive continuation; `tests/browser-pantry.mjs` — Settings connection, exact posting preview, one bill, paid link and revoke/delete at 1440/390. | BLOCKED for full PO/source provenance and 1099 transport on Pantry INTEG-001. Credit transport, non-PO REPORT-003 qualification, independent returned date/term correction and reconciliation qualification remain unproved. Default ADOPTED pending ct: native-owner-only explicit connection/USD book confirmation and exact bill posting consent, no automatic outbound/retry or original-document transfer.  ct 23 Oct ruling applied as target: standing posting rule and scoped AP role; readback-reconciled retry, scheduled payment/reconciliation return; imported/deposit/foreign-currency bills; reconciliation and non-PO REPORT-003. Credits, PO/source provenance and 1099 BLOCKED on Pantry INTEG-001. Current owner-confirmed USD/manual posting is the approved interim floor. |
-| `SYNC-005` | Sync status, errors and tie-out | target | missing |  | Sync states, error queue, retries and tie-out report not built |
+| `SYNC-005` | Sync status, errors and tie-out | target | partial | `tests/pantry-flow.mjs` — real Pantry period tie-out with matching bill and payment totals, inclusive date filtering, missing and void bills, amount drift, adoption by retained ledger ID, payment and reversal differences, native authority and unchanged cash planning. `tests/browser-pantry.mjs` — Settings tie-out shows zero differences and then the missing bill and amount difference at 1440 and 390. | Owner-confirmed USD Pantry book and cash-planning-approved native PO bills. Error queue, closed-period retry, scheduled refresh, credits, deposits, imported ledger links, mapped allocations and coding, non-PO reporting and additional ledger connections remain open. |
 | `SYNC-006` | Sage Intacct | target | missing |  | Sage Intacct connection and sync not built |
 | `SYNC-007` | Microsoft Dynamics 365 Business Central | target | missing |  | Business Central connection and sync not built |
 | `SYNC-008` | QuickBooks Desktop | target | missing |  | QuickBooks Desktop Web Connector sync not built |

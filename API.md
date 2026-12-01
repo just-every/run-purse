@@ -791,6 +791,14 @@ All `/api/purse/pantry` doors require the current native owner; mutations requir
 
 SYNC-004 remains partial: Pantry INTEG-001's structured PO/source provenance and scoped 1099 writes are absent; credit transport, non-PO/report qualification, independent date/term correction and reconciliation qualification remain gaps. The conservative default is native-owner-only connection and exact posting consent, owner-confirmed book currency and no automatic outbound or original-document transfer, pending ct approval.
 
+## Pantry month-end bill tie-out (SYNC-005, partial)
+
+`GET /api/purse/pantry/tie-out?from=YYYY-MM-DD&through=YYYY-MM-DD` powers **Settings → Pantry accounting → Month-end bill tie-out**. It requires a current native owner and an active Pantry connection. Dates are inclusive and the form defaults to the previous complete month in the installation timezone.
+
+Bill totals use confirmed Purse invoice dates and cash-planning-approved native USD purchase order bills. The report matches them to posted Pantry bills at the connected origin by retained external ID. A bill without a retained ID, or whose retained ID has no posted bill, is reported missing. A posted bill with a different amount shows both amounts.
+
+Payment totals use each source's payment dates, including payments made in the period on earlier linked bills. The report compares the last payment return in Purse with current active, unreversed Pantry allocations by bill ID and payment ID. The response includes `from`, `through`, `currency`, `totals` and `differences`. Amounts use integer minor units, with `null` for a missing side. The report is read-only. Use the separate **Refresh payment status** action to apply a payment return to cash planning.
+
 
 ## Recurring-spend scenarios (AGENT-006)
 

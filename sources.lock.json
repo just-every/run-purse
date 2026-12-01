@@ -92,7 +92,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "d4573740697a796303070480cf5f07d8b7fd59a363d2dcedfc381bc0fccbacd0",
+      "sha256": "c2baac876a91c6c1d0e414d7eb5032db6e01fbf3d0bbad8391020e344f6585b0",
       "executable": false
     },
     "agent-surface.json": {
@@ -108,7 +108,7 @@
       "executable": false
     },
     "API.md": {
-      "sha256": "b98d999a495fe19319e43adcf7a70794737fe1be8a72a2b93198584e724b9f9c",
+      "sha256": "0be1abc33e15b6ec9ba108649d758bf24553c4f91838381de8a01f7abc5081c3",
       "executable": false
     },
     "base-copies.json": {
@@ -124,7 +124,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "40dc3eaaab421458e898eed94e94ac0a0994ed213dc50c609304532967d905b5",
+      "sha256": "a675b26032efe880c72fddc2074a20251e408074382bbd5467cff1d90e7dede1",
       "executable": false
     },
     "DEMO.md": {
@@ -152,7 +152,7 @@
       "executable": false
     },
     "docs/CLAIMS.md": {
-      "sha256": "165c186fafec5f55b51108efc987ed629e6b7e4876e833d0181e649f93e04135",
+      "sha256": "b2b58a36a90162bf524140ba90f225d5c04c4f5854dbe5c80d8afe03852a73a5",
       "executable": false
     },
     "docs/getting-started.md": {
@@ -424,7 +424,7 @@
       "executable": false
     },
     "package.json": {
-      "sha256": "41638986e0a84f91c40e0888727b14506dcf6802dc13f850b3635d75e491d4c5",
+      "sha256": "61ed5eeb84627500783561457571502416edd0c886ad765fef214d1579d48cfc",
       "executable": false
     },
     "packaging.json": {
