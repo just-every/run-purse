@@ -58,8 +58,10 @@ test('Scoped procurement roles, native custom receiving, report sources, audit g
  assert.deepEqual(retained,{...subject,grants:subject.grants.map((grant,index)=>index===0?{...grant,limits:zero}:grant)});
  const profile={email:subject.email,name:'Renamed inactive buyer',active:false};
  await cmd('member',{...profile,active:true,roles:['buyer'],createOnly:true},h.owner,409);
+ await cmd('member',{...profile,active:true,roles:['buyer'],createOnly:'true'},h.owner,400);
  await cmd('member-profile',profile,limitAdmin,403);
  await cmd('member-profile',{...profile,roles:['buyer']},h.owner,400);
+ assert.deepEqual((await h.state()).data.member.find(row=>row.email===subject.email),retained);
  const renamed=await cmd('member-profile',profile);
  assert.deepEqual(renamed,{...retained,name:profile.name},'Profile changes preserve every scoped role and buyer limit');
  await cmd('buyer-zero-limit',{email:subject.email,grantIndex:4},limitAdmin);

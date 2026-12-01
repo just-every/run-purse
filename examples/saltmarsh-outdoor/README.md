@@ -59,13 +59,14 @@ can choose to retain your own branding file with the adapted source.
   for a Portland office purchase and try writing an out-of-scope request or
   recording an approval. Business Settings controls are owner-only.
 
-To run the scripted local exercise, use the installed Playwright Chromium or
+As an alternative to the manual configuration, run the scripted local
+exercise against a fresh disposable installation. Use the installed Playwright Chromium or
 set `PURSE_CHROMIUM_EXECUTABLE_PATH` to your Chromium executable. Keep the
 disposable dev server running on the specified port. For offline test data,
 start that disposable server with `RER_SERVER_JOURNEY=1 rer dev`. This uses
 Purse’s existing synthetic screening fixture in dev only. Use the ordinary
-runtime for real suppliers and review their actual screening results. Run `seed` once against
-an empty workspace, then use `check` to verify retained data after an upgrade
+runtime for real suppliers and review their actual screening results. Run `seed` once,
+then use `check` to verify retained data after an upgrade
 or restore. It uses the same local personas as `rer dev --as`, and keeps
 their sessions in separate browser contexts.
 

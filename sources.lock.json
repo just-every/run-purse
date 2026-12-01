@@ -104,11 +104,11 @@
       "executable": false
     },
     "AGENTS.md": {
-      "sha256": "6b342328e75c1cb71ab958ce60a8ac392efaddafb445c48a1e7ab0a43f71390b",
+      "sha256": "ecfb858aa8c696c6f089dd7fec33312d6ff78aaa3f6325a05d02e073ab31dd2c",
       "executable": false
     },
     "API.md": {
-      "sha256": "eb4db8d17c2bd29e88cfddf32d71602756a281257fe459e728d102e0dbacc5dd",
+      "sha256": "68c52cded73b471df338b62e104df85ce19eb18be03def93b06a53060a176e8b",
       "executable": false
     },
     "base-copies.json": {
@@ -148,7 +148,7 @@
       "executable": false
     },
     "docs/backup-and-restore.md": {
-      "sha256": "26af68477c43caa513f91ac4ce0df176fa3846fe12411d03cae9d5c6d33ec04b",
+      "sha256": "40b8d5570f41b91e86fc2761cc0437de44f9934cae411b0757d97f07aede5ab3",
       "executable": false
     },
     "docs/CLAIMS.md": {
@@ -200,11 +200,11 @@
       "executable": false
     },
     "examples/saltmarsh-outdoor/exercise.mjs": {
-      "sha256": "e4fc8de97c1ff33d3b50b0ffaf9f5bf7c23716e7b52c653e6637f2f8b33428a0",
+      "sha256": "c33024c4d54bdb23e749580c00ca663caccb826639cc416cd2bb186248d41833",
       "executable": false
     },
     "examples/saltmarsh-outdoor/README.md": {
-      "sha256": "3137339ab6581fc93db10ccd319f2013dd2562de5edf8440dd4bfd2a00c7f629",
+      "sha256": "a5cf9a3e4f5599c6dbf2215e1c969b387a6cadc5757c2830fb713faedf52e4c5",
       "executable": false
     },
     "examples/saltmarsh-outdoor/settings.json": {
@@ -3500,7 +3500,7 @@
       "executable": false
     },
     "src/purse/access-admin.ts": {
-      "sha256": "bab45a1166682e19dd7a7f8542e79e386900502cfd9591e4b14ac3d0d76ec34a",
+      "sha256": "adadcfe9d2c5e894f4ffb789caa578749cf0a28bd00370ef71acb81fe4a62b34",
       "executable": false
     },
     "src/purse/access-agreement-sources.ts": {
@@ -5340,7 +5340,7 @@
       "executable": false
     },
     "tests/access.test.mjs": {
-      "sha256": "13ae8086dd2785421c44444cca2a0b107c8e18a50b5b6565d32b894a5e62846d",
+      "sha256": "4229edd1d3b8c5177252d1a4e17f94a2cfd8486db223b68422f019d103134b98",
       "executable": false
     },
     "tests/accrual-fixture.mjs": {
@@ -5452,7 +5452,7 @@
       "executable": false
     },
     "tests/browser-access-flows.mjs": {
-      "sha256": "b17ff33d7eee541e168084fa338ba98520c85c7e901afb29458e96bad51faabd",
+      "sha256": "1d21c999487c0f3accb00bee33b884373809dc54911c40162da004153555c1f6",
       "executable": false
     },
     "tests/browser-access-sources.mjs": {
@@ -5584,7 +5584,7 @@
       "executable": false
     },
     "tests/browser-identity.mjs": {
-      "sha256": "373cbaaedbfef6655e39080e0926cb7f9c3621854b3b823ad277efb3cf60f0a5",
+      "sha256": "b9f9d3f9a7d710742a1407b88584dc73bd85da09ceb8f08cd1864eb23f6d2008",
       "executable": false
     },
     "tests/browser-import-adoption.mjs": {

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { chromium } from '@playwright/test';
-import { api, current, session } from '../../tests/browser-journey.mjs';
+import { current, session } from '../../tests/browser-journey.mjs';
 
 const [mode, checkout, port] = process.argv.slice(2);
 assert.ok(['seed', 'check', 'recover-view'].includes(mode) && checkout && /^\d{1,5}$/.test(port ?? '') && Number(port) > 0 && Number(port) <= 65535,
@@ -24,24 +24,25 @@ async function post(context, path, data, status) {
     return response.json();
 }
 
+const command = (context, operation, data) => post(context, '/api/purse/command/' + operation, data, 200);
+
 try {
     const { context: owner, page: ownerPage } = await signIn('owner');
     if (mode === 'seed') {
         const { data } = await current(owner, origin);
-        assert.ok(data.request.length === 0 && data.supplier.length === 0 &&
-            (!data.business.length || data.business[0].name === settings.business.name),
-            'Use a disposable Saltmarsh installation without purchasing records');
-        if (!data.business.length) await api(owner, origin, 'business', settings.business);
-        for (const member of [settings.requester, settings.approver]) {
-            if (!data.member.some(row => row.email === member.email)) await api(owner, origin, 'member', member);
+        for (const kind of ['business', 'request', 'order', 'supplier', 'member', 'policy', 'intakeForm']) {
+            assert.equal(data[kind].length, 0, 'Use a fresh disposable installation. Found existing ' + kind + ' data.');
         }
-        if (!data.policy.some(row => row.name === settings.policy.name)) await api(owner, origin, 'policy', settings.policy);
-        const form = data.intakeForm.find(row => row.name === settings.intakeForm.name) ??
-            await api(owner, origin, 'intake-form', settings.intakeForm);
-        const supplier = await api(owner, origin, 'supplier', {
+        await command(owner, 'business', settings.business);
+        for (const member of [settings.requester, settings.approver]) {
+            await command(owner, 'member', { ...member, createOnly: true });
+        }
+        await command(owner, 'policy', settings.policy);
+        const form = await command(owner, 'intake-form', settings.intakeForm);
+        const supplier = await command(owner, 'supplier', {
             name: 'Kennebec Packaging Supply', status: 'preferred', reason: 'Synthetic approved Maine carton vendor',
         });
-        await api(owner, origin, 'request', {
+        await command(owner, 'request', {
             title: hiddenTitle, supplier: supplier.id, currency: 'USD', location: 'Portland office, ME',
             costCentre: 'E-commerce', needDate: '2027-01-15', terms: 'Net 30',
             lines: [{ description: 'Paper backdrops', quantity: '1', unitMinor: 2000, category: 'Studio supplies', project: 'Retail operations' }],
@@ -62,27 +63,32 @@ try {
         await completed.getByRole('button', { name: 'Submit for approval' }).click();
         await completed.getByRole('alert').filter({ hasText: 'Attach required file: supplier-quote' }).waitFor();
         const request = (await current(requester, origin)).data.request.find(row => row.title === title);
-        await api(requester, origin, 'attachment', {
+        await command(requester, 'attachment', {
             kind: 'request', record: request.id, name: 'supplier-quote.txt', mediaType: 'text/plain', base64: attachmentBytes.toString('base64'),
         });
         await completed.getByRole('button', { name: 'Submit for approval' }).click();
         await completed.getByText('Submitted for approval', { exact: true }).waitFor();
         const { context: approver } = await signIn('approver');
-        await api(approver, origin, 'decision', { id: request.id, revision: request.revision, decision: 'approved', reason: 'Checked quoted cartons against the warehouse budget' });
+        await command(approver, 'decision', { id: request.id, revision: request.revision, decision: 'approved', reason: 'Checked quoted cartons against the warehouse budget' });
         await post(owner, '/api/purse/saved-reports', settings.report, 200);
     }
 
     const { data } = await current(owner, origin);
     const request = data.request.find(row => row.title === title);
     const hidden = data.request.find(row => row.title === hiddenTitle);
-    assert.equal(data.business[0].name, settings.branding.APP_NAME);
+    assert.ok(request && hidden, 'The two Saltmarsh requests must be present');
+    for (const [field, value] of Object.entries(settings.business)) {
+        assert.deepEqual(data.business[0][field], value, 'Business field changed: ' + field);
+    }
     assert.equal(request.lines[0].category, category);
     const form = data.intakeForm.find(row => row.name === settings.intakeForm.name);
     assert.deepEqual(form.requiredFiles, settings.intakeForm.requiredFiles);
     assert.equal(form.defaults.category, category);
     assert.equal(request.status, 'approved');
-    assert.ok(data.decision.some(decision => decision.request === request.id));
-    assert.equal(data.policy.find(policy => policy.name === settings.policy.name).limitMinor, 75000);
+    assert.ok(data.decision.some(decision => decision.request === request.id && decision.revision === request.revision && decision.decision === 'approved'));
+    const policy = data.policy.find(policy => policy.name === settings.policy.name);
+    assert.equal(policy.limitMinor, 75000);
+    assert.equal(policy.budgetMinor, 450000);
     assert.deepEqual(data.member.find(member => member.email === settings.requester.email).grants[0].scope, settings.requester.grants[0].scope);
 
     const { context: requester, page } = await signIn('requester');
@@ -99,13 +105,14 @@ try {
     const hiddenSearch = await requester.request.get(origin + '/api/purse/search?' + new URLSearchParams({ kind: 'request', id: hidden.id }));
     assert.equal(hiddenSearch.status(), 200);
     assert.equal((await hiddenSearch.json()).total, 0);
-    await post(requester, '/api/purse/command/decision', { id: request.id, revision: request.revision, decision: 'approved' }, 403);
+    await post(requester, '/api/purse/command/decision', { id: request.id, revision: request.revision, decision: 'approved', reason: 'Verify approval authority' }, 403);
     await post(requester, '/api/purse/command/request', {
         title: 'Out-of-scope order', supplier: request.supplier, currency: 'USD', location: 'Portland office, ME',
         costCentre: 'E-commerce', needDate: '2027-01-15', terms: 'Net 30',
         lines: [{ description: 'Paper backdrops', quantity: '1', unitMinor: 2000, category: 'Studio supplies', project: 'Retail operations' }],
     }, 403);
     await page.getByRole('button', { name: 'Settings', exact: true }).click();
+    await page.getByRole('region', { name: 'Notification preferences', exact: true }).waitFor();
     assert.equal(await page.getByRole('region', { name: 'People', exact: true }).count(), 0);
     const original = data.attachment.find(file => file.record === request.id && file.name === 'supplier-quote.txt');
     const download = await requester.request.get(origin + '/api/purse/download/attachment/' + original.id);
@@ -114,12 +121,16 @@ try {
     const reports = await owner.request.get(origin + '/api/purse/saved-reports');
     assert.equal(reports.status(), 200);
     const saved = await reports.json();
-    let report = saved.definitions.find(view => view.name === settings.report.name);
+    const matchingView = view => view.name === settings.report.name
+        && Object.keys(view.filters).length === Object.keys(settings.report.filters).length
+        && Object.entries(settings.report.filters).every(([name, value]) => view.filters[name] === value);
+    let report = saved.definitions.find(matchingView);
     if (mode === 'recover-view' && !report) {
         report = await post(owner, '/api/purse/saved-reports', settings.report, 200);
         console.log('Recreated the configured saved view under the current native owner');
     }
     if (report) {
+        assert.ok(matchingView(report));
         const csv = await owner.request.get(origin + '/api/purse/saved-reports/' + report.id + '/csv');
         assert.equal(csv.status(), 200);
         assert.ok((await csv.text()).includes(category));

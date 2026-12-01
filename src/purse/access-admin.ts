@@ -72,6 +72,7 @@ export function accessAdministration(s: State, a: Actor, op: string, b: Data): D
             requireThat(before, 'member not found', 404);
             after = { ...before, ...profile };
         } else {
+            requireThat(b.createOnly === undefined || typeof b.createOnly === 'boolean', 'Create-only must be boolean');
             requireThat(b.createOnly !== true || !before, 'Member already exists. Edit their profile or use Assign member roles.', 409);
             const grants = normalizeGrants(s, b);
             after = { ...profile, roles: [...new Set(grants.map(grant => grant.role))], grants };

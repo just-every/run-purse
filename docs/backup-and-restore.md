@@ -42,7 +42,7 @@ use the panel's reauthentication button and confirm the email in the same browse
 Local dev suppresses mail. For a disposable local rehearsal, owner-side tools can
 use the existing loopback CLI proof flow described in the repository's
 `src/modules/operator-auth/README.md`. A dev persona session by itself lacks
-that proof. Use a separate installation key at the destination. The supplement
+that proof. Local setup generates the destination's own managed key. The supplement
 retains encrypted values and matching data without carrying the source key or
 its reveal authority.
 
@@ -56,7 +56,7 @@ this computer, choose an unused port for the destination.
 
 ```sh
 rer install
-rer setup --owner-email you@example.com --port 8792
+rer setup --owner-email you@example.com --port 8793
 rer import --input exports/installation.rer --journal exports/installation.rer --yes
 rer dev
 ```

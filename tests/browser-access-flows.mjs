@@ -5,6 +5,45 @@ export async function manageAccess(page,f,snap){
  await designer.getByRole('checkbox',{name:'Receive goods',exact:true}).check();await designer.getByRole('checkbox',{name:'View purchase orders',exact:true}).check();await designer.getByRole('button',{name:'Save custom role',exact:true}).click();await panel.getByRole('status').filter({hasText:'Custom role saved'}).waitFor();await snap(page,'custom-role');
  const limits=page.getByRole('region',{name:'Buyer role limits',exact:true});await limits.getByLabel('Role dollar increase limit',{exact:true}).fill('50.00');await limits.getByLabel('Role price increase percent',{exact:true}).fill('10');await limits.getByLabel('Role quantity increase percent',{exact:true}).fill('0');await limits.getByRole('button',{name:'Save buyer role limits',exact:true}).click();await panel.getByRole('status').filter({hasText:'Buyer role limits saved'}).waitFor();await snap(page,'role-limits');
  await panel.getByLabel('Grant member',{exact:true}).selectOption('receiving-lead@example.test');await panel.getByLabel('Grant to replace',{exact:true}).selectOption('0');await panel.getByLabel('Grant role',{exact:true}).selectOption('receiving-lead');await panel.getByLabel('Grant locations',{exact:true}).selectOption(['Denver']);await panel.getByRole('button',{name:'Save role grant',exact:true}).click();await panel.getByRole('status').filter({hasText:'Role grant saved'}).waitFor();await snap(page,'grant-assigned');
+ await onboardScopedMember(page,f,panel);
+}
+async function onboardScopedMember(page,f,access){
+ const email='warehouse-onboarding@example.test',people=page.getByRole('region',{name:'People',exact:true});
+ const row=people.getByRole('row').filter({hasText:email});
+ const status=active=>row.getByText(active?'Active':'Inactive',{exact:true});
+ await people.getByLabel('Name',{exact:true}).fill('Warehouse onboarding');
+ await people.getByLabel('Email',{exact:true}).fill(email);
+ await people.getByLabel('Active',{exact:true}).selectOption('false');
+ await people.getByRole('button',{name:'Add member',exact:true}).click();
+ await status(false).waitFor();
+
+ await access.getByLabel('Grant member',{exact:true}).selectOption(email);
+ await access.getByLabel('Grant to replace',{exact:true}).selectOption('0');
+ await access.getByLabel('Grant role',{exact:true}).selectOption('buyer');
+ await access.getByRole('checkbox',{name:'Restrict grant locations',exact:true}).check();
+ await access.getByLabel('Grant locations',{exact:true}).selectOption(['Denver']);
+ await access.getByRole('checkbox',{name:'Use per-person buyer limits',exact:true}).check();
+ await access.getByLabel('Person dollar increase limit',{exact:true}).fill('0');
+ const replacement=page.waitForResponse(response=>response.url().endsWith('/command/member') && response.request().method()==='POST');
+ await access.getByRole('button',{name:'Save role grant',exact:true}).click();
+ assert.equal((await replacement).status(),200);
+ await row.getByText('buyer',{exact:true}).waitFor();
+ const saved=async()=> (await f.h.state()).data.member.find(member=>member.email===email);
+ const restricted=await saved();
+ assert.equal(restricted.active,false);
+ assert.deepEqual(restricted.grants,[{role:'buyer',scope:{locations:['Denver']},limits:{absoluteMinor:0}}]);
+
+ await people.getByLabel('Email',{exact:true}).fill(email);
+ await people.getByRole('button',{name:'Add member',exact:true}).click();
+ await people.getByRole('alert').filter({hasText:'Member already exists'}).waitFor();
+ assert.deepEqual(await saved(),restricted);
+
+ await row.getByRole('button',{name:'Edit member profile',exact:true}).click();
+ await people.getByLabel('Name',{exact:true}).fill('Warehouse buyer');
+ await people.getByLabel('Active',{exact:true}).selectOption('true');
+ await people.getByRole('button',{name:'Save member profile',exact:true}).click();
+ await status(true).waitFor();
+ assert.deepEqual(await saved(),{...restricted,name:'Warehouse buyer',active:true});
 }
 export async function zeroBuyer(page,f,snap){
  await page.goto(f.h.origin+'/app?tab=Settings');const panel=page.getByRole('region',{name:'Access and buyer limits',exact:true}),zero=page.getByRole('region',{name:'Set buyer limits to zero',exact:true});await zero.getByLabel('Buyer grant to zero',{exact:true}).selectOption(JSON.stringify(['buyer@example.test',0]));assert.equal(await panel.getByLabel('Grant member',{exact:true}).count(),0);assert.equal(await panel.getByRole('button',{name:'Save buyer role limits',exact:true}).count(),0);await zero.getByRole('button',{name:'Set buyer grant limits to zero',exact:true}).click();await panel.getByRole('status').filter({hasText:'Buyer grant limits set to zero'}).waitFor();assert.deepEqual((await f.h.state()).data.member.find(row=>row.email==='buyer@example.test').grants[0].limits,{absoluteMinor:0,percent:0,quantityPercent:0});await snap(page,'personal-zero');

@@ -69,8 +69,8 @@ Downloads: `/api/purse/download/attachment/:id`, `/api/purse/download/order/:id`
 
 ## Purchasing membership
 
-The native owner uses `member` to set a member's grants. Set
-`createOnly: true` to add a member without replacing an existing grant set.
+The native owner uses `member` to set a member's grants. Set the boolean
+`createOnly` to `true` to add a member without replacing an existing grant set.
 An existing email then returns 409. Use `member-profile` with
 `{email,name,active}` to change an existing purchasing profile while keeping its
 grants. Both commands require the current native owner. Native sign-in accounts
@@ -267,14 +267,11 @@ only a digit-free `protected-input-refused` audit event is committed under the
 current native session and revision fence. Rejected values never enter the
 preparation, proposed-action, draft download or refusal audit.
 
-This boundary does not redact arbitrary source prose or clean historical stored
-context. The native storage/reveal slice below adds recoverable storage and exact masks; installation key rotation and complete default/include archive protection remain SECURITY-001 gaps.
-In particular, current default archives still carry the legacy supplier matching
-root alongside fingerprints. The approved policy in CONTRACT and ACCEPTANCE is
-the target; this bounded guard does not establish archive confidentiality.
+Free text remains source data. Clean historical structured context through the
+owner workflow below before exporting an installation that still has it.
 
 
-## Native protected supplier values (SECURITY-001, partial)
+## Native protected supplier values (SECURITY-001)
 
 `GET /api/purse/supplier-protected/:supplier` returns the current global revision,
 role masks and bank status. Stored bank values say "Recorded, not verified – not active for
@@ -302,19 +299,18 @@ input digits. Authentication/origin refusals remain at the native perimeter.
 
 `rer setup` provisions managed `PROTECTED_DATA_KEY`; owner deployments supply it
 as a Worker secret. Never put it in arguments, records, R2, archives or logs. An
-absent or mismatched key returns 503 without plaintext fallback. Keep the original
-installation key privately: this slice has no rotation or recovery workflow and
-key loss requires reentry. Default archives exclude the ciphertext table and
-restore returns "Not restored – re-enter". **Legacy matching roots still travel
-in default archives**, and encrypted owner-include archives are unbuilt; do not
-claim complete SECURITY-001 archive confidentiality or clause completion.
+absent or mismatched key returns 503 without plaintext fallback. Keep the
+installation key privately and follow the key rotation and recovery steps
+below if needed. The ordinary archive excludes protected ciphertext, matching
+roots and fingerprints. Use the separate encrypted supplement as described in
+[Backup and restore](docs/backup-and-restore.md).
 
 
 ### Protected supplier web flow
 
 In Suppliers, open an existing supplier and use **Protected tax and bank values**. The current native owner stores TIN/account/routing with a private reason and evidence reference; blank inputs keep the stored fields and account/routing change together. Submitted private inputs clear after each attempt. Storage uses the dedicated protected HTTP door; ordinary supplier saves never receive these values. The panel shows role masks and the recorded/unverified/not-active bank label.
 
-**Request native reauthentication** requests the existing native email challenge. Confirm its link in the same browser, then return to the supplier and reveal one field with a private reason. A request alone or development sign-in grants no reveal proof; local mail remains suppressed. **Hide protected value**, leaving the supplier/workspace, or hiding the document clears the displayed value. Buyers have masks only. These controls preserve current HTTP authorization and revision fences; they do not implement rotation, encrypted owner-include archives, connector-secret lifecycle or complete refusal auditing.
+**Request native reauthentication** requests the existing native email challenge. Confirm its link in the same browser, then return to the supplier and reveal one field with a private reason. A request alone or development sign-in grants no reveal proof; local mail remains suppressed. **Hide protected value**, leaving the supplier/workspace, or hiding the document clears the displayed value. Buyers have masks only.
 
 ## Request again (INTAKE-001 native slice)
 
