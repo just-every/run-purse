@@ -24,7 +24,7 @@ export function validateOrderSends(all, get, check) {
         if (attempt === 1) check(event.previousSend === undefined, 'order_send_predecessor');
         else {
             const previousId = attempt === 2 ? initialId : initialId + ':' + (attempt - 1), previous = get('orderSend', previousId);
-            check(event.previousSend === previousId && event.mode === 'change' && previous.mode === 'change' && previous.order === order.id
+            check(event.previousSend === previousId && event.mode === 'change' && (previous.mode === 'change' || previous.mode === undefined) && previous.order === order.id
                 && !previous.acknowledgment && timestamp(previous.revokedAt) && Date.parse(previous.revokedAt) <= Date.parse(event.at)
                 && previous.contentSha256 === event.contentSha256 && previous.pdf.sha256 === event.pdf.sha256, 'order_send_predecessor');
         }

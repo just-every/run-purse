@@ -101,6 +101,8 @@ test('PO-004 resends an expired unacknowledged link and a rejected send, and let
     t.after(()=>h.close());const f=await orderSendFixture(h);
     const started=Date.now(),expiresAt=new Date(started+4000).toISOString(),sent=await f.send({expiresAt});assert.equal(sent.status,200,JSON.stringify(sent.value));const link=orderLink(h);assert.equal((await publicGet(h,link)).status,200);
     assert.equal((await resend(h, f, sent.value)).status, 409);
+    // Seed the persisted shape used before Purse added initial PO sending.
+    await h.db.prepare("UPDATE p_records SET value=json_remove(value,'$.mode','$.operatorVersion','$.owner') WHERE business='main' AND kind='orderSend' AND id=?").bind(sent.value.id).run();
     await delay(Math.max(0,Date.parse(expiresAt)-Date.now()+30));
     for(const suffix of ['', '/pdf','/original/0'])assert.equal((await publicGet(h,link.href+suffix)).status,410);assert.equal((await ack(h,link,2)).status,410);
     assert.equal((await h.send(sendPath(f), undefined, f.buyer)).value.canResend, true);

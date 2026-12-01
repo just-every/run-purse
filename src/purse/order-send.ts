@@ -10,7 +10,7 @@ import { authority, load } from './store';
 import { freezeOrderSend, orderDigest } from './order-send-document';
 import { deliverOrderChange } from './order-send-mail';
 import { canResendOrderChange, orderSendAttempts, orderSendId } from './order-send-attempts';
-import { get, requireThat, text, uid, type Actor, type Data } from './types';
+import { all, get, requireThat, text, uid, type Actor, type Data } from './types';
 
 export const insertOrderSendRecord = (db: D1Database, kind: string, value: Data) => db.prepare("INSERT INTO p_records(business,kind,id,revision,value) VALUES('main',?,?,?,?)").bind(kind, value.id, uid(), JSON.stringify(value));
 export const hashOrderToken = (token: string) => orderDigest(new TextEncoder().encode(token));
@@ -48,7 +48,7 @@ export async function sendOrderChange(env: Bindings, actor: Actor, body: Data, {
         requireThat(mode === 'change' && !standing && previous?.id === resendOf && previous.revision === order.revision, 'Choose the latest send attempt for this exact change order; reload', 409);
         requireThat(canResendOrderChange(previous), 'Resend requires a failed or uncertain send or an expired unacknowledged link', 409);
     } else {
-        requireThat(!previous, 'This exact order version already has a send attempt. Review its outcome before resending.', 409);
+        requireThat(!all(state, 'orderSend').some(event => event.order === order.id), 'This exact order version already has a send attempt. Review its outcome before resending.', 409);
     }
     const recipient = text(body.recipient === undefined ? previous?.recipient : body.recipient, 'Supplier contact email', 254).toLowerCase();
     requireThat(/^[^\s@<>(),:;"\\]+@(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$/i.test(recipient), 'Use one supplier contact email');

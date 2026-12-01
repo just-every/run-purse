@@ -15,7 +15,8 @@ export function orderSendAttempts(state: State, order: string) {
 }
 
 export function canResendOrderChange(event: Data, now = Date.now()) {
-    if (event.mode !== 'change' || event.acknowledgment || event.erasure || !event.pdf?.base64) return false;
+    // Changes sent before initial PO sending was introduced have no mode.
+    if (event.mode !== undefined && event.mode !== 'change' || event.acknowledgment || event.erasure || !event.pdf?.base64) return false;
     // A claim starts as uncertain. Give the bounded native mail call time to
     // settle, while allowing recovery from a Worker that stopped after claiming.
     if (event.status === 'uncertain') return Boolean(event.outcomeAt) || Date.parse(event.at) + 60_000 <= now;

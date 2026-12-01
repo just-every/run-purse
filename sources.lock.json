@@ -1068,7 +1068,7 @@
       "executable": false
     },
     "scripts/installer/restore-order-sends.mjs": {
-      "sha256": "5bc8fc89d018319f4cb55a69312a9b53816576fd18e00f73cc94ec2d63e4725b",
+      "sha256": "f7dbee088facb8b1b914fe263f29d747f9e0f470432f71d467814a525a696692",
       "executable": false
     },
     "scripts/installer/restore-order-thread.mjs": {
@@ -4032,7 +4032,7 @@
       "executable": false
     },
     "src/purse/order-send-attempts.ts": {
-      "sha256": "e6edb114736cefd9f091088a7c3b80f682e9b911c510e31f34fb116457dcb38a",
+      "sha256": "02c8a1beb506449047febcb3d24b1b03083108ebbb0011642bd3c9dabc8a4cc2",
       "executable": false
     },
     "src/purse/order-send-document.ts": {
@@ -4048,7 +4048,7 @@
       "executable": false
     },
     "src/purse/order-send.ts": {
-      "sha256": "e4c0cb4418f2641e3a2245970ff9c75f6d5c1c8668dbccbac3e7307395f2e937",
+      "sha256": "a762a21e0d42ae5a4f0fd9101c73d78af6721b518934f93d06e5202bb882f8b6",
       "executable": false
     },
     "src/purse/order-thread-api.ts": {
@@ -6012,7 +6012,7 @@
       "executable": false
     },
     "tests/order-send.test.mjs": {
-      "sha256": "ba0764e475ea6ea94706845ce941b088175e06943c3ee357d9fb5fa0bb41107e",
+      "sha256": "7f9b42a04996aef9eee2c212c621061461a8cfeeb2f4c982025db099e2bccf51",
       "executable": false
     },
     "tests/order-thread.test.mjs": {
