@@ -16,10 +16,13 @@ try {
     const supplierContext = await browser.newContext({viewport:{width:1440,height:1000}}); contexts.push(supplierContext);
     const supplier = await supplierContext.newPage(), errors = []; supplier.on('pageerror',error=>errors.push(error.message));
     await supplier.goto(f.link().href);
+    const acknowledgmentForm = supplier.getByRole('form', { name: 'Supplier response', exact: true });
+    const noticeForm = supplier.getByRole('form', { name: 'Advance shipment notice', exact: true });
+    assert.equal(await noticeForm.count(), 0);
     await supplier.getByLabel('Your name',{exact:true}).fill('synthetic-purse-6620');
     await supplier.getByLabel('Promised delivery date (required for acceptance; leave blank for rejection)',{exact:true}).fill('2026-11-08');
-    await supplier.getByLabel('Carrier',{exact:true}).selectOption('UPS');
-    await supplier.getByLabel('Tracking number',{exact:true}).fill('synthetic-purse-6621');
+    await acknowledgmentForm.getByLabel('Carrier',{exact:true}).selectOption('UPS');
+    await acknowledgmentForm.getByLabel('Tracking number',{exact:true}).fill('synthetic-purse-6621');
     await supplier.getByRole('checkbox').check();
     const submit = supplier.waitForResponse(response=>response.url()===f.link().href&&response.request().method()==='POST');
     await supplier.getByRole('button',{name:'Record supplier response',exact:true}).click(); assert.equal((await submit).status(),200);
@@ -29,8 +32,8 @@ try {
     const first = (await f.references())[0];
     await supplier.getByLabel('Your name',{exact:true}).fill('synthetic-purse-6620');
     await supplier.getByLabel('Promised delivery date (required for acceptance; leave blank for rejection)',{exact:true}).fill('2026-11-08');
-    await supplier.getByLabel('Carrier',{exact:true}).selectOption('DHL');
-    await supplier.getByLabel('Tracking number',{exact:true}).fill('synthetic-purse-6622');
+    await acknowledgmentForm.getByLabel('Carrier',{exact:true}).selectOption('DHL');
+    await acknowledgmentForm.getByLabel('Tracking number',{exact:true}).fill('synthetic-purse-6622');
     await supplier.getByLabel('Reference to correct',{exact:true}).selectOption(first.id);
     await supplier.getByLabel('Correction reason',{exact:true}).fill('Supplier corrected its label');
     await supplier.getByRole('checkbox').check();
@@ -40,8 +43,19 @@ try {
     await supplier.getByRole('heading',{name:'Supplier response recorded',exact:true}).waitFor();
     await supplier.getByRole('link',{name:'View order and response',exact:true}).click();
     await supplier.getByText('Shipment reference history (2)',{exact:true}).click();
-    const supplierHistory = await supplier.locator('details').innerText();
+    const supplierHistory = await acknowledgmentForm.locator('details').innerText();
     for (const field of ['synthetic-purse-6621','synthetic-purse-6622','Corrects reference 1','Supplier corrected its label']) assert.ok(supplierHistory.includes(field),field);
+    await noticeForm.getByLabel('Carrier', { exact: true }).selectOption('DHL');
+    await noticeForm.getByLabel('Tracking number', { exact: true }).fill('synthetic-purse-6622');
+    await noticeForm.getByLabel('Expected arrival', { exact: true }).fill('2026-11-10');
+    await noticeForm.getByRole('textbox', { name: /ordered 2/ }).fill('0.5');
+    const shipment = supplier.waitForResponse(response => response.url() === f.link().href && response.request().method() === 'POST');
+    await noticeForm.getByRole('button', { name: 'Record shipment notice', exact: true }).click();
+    assert.equal((await shipment).status(), 200);
+    await supplier.getByRole('heading', { name: 'Shipment notice recorded', exact: true }).waitFor();
+    await supplier.getByRole('link', { name: 'Return to the purchase order', exact: true }).click();
+    await supplier.getByText('Recorded shipment notices (1)', { exact: true }).click();
+    assert.ok((await supplier.locator('#shipment-notice details').innerText()).includes('0.5 shipped'));
     for (const width of [1440,390]) {
         await supplier.setViewportSize({width,height:1000});
         const context = await nativeWebContext(browser,h,width,bundle.outputFiles[0].text,f.receiver); contexts.push(context);
@@ -49,7 +63,10 @@ try {
         await receiver.goto(h.origin+'/app?tab=Orders');
         await receiver.getByRole('row').filter({hasText:f.order.number}).getByRole('button',{name:'Open order',exact:true}).click();
         const panel = receiver.getByRole('region',{name:'Supplier shipment references',exact:true}); await panel.waitFor();
-        await panel.getByText('Shipment reference history (2)',{exact:true}).click();
+        const notice = panel.locator('ul.ruled-list > li').filter({ hasText: 'synthetic-purse-6622' });
+        const noticeText = await notice.innerText();
+        for (const field of ['Advance shipment notice', 'DHL', 'Supplier-reported', 'Expected arrival', 'Nov 10', f.order.lines[0].description, '0.5 shipped']) assert.ok(noticeText.includes(field), field);
+        await panel.getByText('Shipment reference history (3)',{exact:true}).click();
         if(width===1440) {
             const text = await panel.innerText();
             for(const field of ['UPS','synthetic-purse-6621','DHL','synthetic-purse-6622','Supplier-reported','Carrier status unknown','Corrects reference 1','Supplier corrected its label','Approved revision 1']) assert.ok(text.includes(field),field);
@@ -64,5 +81,5 @@ try {
         const small = await panel.evaluate(element=>[...element.querySelectorAll('p,h4,li,summary')].filter(node=>parseFloat(getComputedStyle(node).fontSize)<13).length); assert.equal(small,0);
     }
     assert.deepEqual(errors,[]);
-    console.log('Shipment acknowledgment and receiver history passed at 1440; 390 smoke and both-width screens captured. Carrier status remains unknown.');
+    console.log('Shipment acknowledgment, advance notice and receiver history passed at 1440 and 390.');
 } finally { for(const context of contexts) await context.close(); await h.close(); await browser.close(); }

@@ -1,8 +1,10 @@
 import { orderSendFixture } from './order-send-fixture.mjs';
 export const shipmentAddress = number => `synthetic-purse-${number}${String.fromCharCode(64)}example.test`;
-export async function shipmentFixture(h) {
+export async function shipmentFixture(h, { multipleLines = false } = {}) {
     const base = await orderSendFixture(h);
-    const request = await h.command('request', { ...base.request, id: undefined, revision: undefined, title: 'synthetic-purse-6601', needDate: '2026-11-01', lines: base.request.lines.map(line => ({ ...line, id: undefined })) }, base.requester);
+    const lines = base.request.lines.map(line => ({ ...line, id: undefined }));
+    if (multipleLines) lines.push({ ...lines[0], description: 'synthetic-purse-6614', lineTaxMinor: 0 });
+    const request = await h.command('request', { ...base.request, id: undefined, revision: undefined, title: 'synthetic-purse-6601', needDate: '2026-11-01', lines }, base.requester);
     await h.command('submit', { id: request.id, revision: 1 }, base.requester);
     await h.command('decision', { id: request.id, revision: 1, decision: 'approved', reason: 'Exact shipment fixture approval' }, base.approver);
     const order = await h.command('convert', { id: request.id, revision: 1, issue: true }, base.buyer);

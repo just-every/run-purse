@@ -19,11 +19,13 @@ async function unchangedRefusal(h, operation, status) {
 }
 
 test('A supplier reports a partial package after acknowledgment without changing the PO receiving balance', async t => {
-    const h = await harness(); t.after(() => h.close()); const f = await shipmentFixture(h);
+    const h = await harness(); t.after(() => h.close()); const f = await shipmentFixture(h, { multipleLines: true });
     assert.equal((await f.send()).status, 200);
     const line = f.order.lines[0], trackingNumber = 'synthetic-purse-6605';
     const form = new URLSearchParams({ decision: 'shipment-notice', revision: '1', carrier: 'UPS', trackingNumber,
         expectedArrival: '2026-11-10', line: line.id, ['shipped:' + line.id]: '0.500' });
+    form.append('line', f.order.lines[1].id);
+    form.set('shipped:' + f.order.lines[1].id, '');
     const submit = (body = form) => fetch(f.link(), { method: 'POST', headers: { origin: h.origin }, body });
     assert.doesNotMatch(await (await fetch(f.link())).text(), /Record shipment notice/);
     await unchangedRefusal(h, submit, 409);
@@ -36,15 +38,16 @@ test('A supplier reports a partial package after acknowledgment without changing
     const json = { decision: 'shipment-notice', revision: 1, carrier: 'UPS', trackingNumber, expectedArrival: '2026-11-10', lines: [{ line: line.id, quantity: '0.5' }] };
     for (const [input, status] of [
         [{ revision: 2 }, 409], [{ order: f.initial.id }, 409], [{ expectedArrival: '2026-02-30' }, 400],
-        [{ lines: [] }, 400], [{ lines: [...json.lines, ...json.lines] }, 400],
+        [{ lines: [] }, 400], [{ lines: [...json.lines, ...json.lines] }, 409],
         [{ lines: [{ line: f.initial.lines[0].id, quantity: '1' }] }, 409],
         [{ lines: [{ line: line.id, quantity: '3' }] }, 400],
     ]) await unchangedRefusal(h, () => f.respond({ ...json, ...input }), status);
 
     const original = financial(await rows(h)), mailCount = h.messages.length;
     const before = (await h.state(f.receiver)).data.order.find(order => order.id === f.order.id);
-    const first = await submit();
+    const [first, concurrent] = (await Promise.all([submit(), submit()])).sort((a, b) => a.status - b.status);
     assert.equal(first.status, 200);
+    assert.ok([200, 409].includes(concurrent.status));
     assert.match(await first.text(), /Shipment notice recorded/);
     const recorded = await rows(h);
     assert.equal((await f.respond({ ...json, trackingNumber: trackingNumber.toUpperCase() })).status, 200);
@@ -119,6 +122,8 @@ test('Shipment history survives archive and erasure while expired, withdrawn, su
     assert.equal((await f.send()).status,200); assert.equal((await f.respond()).status,200);
     const first = (await f.references())[0];
     assert.equal((await f.respond(f.input({version:1,shipment:{carrier:'DHL',trackingNumber:'synthetic-purse-6612',correctionOf:first.id,reason:'Replacement tracking label'}}))).status,200);
+    const notice = { decision: 'shipment-notice', revision: 1, carrier: 'FedEx', trackingNumber: 'synthetic-purse-6615', expectedArrival: '2026-11-10', lines: [{ line: f.order.lines[0].id, quantity: '0.5' }] };
+    assert.equal((await f.respond(notice)).status, 200);
     const archive = join(h.dir,'shipment-history.rer');
     await exportArchive(await createPortability({db:h.db,buckets:{ORIGINALS:h.originals},policy:portability}),archive,[]);
     const restored = await harness({empty:true}); t.after(() => restored.close());
@@ -143,12 +148,14 @@ test('Shipment history survives archive and erasure while expired, withdrawn, su
     const preview = await h.send('/api/purse/erasure/preview',{kind:'contact',id:f.supplier.id,email:shipmentAddress(6603),revision:inventory.value.revision},h.owner); assert.equal(preview.status,200,JSON.stringify(preview.value));
     assert.ok(preview.value.fields.some(field=>field.kind==='shipmentReference'&&field.path.includes('trackingNumber')));
     const erased = await h.send('/api/purse/erasure/execute',{...preview.value.subject,revision:preview.value.revision,review:preview.value.review,fingerprint:preview.value.fingerprint,consent:true},h.owner); assert.equal(erased.status,200,JSON.stringify(erased.value));
-    const anonymous = await rows(h); for (const value of ['synthetic-purse-6604','synthetic-purse-6605','synthetic-purse-6612',shipmentAddress(6603),'Replacement tracking label']) assert.ok(!JSON.stringify(anonymous).includes(value),value);
-    const history = (await h.state()).data.order.find(order=>order.id===f.order.id).shipmentReferences; assert.equal(history.length,2); assert.ok(history.every(entry=>entry.erasure&&entry.trackingNumber==='Personal data erased')); assert.equal(history[1].correctionOf,first.id);
+    const anonymous = await rows(h); for (const value of ['synthetic-purse-6604','synthetic-purse-6605','synthetic-purse-6612','synthetic-purse-6615',shipmentAddress(6603),'Replacement tracking label']) assert.ok(!JSON.stringify(anonymous).includes(value),value);
+    const history = (await h.state()).data.order.find(order=>order.id===f.order.id).shipmentReferences; assert.equal(history.length,3); assert.ok(history.every(entry=>entry.erasure&&entry.trackingNumber==='Personal data erased')); assert.equal(history[1].correctionOf,first.id);
+    assert.equal(history[2].lines[0].q, 500);
     assert.equal(validatePurchasingArchive(anonymous),true);
     const erasedExport = await h.send('/api/purse/audit.csv?subject='+f.order.id,undefined,h.owner); assert.equal(erasedExport.status,200);
     for(const value of ['synthetic-purse-6605','synthetic-purse-6612','Replacement tracking label']) assert.ok(!erasedExport.value.includes(value));
     await unchangedRefusal(h, () => f.respond(f.input({version:2})),410);
+    await unchangedRefusal(h, () => f.respond(notice), 410);
     const erasedArchive = join(h.dir,'anonymous-shipments.rer'); await exportArchive(await createPortability({db:h.db,buckets:{ORIGINALS:h.originals},policy:portability}),erasedArchive,[]);
     const erasedCopy = await harness({empty:true}); t.after(()=>erasedCopy.close());
     await importArchive(await createPortability({db:erasedCopy.db,buckets:{ORIGINALS:erasedCopy.originals},policy:portability}),erasedArchive,[]);
