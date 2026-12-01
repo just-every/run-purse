@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { mkdir } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -9,7 +10,7 @@ import { nativeWebContext } from './native-web-fixture.mjs';
 import { orderSendFixture, orderLink } from './order-send-fixture.mjs';
 
 export async function supplierInvoiceJourney(browser, bundle, width, evidence) {
-    const h = await harness(), contexts = [];
+    const h = await harness({ protectedKey: createHash('sha256').update('synthetic-bank-review-browser').digest('hex') }), contexts = [];
     try {
         const f = await orderSendFixture(h), errors = [];
         await f.send(); const link = orderLink(h);
@@ -75,7 +76,37 @@ export async function supplierInvoiceJourney(browser, bundle, width, evidence) {
         await supplier.getByRole('heading', { name: 'synthetic-purse-4552', exact: true }).locator('..').getByText(/ · scheduled$/).waitFor();
         assert.equal((await h.send('/api/purse/command/supplier-invoice-schedule',{invoice:excess.id,version:0,date:'2026-11-20',reason:'Cannot schedule held excess'},f.buyer)).status,409);
         await ownerPage.reload();await rules.screenshot({path:join(evidence,`INVOICE-005-native-instruction-${width}.png`)});
-        for (const visible of [supplier, buyer]) assert.equal(await visible.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, 'No overflow at ' + width);
+
+        await h.command('supplier', { ...f.supplier, phone: '202-555-0148', contacts: [{ name: 'Known Accounts Contact', email: 'known@synthetic.test' }] });
+        const openProtected = async page => {
+            await page.goto(h.origin + '/app?tab=Suppliers');
+            await page.getByRole('row').filter({ has: page.getByText(f.supplier.name, { exact: true }) }).getByRole('button', { name: 'Open', exact: true }).click();
+            return page.getByRole('region', { name: 'Protected supplier values', exact: true });
+        };
+        const ownerPanel = await openProtected(ownerPage);
+        await ownerPanel.getByLabel('Bank account to store', { exact: true }).fill('810234567890');
+        await ownerPanel.getByLabel('Bank routing number to store', { exact: true }).fill('987654321');
+        await ownerPanel.getByLabel('Private storage reason', { exact: true }).fill('Known supplier submitted revised details');
+        await ownerPanel.getByLabel('Private evidence reference', { exact: true }).fill('Synthetic source reference');
+        await ownerPanel.getByRole('button', { name: 'Store protected values', exact: true }).click();
+        await ownerPanel.getByText('Callback pending.', { exact: true }).waitFor();
+        await ownerPanel.getByLabel('Previously known contact').selectOption('0');
+        await ownerPanel.getByRole('checkbox', { name: /confirmed this exact bank change/ }).check();
+        await ownerPanel.getByRole('button', { name: 'Record callback', exact: true }).click();
+        await ownerPanel.getByText(/Callback recorded .* with Known Accounts Contact/).waitFor();
+        assert.equal(await ownerPanel.getByRole('button', { name: 'Sign off bank change', exact: true }).count(), 0);
+
+        const buyerPanel = await openProtected(buyer);
+        await buyerPanel.getByRole('checkbox', { name: /independently reviewed the callback/ }).check();
+        await buyerPanel.getByRole('button', { name: 'Sign off bank change', exact: true }).click();
+        await buyerPanel.getByText(/Independent sign-off recorded/).waitFor();
+        await buyerPanel.screenshot({ path: join(evidence, `SUPPLIER-002-review-${width}.png`) });
+        await ownerPage.goto(h.origin + '/app?tab=Settings');
+        await rules.getByText(/account ownership verification is pending.*Previous schedule: 2026-11-20/).waitFor();
+        assert.equal(await rules.getByRole('button', { name: 'Schedule approved supplier invoice', exact: true }).count(), 0);
+        await supplier.reload();
+        await supplier.getByRole('heading', { name: 'synthetic-purse-4552', exact: true }).locator('..').getByText(/ · received$/).waitFor();
+        for (const visible of [supplier, buyer, ownerPage]) assert.equal(await visible.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, 'No overflow at ' + width);
         assert.deepEqual(errors, []); return { width, order: f.order.id, submission: invoice.id, sourceConfirmation: 'confirmed', matching: 'three-way', paymentApproval: 'approved-and-scheduled' };
     } finally { for (const context of contexts) await context.close(); await h.close(); }
 }

@@ -294,17 +294,20 @@ input digits. Authentication/origin refusals remain at the native perimeter.
 For an existing supplier, storing a bank account and routing pair starts a new
 manual review and clears both reviews of the prior pair. Authorized AP users
 can read the current `bankChange` through the same GET. Its `contacts` list
-offers only contacts still on file with the same details as when the bank
-change was stored.
+offers contacts whose recorded details and supplier phone number are still
+the same as when the bank change was stored.
 
 POST `/record-callback` on the supplier path with
-`{revision,change,contact,confirmed:true}`, where `contact` is the index from
-the current review's contact list. This records AP's attestation of a call
+`{revision,change,contact,confirmed:true}`, where `contact` is the selected
+contact object's `index`. This records AP's attestation of a call
 made on a previously known number. POST `/sign-off-bank-change` with
 `{revision,change,confirmed:true}` from a different authorized operator who
 neither entered the bank details nor recorded the callback. Both events are
-audited. Payment scheduling stays on hold pending account ownership
-verification after both reviews are recorded.
+audited. Payment scheduling and new Pantry posting for the supplier, including
+merged aliases, stay on hold pending account ownership verification. A default
+archive retains review history and the hold. The review uses the protected
+bank details only when they are present, including after restoring the
+matching encrypted supplement.
 
 `rer setup` provisions managed `PROTECTED_DATA_KEY`; owner deployments supply it
 as a Worker secret. Never put it in arguments, records, R2, archives or logs. An

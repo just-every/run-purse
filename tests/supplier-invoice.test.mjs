@@ -22,7 +22,14 @@ const post = (h, url, body, origin = h.origin) => fetch(url, { method: 'POST', h
 const read = url => fetch(url, { headers: { accept: 'application/json' } });
 
 test('Manual supplier bank review binds a known callback and independent sign-off to the exact change and holds payment scheduling', async t => {
-    const h = await harness({ protectedKey: createHash('sha256').update('synthetic-purse-bank-review').digest('hex') });
+    const bankKey = createHash('sha256').update('synthetic-purse-bank-review').digest('hex');
+    const pantryOrigin = 'https://synthetic-bank-review-pantry.test';
+    let pantryRequests = 0;
+    const h = await harness({ protectedKey: bankKey, mailRequest: request => {
+        if (new URL(request.url).origin !== pantryOrigin) return;
+        pantryRequests++;
+        return Response.json({});
+    } });
     t.after(() => h.close());
     const f = await orderSendFixture(h);
     const callbackClerk = await h.member('synthetic-purse-callback@example.test', ['ap-clerk']);
@@ -59,6 +66,13 @@ test('Manual supplier bank review binds a known callback and independent sign-of
         lines: [{ id: reading.lines[0].id, orderLine: f.order.lines[0].id }],
     }, f.buyer);
     assert.equal((await (await read(url)).json()).invoices[0].status, 'approved');
+    const connection = await h.send('/api/purse/pantry/connection', { origin: pantryOrigin, token: 'synthetic-pantry-bank-review-token-12345', currency: 'USD', generation: 0, confirmed: true }, h.owner);
+    assert.equal(connection.status, 200, JSON.stringify(connection.value));
+    await h.command('payable-terms', { invoice: invoice.id, version: 0, invoiceDate: '2026-10-23', term: 'Net 30', reason: 'Synthetic source terms' });
+    await h.command('approve-payable', { invoice: invoice.id, version: 1, reason: 'Synthetic cash-planning approval' });
+    const posting = { invoice: invoice.id, payableVersion: 2, accountId: 'expense-account' };
+    const preview = await h.send('/api/purse/pantry/preview', posting, h.owner);
+    assert.equal(preview.status, 200, JSON.stringify(preview.value));
 
     const base = '/api/purse/supplier-protected/' + supplier.id;
     const metadata = async (cookie = h.owner) => {
@@ -66,9 +80,9 @@ test('Manual supplier bank review binds a known callback and independent sign-of
         assert.equal(response.status, 200);
         return response.value;
     };
-    const store = async values => {
-        const { revision } = await metadata();
-        const response = await h.send(base + '/store', { revision, values, reason: 'Synthetic change request', evidence: 'Synthetic source reference' }, h.owner);
+    const store = async (values, path = base) => {
+        const { value: { revision } } = await h.send(path, undefined, h.owner);
+        const response = await h.send(path + '/store', { revision, values, reason: 'Synthetic change request', evidence: 'Synthetic source reference' }, h.owner);
         assert.equal(response.status, 200, JSON.stringify(response.value));
     };
     const review = async (operation, cookie, input = {}, status = 200) => {
@@ -97,6 +111,10 @@ test('Manual supplier bank review binds a known callback and independent sign-of
     assert.equal(view.masks.bankRouting, undefined);
     assert.equal((await metadata(f.outsider)).bankChange, undefined);
     await assertPaymentHeld();
+    const blockedSync = await h.send('/api/purse/pantry/sync', { ...posting, fingerprint: preview.value.plan.fingerprint, confirmed: true, reason: 'Attempt with earlier preview' }, h.owner);
+    assert.equal(blockedSync.status, 409);
+    assert.match(blockedSync.value.error, /account ownership verification is pending/);
+    assert.equal(pantryRequests, 0, 'The hold stops posting before contacting Pantry');
 
     await review('record-callback', '', { contact: 0 }, 401);
     await review('record-callback', f.outsider, { contact: 0 }, 403);
@@ -108,8 +126,26 @@ test('Manual supplier bank review binds a known callback and independent sign-of
     await review('sign-off-bank-change', h.owner, {}, 403);
     assert.equal((await metadata(f.buyer)).bankChange.maySignOff, true);
     await review('sign-off-bank-change', f.buyer);
-    assert.ok((await metadata()).bankChange.signoff.at);
+    const signedOff = (await metadata()).bankChange;
+    assert.ok(signedOff.signoff.at);
     await assertPaymentHeld();
+
+    const ordinary = join(h.dir, 'bank-review.rer');
+    await exportArchive(await createPortability({ db: h.db, buckets: { ORIGINALS: h.originals }, policy: portability }), ordinary, []);
+    const restored = await harness({ protectedKey: bankKey });
+    t.after(() => restored.close());
+    await importArchive(await createPortability({ db: restored.db, buckets: { ORIGINALS: restored.originals }, policy: portability }), ordinary, []);
+    const restoredMeta = await restored.send(base, undefined, restored.owner);
+    assert.equal(restoredMeta.value.bankStatus, 'Not restored – re-enter');
+    assert.equal(restoredMeta.value.bankChange, undefined);
+    assert.match(restoredMeta.value.paymentHold, /account ownership verification is pending/);
+    const reviewRows = (await restored.db.prepare('SELECT * FROM p_records').all()).results;
+    const restoredSupplier = reviewRows.find(row => row.kind === 'supplier' && row.id === supplier.id);
+    const savedSupplier = JSON.parse(restoredSupplier.value);
+    assert.equal(savedSupplier.bankChange.signoff.at, signedOff.signoff.at, 'The ordinary archive retains inert review evidence');
+    savedSupplier.bankChange.signoff.actor = savedSupplier.bankChange.callback.actor;
+    restoredSupplier.value = JSON.stringify(savedSupplier);
+    assert.throws(() => validatePurchasingArchive(reviewRows), /supplier_bank_signoff/);
 
     const replacement = { bankAccount: '820234567891', bankRouting: '876543219' };
     await store(replacement);
@@ -126,6 +162,19 @@ test('Manual supplier bank review binds a known callback and independent sign-of
     }
     const visible = JSON.stringify({ audit, view, state: await h.state() });
     for (const value of [...Object.values(firstValues), ...Object.values(replacement)]) assert.ok(!visible.includes(value));
+
+    const other = await h.command('supplier', { name: 'Synthetic alternate supplier', status: 'active', reason: 'Supplier with no phone', contacts: [{ name: 'Accounts', email: 'accounts@alternate.test' }] });
+    const otherPath = '/api/purse/supplier-protected/' + other.id;
+    const merge = await h.command('preview-supplier-merge', { source: supplier.id, target: other.id });
+    assert.equal((await h.send(otherPath, undefined, h.owner)).value.paymentHold, undefined);
+    await h.command('merge-suppliers', { source: supplier.id, target: other.id, fingerprint: merge.fingerprint, reason: 'Same supplier confirmed by AP' });
+    assert.match((await h.send(otherPath, undefined, h.owner)).value.paymentHold, /account ownership verification is pending/);
+
+    await store(firstValues, otherPath);
+    const choose = (await h.send(otherPath, undefined, callbackClerk)).value;
+    assert.deepEqual(choose.bankChange.contacts, []);
+    const noPhone = await h.send(otherPath + '/record-callback', { revision: choose.revision, change: choose.bankChange.id, contact: 0, confirmed: true }, callbackClerk);
+    assert.equal(noPhone.status, 409);
 });
 
 test('Supplier invoice link captures exact private PDF and balance ancestry, holds source confirmation and duplicate/excess evidence, and exposes only its own authentic statuses', async t => {

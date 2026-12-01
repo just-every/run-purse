@@ -1,5 +1,5 @@
 import { createHmac } from 'node:crypto';
-import { get, key, put, requireThat, type Data, type State } from './types';
+import { all, get, key, put, requireThat, type Data, type State } from './types';
 
 export function initializeSupplierMatching(s: State) {
     if (!s.has(key('supplierMatchingKey', 'main'))) {
@@ -46,17 +46,17 @@ export function canonicalSupplier(s: State, id: string) {
     return supplier.id as string;
 }
 
-export function bankOwnershipHold(supplier: Data | undefined) {
-    if (supplier?.protectedOnFile?.bankAccount || supplier?.protectedOnFile?.bankRouting) {
+export function bankOwnershipHold(s: State, supplierId: string) {
+    if (!s.has(key('supplier', supplierId))) return;
+    const family = canonicalSupplier(s, supplierId);
+    if (all(s, 'supplier').some(supplier => (supplier.protectedOnFile?.bankAccount || supplier.protectedOnFile?.bankRouting)
+        && canonicalSupplier(s, supplier.id) === family)) {
         return 'Payment on hold: account ownership verification is pending.';
     }
 }
 
 export function invoiceBankOwnershipHold(s: State, invoice: Data) {
-    const supplier = s.get(key('supplier', invoice.supplier))?.value;
-    return bankOwnershipHold(supplier) || (supplier?.mergedInto
-        ? bankOwnershipHold(get(s, 'supplier', canonicalSupplier(s, supplier.id)))
-        : undefined);
+    return bankOwnershipHold(s, s.get(key('order', invoice.order))?.value.supplier ?? invoice.supplier);
 }
 
 /** Standalone reviews and rejected or erased proposal history never confer purchasing authority. */

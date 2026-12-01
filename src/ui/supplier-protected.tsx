@@ -64,8 +64,9 @@ export function SupplierProtected({ supplier, owner, reload }: { supplier: D; ow
         {error && <p role="alert">{error}</p>}
         {notice && <p role="status">{notice}</p>}
         {metadata?.paymentHold && <p role="status">{metadata.paymentHold}</p>}
-        {change && <section aria-label="Manual bank change review">
+        {change && <section key={change.id} aria-label="Manual bank change review">
             <h4>Manual bank change review</h4>
+            {change.at && <p>Bank details recorded {when(change.at)}.</p>}
             <p>{change.callback
                 ? <>Callback recorded {when(change.callback.at)}{change.callback.name ? ' with ' + change.callback.name : ''}.</>
                 : 'Callback pending.'}</p>
@@ -80,13 +81,13 @@ export function SupplierProtected({ supplier, owner, reload }: { supplier: D; ow
                     <label className="field">Previously known contact<select name="contact" required defaultValue="">
                         <option value="">Choose contact</option>
                         {change.contacts.map((contact: D) => <option key={contact.index} value={contact.index}>
-                            {contact.name} · {contact.email}{contact.phone && ' · ' + contact.phone}
+                            {contact.name} · {contact.email} · {contact.phone}
                         </option>)}
                     </select></label>
                     <label><input type="checkbox" name="confirmed" required/> I confirmed this exact bank change by calling this contact on a previously known number.</label>
                     <button type="submit">Record callback</button>
                 </fieldset>
-            </form> : <p>There is no unchanged contact from before this bank change to record a callback against.</p>)}
+            </form> : <p>A callback requires a contact and supplier phone number that were on file before these details were entered and are still current.</p>)}
             {change.maySignOff && <form className="record-form" onSubmit={event => {
                 event.preventDefault();
                 submitBankReview('sign-off-bank-change', new FormData(event.currentTarget).has('confirmed'));

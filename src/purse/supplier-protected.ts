@@ -18,6 +18,7 @@ type BankReview = { actor: string; at: string };
 type BankChange = {
     id: string;
     submittedBy: string;
+    at?: string;
     knownContacts: string[];
     callback?: BankReview & { contact: number };
     signoff?: BankReview;
@@ -25,14 +26,16 @@ type BankChange = {
 
 function bankContacts(state: State, supplier: Data, changeId: string) {
     const secret = state.get('supplierMatchingKey:main')?.value.secret;
-    if (!secret) return [];
-    return (supplier.contacts as Data[] ?? []).filter(contact => contact.name && contact.email).map(contact => ({
+    const phone = supplier.phone;
+    if (!secret || typeof phone !== 'string' || phone.replace(/\D/g, '').length < 7) return [];
+    const contacts = (supplier.contacts as Data[] ?? []).filter(contact => contact.name && contact.email).map(contact => ({
         name: contact.name,
         email: contact.email,
-        phone: supplier.phone || '',
+        phone,
         fingerprint: createHmac('sha256', Buffer.from(secret, 'hex'))
-            .update(JSON.stringify(['supplier-bank-callback', changeId, contact.name, contact.email, supplier.phone || ''])).digest('hex'),
+            .update(JSON.stringify(['supplier-bank-callback', changeId, contact.name, contact.email, phone])).digest('hex'),
     }));
+    return [...new Map(contacts.map(contact => [contact.fingerprint, contact])).values()];
 }
 
 function knownBankContacts(state: State, supplier: Data, change: BankChange) {
@@ -57,7 +60,7 @@ function bankReviewView(state: State, a: Actor, supplier: Data, stored: CipherRo
     if (!change) return;
     const contacts = knownBankContacts(state, supplier, change);
     return {
-        id: change.id, contacts,
+        id: change.id, at: change.at, contacts,
         callback: change.callback && { at: change.callback.at, name: contacts.find(contact => contact.index === change.callback?.contact)?.name },
         signoff: change.signoff && { at: change.signoff.at },
         maySignOff: Boolean(change.callback && !change.signoff && independentReviewer(a, change)),
@@ -65,7 +68,6 @@ function bankReviewView(state: State, a: Actor, supplier: Data, stored: CipherRo
 }
 
 function reviewBankChange(state: State, a: Actor, supplier: Data, stored: CipherRow[], operation: string, body: Data) {
-    requireThat(allowed(state, a, 'payable.approve', supplier) && mayReadProtectedSupplier(state, a, supplier), 'AP authority for this supplier required', 403);
     const change = reviewableBankChange(supplier, stored);
     requireThat(change && body.change === change.id, 'Bank details changed or are unavailable; reload before reviewing', 409);
     requireThat(body.confirmed === true, 'Confirm the manual review');
@@ -120,7 +122,7 @@ supplierProtectedApi.get('/api/purse/supplier-protected/:supplier', async c => {
         await readFence(env.DB, a, revision);
         return c.json({
             revision, supplier: supplier.id, masks, bankStatus: protectedBankStatus(supplier,stored),
-            paymentHold: bankOwnershipHold(supplier), bankChange: bankReviewView(state, a, supplier, stored),
+            paymentHold: bankOwnershipHold(state, supplier.id), bankChange: bankReviewView(state, a, supplier, stored),
         });
     } catch (error) { return protectedRefusal(env, c.req.raw, 'read', error, a); }
 });
@@ -133,16 +135,17 @@ supplierProtectedApi.post('/api/purse/supplier-protected/:supplier/:operation', 
         const manualReview = ['record-callback', 'sign-off-bank-change'].includes(operation);
         if (!manualReview) requireThat(a.owner, 'Current native owner required', 403);
         requireThat(manualReview || ['store', 'reveal'].includes(operation), 'Protected operation unavailable', 404);
+        const supplier = get(state, 'supplier', supplierId);
+        if (manualReview) requireThat(allowed(state, a, 'payable.approve', supplier) && mayReadProtectedSupplier(state, a, supplier), 'AP authority for this supplier required', 403);
         const body = await protectedBody(c.req.raw);
         requireThat(body.revision === revision, 'State changed; reload before trying again', 409);
-        const supplier = get(state, 'supplier', supplierId);
         if (manualReview) {
             const stored = await rows(env, supplier.id);
             reviewBankChange(state, a, supplier, stored, operation, body);
             // Verify both protected fields remain readable before committing a review.
             for (const row of stored) if (row.field !== 'tin') decrypt(env, row);
             await save(env.DB, a, before, state, revision);
-            return c.json({ change: body.change, paymentHold: bankOwnershipHold(supplier) });
+            return c.json({ change: body.change, paymentHold: bankOwnershipHold(state, supplier.id) });
         }
         requireThat(privateText(body.reason), 'Private reason required');
         if (operation === 'store') {
@@ -163,7 +166,7 @@ supplierProtectedApi.post('/api/purse/supplier-protected/:supplier/:operation', 
             const matching = matchingInputs(state, values, supplier.matching);
             const changeId = values.bankAccount ? uid() : undefined;
             const bankChange = changeId ? {
-                id: changeId, submittedBy: a.id, knownContacts: bankContacts(state, supplier, changeId).map(contact => contact.fingerprint),
+                id: changeId, submittedBy: a.id, at: new Date().toISOString(), knownContacts: bankContacts(state, supplier, changeId).map(contact => contact.fingerprint),
             } satisfies BankChange : supplier.bankChange;
             const updated = { ...supplier, matching, bankChange, protectedOnFile: { ...supplier.protectedOnFile, ...Object.fromEntries(supplied.map(f => [f,true])) } };
             put(state, 'supplier', supplier.id, updated);
