@@ -62,8 +62,17 @@ Buyers can choose **Download accounting CSV** at the foot of the Orders tab. The
 | quantity | The invoiced quantity |
 | amount_minor | The invoiced amount in minor units |
 | price_mismatch, quantity_mismatch, receipt_shortfall | `true` or `false` for each check |
+| invoice_kind, gross_minor, deposit_applied_minor, net_minor, prepaid_posting | Invoice kind, gross amount, deposit credit, net amount and prepaid posting status |
+| use_tax_accrual, use_tax_jurisdiction, use_tax_reason | The active line flag and its reviewed jurisdiction and reason. Clear lines have `false` and empty text fields. |
 
-Import it into your bookkeeping the way you import any CSV.
+In **Orders → Use-tax review**, AP can flag taxable items on a source-confirmed
+invoice with zero supplier tax. Enter the ship-to jurisdiction and review reason.
+The supplier balance and cash plan retain their original amounts.
+
+Accounting CSV is a handoff for external bookkeeping. Purse's historical CSV
+import uses a separate format and has no mapping for the three use-tax columns.
+A complete Purse `.rer` archive preserves the review, including cleared flags,
+and its audit history.
 
 
 ## Reading an original (INVOICE-002)

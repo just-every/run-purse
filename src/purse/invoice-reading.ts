@@ -133,7 +133,7 @@ export async function invoiceReading(s: State, a: Actor, op: string, b: Data, en
         // The current invoice door stores inclusive allocation amounts; retain the exact breakdown here.
         const allocations=allocateInvoiceCharges(mapped,amounts.freightMinor+amounts.taxMinor).map(line=>({line:line.line,quantity:line.quantity,amountMinor:line.amountMinor}));
         result=invoice(s,a,{...evidence,order:order.id,source:'Confirmed invoice reading '+reading.id,allocations,
-            ...(b.depositAppliedAmount !== undefined ? { depositAppliedAmount: b.depositAppliedAmount } : {}), ...(b.invoiceKind ? {invoiceKind:b.invoiceKind} : {})}, { reading: reading.id });
+            ...(b.depositAppliedAmount !== undefined ? { depositAppliedAmount: b.depositAppliedAmount } : {}), ...(b.invoiceKind ? {invoiceKind:b.invoiceKind} : {})}, { reading: reading.id, taxMinor: amounts.taxMinor });
         if (source.apInvoiceEmail && !a.agent && result.confirmedReading === reading.id &&
             isInvoiceMatchPurchase(result, order) && amounts.freightMinor === 0 && amounts.taxMinor === 0 && allowed(s, a, 'payable.approve', result)) {
             reading.autoMatchAuthorized = true;

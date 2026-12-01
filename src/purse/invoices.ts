@@ -29,6 +29,35 @@ export function scopedInvoice(s: State, a: Actor, value: Data) {
         ? flag : { ...flag, relatedInvoice: undefined }) };
 }
 
+export function useTaxEligible(s: State, invoice: Data): boolean {
+    const reading = s.get('invoiceReading:' + invoice.confirmedReading)?.value;
+    return invoice.sourceConfirmation === 'confirmed' && invoice.depositKind !== 'deposit'
+        && reading?.status === 'confirmed' && reading.invoice === invoice.id && reading.amounts?.taxMinor === 0;
+}
+
+export function reviewInvoiceUseTax(s: State, a: Actor, invoice: Data, b: Data) {
+    requirePermission(s, a, 'invoice.read', invoice);
+    requireThat(useTaxEligible(s, invoice), 'Use-tax review requires a confirmed invoice with zero supplier tax', 409);
+    const version = invoice.useTaxVersion ?? 0;
+    requireThat(b.version === version, 'Use-tax review changed; reload', 409);
+    requireThat(invoice.allocations.some((line: Data) => line.line === b.line), 'Choose a line allocated to this invoice');
+    requireThat(typeof b.accrue === 'boolean', 'Choose whether to flag the line for use-tax accrual');
+    const reviews: Data[] = invoice.useTaxReviews ?? [];
+    const prior = reviews.find(review => review.line === b.line);
+    requireThat(b.accrue || prior?.accrue, 'This line has no use-tax flag to clear', 409);
+    const review = {
+        line: b.line, version: version + 1, accrue: b.accrue,
+        jurisdiction: b.accrue ? text(b.jurisdiction, 'Ship-to jurisdiction', 200) : null,
+        reason: text(b.reason, 'Use-tax review reason'), actor: a.id, at: new Date().toISOString(),
+    };
+    put(s, 'invoice', invoice.id, {
+        ...invoice, useTaxVersion: review.version,
+        useTaxReviews: [...reviews.filter(item => item.line !== b.line), review],
+    });
+    audit(s, a, 'invoice-use-tax-review', invoice.id, review);
+    return scopedInvoice(s, a, get(s, 'invoice', invoice.id));
+}
+
 // Receipt positions and formatting are not invoice identity. Compare the
 // submitted evidence and normalized allocations, independently of line order.
 function evidence(i: Data) {
@@ -37,14 +66,15 @@ function evidence(i: Data) {
             .sort((a: any[], b: any[]) => a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0) });
 }
 
-export function invoice(s: State, a: Actor, b: Data, confirmation?: { reading: string }) {
+type InvoiceConfirmation = { reading: string; taxMinor: number };
+export function invoice(s: State, a: Actor, b: Data, confirmation?: InvoiceConfirmation) {
     return captureInvoice(s, { kind: 'native', actor: a }, b, confirmation);
 }
 
 /** The supplier capability is checked and atomically fenced by its HTTP door.
  * It records evidence without impersonating an authenticated native operator. */
 export type InvoiceCaptureAuthority = { kind: 'native'; actor: Actor } | { kind: 'supplier-link'; event: Data };
-export function captureInvoice(s: State, authority: InvoiceCaptureAuthority, b: Data, confirmation?: { reading: string }): Data {
+export function captureInvoice(s: State, authority: InvoiceCaptureAuthority, b: Data, confirmation?: InvoiceConfirmation): Data {
     const a = authority.kind === 'native' ? authority.actor : null;
     if (a) requirePermission(s, a, 'invoice.capture');
     const o = get(s, 'order', b.order);
@@ -101,6 +131,7 @@ export function captureInvoice(s: State, authority: InvoiceCaptureAuthority, b: 
         if (priorSource && existing.length === 1) {
             const reading = get(s, 'invoiceReading', confirmation!.reading);
             requireThat(reading.status === 'review' && reading.order === o.id && reading.sourceDescriptor.sha256 === candidate.document?.sha256, 'Historical evidence requires the current source-bound reading', 409);
+            requireThat(!priorSource.useTaxVersion || confirmation!.taxMinor === 0, 'The confirmed zero-tax basis of the recorded use-tax review must be preserved', 409);
             if (priorSource.supplierSubmission) {
                 requireThat(reading.source === priorSource.supplierSource && priorSource.invoiceDate === candidate.invoiceDate && priorSource.document?.sha256 === candidate.document?.sha256, 'Confirm the exact supplier submission original and date; reconcile conflicting evidence separately', 409);
                 candidate.source = priorSource.source;

@@ -1,14 +1,15 @@
 import { openInvoiceFlags } from './invoice-status';
 import { audit, get, put, requireThat, text, type Actor, type Data, type State } from './types';
 import { requirePermission } from './access';
-import { scopedInvoice } from './invoices';
+import { reviewInvoiceUseTax, scopedInvoice } from './invoices';
 /** A risk disposition records human review; it never verifies a bank or resolves matching discrepancies. */
 export function invoiceReview(s: State, a: Actor, op: string, b: Data): Data | undefined {
-    if (!['invoice-risk-review', 'invoice-dispute'].includes(op)) return;
+    if (!['invoice-risk-review', 'invoice-dispute', 'invoice-use-tax-review'].includes(op)) return;
     requirePermission(s, a, 'invoice.review');
     const invoice = get(s, 'invoice', b.invoice);
     requirePermission(s, a, 'invoice.review', invoice);
     requireThat(!invoice.imported || invoice.adoptedVia, 'Native or adopted invoice evidence required', 409);
+    if (op === 'invoice-use-tax-review') return reviewInvoiceUseTax(s, a, invoice, b);
     if (op === 'invoice-dispute') {
         requireThat(b.version === (invoice.disputeVersion ?? 0), 'Invoice dispute changed; reload', 409);
         requireThat(typeof b.disputed === 'boolean' && b.disputed !== Boolean(invoice.disputed), 'Choose a changed dispute decision', 409);

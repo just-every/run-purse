@@ -3,6 +3,7 @@ import { depositAcknowledgmentJourney, depositsJourney } from './deposits.test.m
 import { supplierCreditsJourney } from './supplier-credits.test.mjs';
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import {parse} from 'csv-parse/sync'
 import {harness} from './purse-harness.mjs'
 import {validatePurchasingArchive} from '../scripts/installer/restore-validation.mjs'
 
@@ -85,7 +86,55 @@ test('AP-003 terms, ordered due bills, expiring discount and weekly cash obligat
  assert.equal((await h.send('/api/purse/download/attachment/'+source.attachment,undefined,receiver)).status,403);
  for(const [op,body]of [['invoice-source',{order:scopedOrder.id,document}],['invoice-extract',{source:source.id}],['invoice-risk-review',{invoice:scopedInvoice.id,flag:remitFlag.id,version:2,reason:'Finance cannot write'}],['payable-terms',{invoice:scopedInvoice.id,version:2,invoiceDate:'2026-10-19',term:'Net 30',reason:'Finance cannot write'}],['approve-payable',{invoice:scopedInvoice.id,version:2,reason:'Finance cannot write'}],['cash-expectation',{order:scopedOrder.id,version:1,expectedDate:'2026-12-01',reason:'Finance cannot write'}]])await cmd(op,body,finance,403);
  for(const [op,body]of [['invoice',{order:outsideOrder.id,reference:'SYNTHETIC-OUTSIDE',source:'Out of scope',allocations:[{line:outsideOrder.lines[0].id,quantity:'1',amountMinor:4321}]}],['invoice-source',{order:outsideOrder.id,document}],['invoice-extract',{source:outsideSource.id}],['invoice-risk-review',{invoice:outsideInvoice.id,flag:'synthetic-flag',version:1,reason:'Out of scope'}],['payable-terms',{invoice:outsideInvoice.id,version:0,invoiceDate:'2026-10-19',term:'Net 30',reason:'Out of scope'}],['approve-payable',{invoice:outsideInvoice.id,version:1,reason:'Out of scope'}],['cash-expectation',{order:outsideOrder.id,version:0,expectedDate:'2026-12-01',reason:'Out of scope'}]])await cmd(op,body,ap,403);
+
+ const reviewOp='invoice-use-tax-review', jurisdiction='Denver, CO', reason='Taxable safety equipment, supplier charged zero tax';
+ const useTax={invoice:scopedInvoice.id,line:scopedOrder.lines[0].id,version:0,accrue:true,jurisdiction,reason};
+ await cmd(reviewOp,useTax,'',401);
+ await cmd(reviewOp,useTax,finance,403);
+ await cmd(reviewOp,{...useTax,invoice:outsideInvoice.id,line:outsideOrder.lines[0].id},ap,403);
+ await cmd(reviewOp,{...useTax,invoice:i.id,line:o.lines[0].id},ap,409);
+ await cmd(reviewOp,{...useTax,line:outsideOrder.lines[0].id},ap,400);
+ await cmd(reviewOp,{...useTax,jurisdiction:'   '},ap,400);
+ await cmd(reviewOp,{...useTax,reason:''},ap,400);
+ const accounting=async session=>{
+  const response=await h.send('/api/purse/accounting',undefined,session);
+  assert.equal(response.status,200);
+  return parse(response.value,{columns:true});
+ };
+ const row=async session=>(await accounting(session)).find(row=>row.invoice===scopedInvoice.reference);
+ const beforeTax=await row(ap);
+ assert.equal(beforeTax.use_tax_accrual,'false');
+ const cashBeforeTax=(await state(ap)).data.cashRequirements;
+ await cmd(reviewOp,useTax,ap);
+ await cmd(reviewOp,{...useTax,reason:'A stale edit'},ap,409);
+ assert.deepEqual(await row(finance),{...beforeTax,use_tax_accrual:'true',use_tax_jurisdiction:jurisdiction,use_tax_reason:reason});
+ assert.ok(!(await accounting(ap)).some(row=>row.invoice===outsideInvoice.reference));
+ assert.deepEqual((await state(ap)).data.cashRequirements,cashBeforeTax);
+ assert.equal(cashBeforeTax.bills.find(bill=>bill.invoice===scopedInvoice.id).amountMinor,12340);
+ await cmd(reviewOp,{...useTax,version:1,accrue:false,reason:'Exemption evidence confirmed'},ap);
+ assert.deepEqual(await row(ap),beforeTax);
+ await cmd(reviewOp,{...useTax,version:2},ap);
+ const taxedDocument={...document,base64:Buffer.from(originalText.replace('SYNTHETIC-AP-READ','SYNTHETIC-AP-TAXED').replace('Tax: 0.00','Tax: 1.00').replace('Total: 123.40','Total: 124.40')).toString('base64')};
+ const taxedSource=await cmd('invoice-source',{order:scopedOrder.id,document:taxedDocument},ap);
+ const taxedReading=await cmd('invoice-extract',{source:taxedSource.id},ap);
+ const taxed=await cmd('invoice-reading-confirm',{...confirm,id:taxedReading.id,version:taxedReading.version,lines:[{id:taxedReading.lines[0].id,orderLine:scopedOrder.lines[0].id}]},ap);
+ await cmd(reviewOp,{...useTax,invoice:taxed.invoice},ap,409);
  const rows=(await h.db.prepare('SELECT * FROM p_records').all()).results;assert.equal(validatePurchasingArchive(rows),true,'AP-003 planning evidence survives portable graph validation');
+ const replaceRecord=(kind,id,edit)=>rows.map(row=>{
+  if(row.kind!==kind||row.id!==id)return row;
+  const value=JSON.parse(row.value);
+  edit(value);
+  return {...row,value:JSON.stringify(value)};
+ });
+ assert.throws(()=>validatePurchasingArchive(replaceRecord('invoice',scopedInvoice.id,invoice=>{
+  invoice.useTaxReviews[0].jurisdiction='Outside the recorded review';
+ })),/invoice_use_tax_current/);
+ assert.throws(()=>validatePurchasingArchive(replaceRecord('invoice',scopedInvoice.id,invoice=>{
+  invoice.useTaxReviews[0]=null;
+ })),/invoice_use_tax_current/);
+ assert.throws(()=>validatePurchasingArchive(replaceRecord('invoiceReading',taxed.id,reading=>{
+  reading.amounts.taxMinor=0;
+ })),/invoice_reading_tax/,'Restore refuses a changed tax amount that would make the taxed invoice eligible');
  assert.ok((await state()).data.audit.some(a=>a.action==='approve-payable'&&a.record===i.id&&a.approvedMinor===60000));
  await supplierCreditsJourney(t);
  await depositsJourney(t);

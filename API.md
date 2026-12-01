@@ -229,6 +229,17 @@ All reading commands require the current owner/buyer. `invoice-source` takes `{o
 
 `invoice-reading-edit` takes `{id,version,changes:[{line?,field,value}]}`. `invoice-reading-confirm` takes `{id,version,reviewed:true,reason,lines:[{id,orderLine}],remit?:{bankRouting,bankAccount}}`. It requires complete exact reconciliation and current PO identity and records invoice evidence through INVOICE-003. Bank values are transient. Original/read/event state is buyer-only; originals from both current and earlier invoice doors now require owner/buyer download access. Source confirmation supplies evidence for the company’s automatic PO invoice matching rule when enabled.
 
+In **Orders → Use-tax review**, AP can flag taxable lines on a confirmed invoice
+with zero supplier tax. `POST /api/purse/command/invoice-use-tax-review` takes
+`{invoice,line,version,accrue,jurisdiction?,reason}` under current scoped
+`invoice.read` and `invoice.review` permissions. Use the invoice's
+`useTaxVersion` or zero for its first review. A flag requires the ship-to
+jurisdiction and the reason for review. Clearing a flag also requires a reason.
+AP determines taxability and jurisdiction. The accounting CSV adds
+`use_tax_accrual`, `use_tax_jurisdiction` and `use_tax_reason` per line.
+Clear lines export false with empty jurisdiction and reason. The review is
+audited and leaves the invoice and amount due to the supplier unchanged.
+
 
 ## MATCH-001 automatic PO invoice matching
 
