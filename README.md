@@ -24,10 +24,15 @@ enter your own owner mailbox. The checkout's repository name has changed;
 its package, project, edition, Worker, D1 and archive-product identities are
 unchanged.
 
+In an existing checkout, install the command with
+`npx -y @runeditrun/rer cli install`, then run `"$HOME/.local/bin/rer" install`
+if your shell cannot find `rer`. The installer leaves your PATH unchanged.
+
 The command selects the project's exact Node 22.20.0 runtime and pnpm 10.12.4.
 It uses an installed matching runtime or a checksum-verified copy cached under
 `~/.rer/node/`; it does not change global Node installations. See
-`RUN-LOCALLY.md` for runtime selection and recovery.
+the [runtime recovery commands](RUN-LOCALLY.md#when-runtime-downloads-fail) if
+either automatic download fails in your shell or container.
 
 After `RER_READY`, `dev` prints `RER_SIGNED_IN EMAIL` and `RER_OPEN URL`.
 Open that URL on this computer: the app opens signed in as the owner and
