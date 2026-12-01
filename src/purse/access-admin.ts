@@ -62,11 +62,11 @@ export function accessAdministration(s: State, a: Actor, op: string, b: Data): D
         return { ...subject, limits: { ...zeroBuyerLimits } };
     }
     if (op === 'member' || op === 'member-profile') {
-        requireThat(a.owner, 'Current native owner required to change grants', 403);
+        requireThat(a.owner, 'Current native owner required to manage purchasing members', 403);
         const email = text(b.email, 'Email').toLowerCase(); requireThat(/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email), 'Valid email required');
         const before = s.get('member:' + email)?.value ?? null;
         const profile = { email, name: text(b.name, 'Name'), active: b.active !== false };
-        let after;
+        let after: Data;
         if (op === 'member-profile') {
             requireThat(Object.keys(b).every(field => ['email', 'name', 'active'].includes(field)) && typeof b.active === 'boolean', 'Supply only email, name and active status');
             requireThat(before, 'member not found', 404);

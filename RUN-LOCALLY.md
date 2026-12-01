@@ -103,8 +103,9 @@ below their own floor, described next.
 Missing non-interactive setup answers exit 3 and name the manifest fields.
 Read `rer-setup.json` and pass a private, mode-0600 JSON object keyed by those
 names using `rer setup --answers PATH --non-interactive`,
-for example `{"OWNER_EMAIL":"owner@example.com"}`. Secret values stay in
-private inputs and never go in command arguments. A setup rerun with the saved
+for example `{"OWNER_EMAIL":"owner@example.com"}`. Keep the answers file
+inside the checkout, such as `.cache/owner-answers.json`. Setup rejects paths
+outside the checkout. Secret values stay in private inputs. A setup rerun with the saved
 owner and origin preserves existing owner/data and exact private settings.
 Conflicting saved identity or origin reports an actionable recovery path.
 Review reset's exact removal inventory before confirmation; export domain data

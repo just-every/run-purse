@@ -6,7 +6,9 @@ accounting CSVs separately when you need flat files for another system.
 
 ## Back up
 
-Pause activity and stop the running local server before exporting.
+Pause purchasing activity. If you use protected supplier values or sensitive
+matching, download the encrypted supplement described below while the app is
+running. Then stop the local server and export the ordinary archive.
 
 ```sh
 # Stop whichever local server is running.
@@ -16,7 +18,10 @@ rer export --output exports/installation.rer
 git rev-parse HEAD
 ```
 
-Copy the archive and record the adapted commit in private backup storage.
+Copy the archive and record the adapted commit in private backup storage. Have
+each user record the names, filters and groupings of any private saved views
+they want to recreate. They can read their own definitions from
+`GET /api/purse/saved-reports` while signed in. Keep any such copies private.
 Purse accepts output paths under the checkout's `exports/` directory or
 absolute paths outside the checkout. Private settings, sign-in accounts and
 sessions, local mail, provider credentials, integration tokens and live
@@ -56,7 +61,8 @@ rer import --input exports/installation.rer --journal exports/installation.rer -
 rer dev
 ```
 
-The command above assumes this is the latest completed source backup. If
+Add `--journal` to the generic restore command printed after export. The
+command above assumes this is the latest completed source backup. If
 restoring an older file, set `--journal` to the newest archive **from the same
 installation** so a later erasure can block the restore. When no journal is
 available, the empty destination's owner can acknowledge unverified erasure
@@ -77,7 +83,12 @@ archive counts.
 
 - Compare record counts and current revisions, open representative requests and
   orders, and compare the bytes of a known original download. Check your
-  configured forms, policies and saved views. Re-export from the destination.
+  configured forms and policies. Re-export from the destination.
+- Private saved report definitions remain in the archive under their original
+  native identities. Have each reprovisioned user recreate their own views
+  in Reports. For automation, send just `{name,filters}` to
+  `POST /api/purse/saved-reports` in the user's current same-origin session.
+  The new view is evaluated against their current grants.
 - Review retained purchasing grants by email before inviting or reprovisioning
   native accounts. See [Set up your business](/docs/set-up). Test a narrow
   member's allowed and refused actions in a separate session.

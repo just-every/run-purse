@@ -19,7 +19,7 @@ archive. An update to source does not reapply your example files.
    backup guide for the erasure journal and optional encrypted supplement. This
    gives the upgrade a copy of your data and an independent runtime.
 3. Bring in the target release. In a business repo with the Purse source remote
-   named `purse-upstream`, for example:
+   named `purse-upstream`, use the following commands.
 
    ```sh
    git fetch purse-upstream tag v0.2.1
@@ -57,6 +57,6 @@ checkout and repeat installation, setup and the checks there. Keep the original
 source and backup until the upgraded export has restored successfully.
 
 Restore an older archive with the source that made it, then upgrade that
-installation in place. A roll back to an older Git commit alone leaves any
+installation in place. Checking out an older Git commit leaves any
 new migrations applied to the database. Recover into separate resources from
 the pre-upgrade backup if you need to return to the earlier version.

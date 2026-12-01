@@ -10,18 +10,26 @@ import * as model from './ui/seed.mjs';
 
 export { selectLocalState };
 const localArchive = localPortability({ database: 'foundation', buckets: { ORIGINALS: 'ORIGINALS' }, policyModule: 'scripts/installer/portability.mjs', transient: ['local runtime caches and logs'] });
-// The archive policy runs in rer's own child process: say here whether a later journal was supplied, and say plainly what a held or journal-less restore means.
-const portability = { ...localArchive, async import(context) {
- process.env[journalSignal] = context.journal ? 'supplied' : 'none';
- try {
-  const receipt = await localArchive.import(context);
-  if (!context.journal) context.store.report(`${unverifiedHistory}. Erasures made after this backup may be unknown; the restore report with its acknowledgment and archive time is in Settings.`);
+const portability = {
+ ...localArchive,
+ async export(context) {
+  const receipt = await localArchive.export(context);
+  context.store.report('For a Purse restore, use the same adapted source in an empty installation and add --journal with the newest archive from the source. If this is the newest backup, use it as both input and journal. See docs/backup-and-restore.md for the optional protected supplier supplement.');
   return receipt;
- } catch (error) {
-  if (/erasure_history_unacknowledged/.test(error?.message ?? '')) error.message = `Restore held (erasure_history_unacknowledged): ${unverifiedHistory}. Supply the latest archive of the source installation with --journal, or have the current native owner acknowledge this limit in Settings of this empty installation, then run the import again. Nothing was restored.`;
-  throw error;
- }
-} };
+ },
+ async import(context) {
+  // The archive policy runs in rer's own child process.
+  process.env[journalSignal] = context.journal ? 'supplied' : 'none';
+  try {
+   const receipt = await localArchive.import(context);
+   if (!context.journal) context.store.report(`${unverifiedHistory}. Erasures made after this backup may be unknown; the restore report with its acknowledgment and archive time is in Settings.`);
+   return receipt;
+  } catch (error) {
+   if (/erasure_history_unacknowledged/.test(error?.message ?? '')) error.message = `Restore held (erasure_history_unacknowledged): ${unverifiedHistory}. Supply the latest archive of the source installation with --journal, or have the current native owner acknowledge this limit in Settings of this empty installation, then run the import again. Nothing was restored.`;
+   throw error;
+  }
+ },
+};
 const lifecycle = operatorInstaller({
  database: 'foundation', features: model.features,
  async prepare({ root, input, store }) {

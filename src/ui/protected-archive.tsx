@@ -39,9 +39,9 @@ export function ProtectedArchive() {
     }
     return <section className="panel" aria-label="Encrypted protected archive">
         <h3>Encrypted protected archive</h3>
-        <p>The ordinary installation archive excludes protected tax and bank values and sensitive matching data. Export the ordinary archive with <code>rer export</code>, then download this separate encrypted supplement before changing supplier records. Keep both files.</p>
-        <p>Restore the ordinary archive into an empty installation with <code>rer import</code> first. Sign in as its current owner and configure a new installation encryption key privately. Restore this supplement before changing supplier records or entering protected values. Supplier records must match. The original installation key and access grants are never included.</p>
-        <p>A private passphrase of at least 12 characters encrypts the supplement. Lost passphrases cannot be recovered. Both actions require native email confirmation in this browser within ten minutes.</p>
+        <p>Pause changes to the business and suppliers. Download this supplement for protected tax and bank values and sensitive matching data. Then stop the local app and run <code>rer export</code>. Keep both files together.</p>
+        <p>Set up the empty installation with its own owner and managed encryption key, then restore the ordinary archive with <code>rer import</code>. Sign in as the destination owner and restore this supplement before changing suppliers or initializing matching. Supplier records and erasure history must match both files.</p>
+        <p>A private passphrase of at least 12 characters encrypts the supplement. Both actions require fresh native owner proof within ten minutes. Use email confirmation in this browser when mail is configured. Local owner tools can use the loopback CLI proof.</p>
         {error && <p role="alert">{error}</p>}{notice && <p role="status">{notice}</p>}
         <button type="button" disabled={busy} onClick={async () => {
             setError('');

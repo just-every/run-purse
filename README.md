@@ -108,7 +108,8 @@ Phase 2 requires a real owner-selected Models connection and approved supplier M
 
 See [Backup and restore](docs/backup-and-restore.md) for the archive inventory,
 erasure journal and recovery steps. Use [UPGRADING.md](UPGRADING.md) to rehearse
-a seed update with an adapted checkout.
+a seed update with an adapted checkout. The [Saltmarsh example](examples/saltmarsh-outdoor/)
+demonstrates a warehouse adaptation and its recovery checks.
 
 A pre-upgrade export restores only with the Purse release that made it. Restore it
 into an empty installation of that release, upgrade that installation’s source

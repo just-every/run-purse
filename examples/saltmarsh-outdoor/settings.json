@@ -1,0 +1,65 @@
+{
+  "branding": {
+    "APP_NAME": "Saltmarsh Outdoor Co.",
+    "PRIMARY_COLOR": "#24594c"
+  },
+  "business": {
+    "name": "Saltmarsh Outdoor Co.",
+    "timezone": "America/New_York",
+    "currencies": ["USD"],
+    "locations": ["Biddeford warehouse, ME", "Portland office, ME"],
+    "costCentres": ["Fulfillment", "E-commerce"],
+    "projects": ["Warehouse operations", "Retail operations"]
+  },
+  "intakeForm": {
+    "name": "Restock the Biddeford warehouse",
+    "purchaseType": "goods",
+    "active": true,
+    "consent": true,
+    "requiredFiles": ["supplier-quote"],
+    "defaults": {
+      "category": "Warehouse supplies",
+      "currency": "USD",
+      "location": "Biddeford warehouse, ME",
+      "costCentre": "Fulfillment",
+      "project": "Warehouse operations"
+    }
+  },
+  "requester": {
+    "email": "requester@dev.localhost",
+    "name": "Casey Pike, warehouse coordinator",
+    "active": true,
+    "grants": [{
+      "role": "requester",
+      "scope": {
+        "departments": ["Fulfillment"],
+        "locations": ["Biddeford warehouse, ME"],
+        "projects": ["Warehouse operations"]
+      }
+    }]
+  },
+  "approver": {
+    "email": "approver@dev.localhost",
+    "name": "Morgan Shore, operations lead",
+    "roles": ["approver"],
+    "active": true
+  },
+  "report": {
+    "name": "Biddeford warehouse purchases",
+    "filters": {
+      "category": "Warehouse supplies",
+      "groupBy": "category"
+    }
+  },
+  "policy": {
+    "name": "Warehouse supply approval",
+    "approver": "approver@dev.localhost",
+    "currency": "USD",
+    "category": "Warehouse supplies",
+    "project": "Warehouse operations",
+    "location": "Biddeford warehouse, ME",
+    "costCentre": "Fulfillment",
+    "limitAmount": "750.00",
+    "budgetAmount": "4500.00"
+  }
+}

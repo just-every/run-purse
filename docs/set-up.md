@@ -39,22 +39,22 @@ purchases** if they should see peers' purchases in the restricted department.
 Adding a narrow grant alongside a broad one leaves the broad grant effective.
 Review the **Current member grants** table to confirm the result.
 
-People need a native sign-in account and current purchasing grants:
+People need a native sign-in account and current purchasing grants.
 
 - On your computer, use the exact persona address (for example,
   `requester@dev.localhost`) and run `rer dev --as requester` after configuring
   it. Open the private entry in a separate browser profile so the owner can
   stay signed in elsewhere. Local mail is suppressed. Never give someone
   access to the checkout or loopback dev entry to simulate a production seat.
-- In a mail-enabled installation, invite the email you granted access to as a
-  native `member` using the owner-authenticated `POST /auth/invite` endpoint.
-  It expects same-origin JSON with `email`, `displayName` and `role: "member"`.
-  The member follows the delivered link. A restored purchasing grant alone
+- In a mail-enabled installation, use **Invite saved member → Send
+  invitation** with the email you granted access to. The member follows the
+  delivered link. The underlying same-origin owner endpoint is
+  `POST /api/purse/invite` with `{email}`. A restored purchasing grant alone
   cannot sign the person in. Review those grants before re-inviting people.
 
 In the member session, open **Requests** or **Orders** and verify a record in
 scope. Try a record outside that scope through its direct link or search.
-Verify that the member cannot change Settings or perform a write they lack
+Verify that the member cannot change business settings or perform a write they lack
 permission for. A native account with no effective purchasing grant receives a
 purchasing access refusal. Native owners retain owner access.
 

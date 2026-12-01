@@ -9,7 +9,11 @@ The **Suppliers** tab lists every supplier with its status, reason and renewal d
 - **Contact name** and **Contact email**.
 - **Contract reference** and **Renewal date**.
 
-Choose **Save supplier**. Upload agreements and certificates under the supplier's **Evidence files**.
+Choose **Save supplier**. New suppliers and changes to name or address need
+the live U.S. Commerce screening list, including in ordinary local dev.
+If the list is unavailable, the supplier change is refused. Retry after
+connectivity is restored. Upload agreements and certificates under the
+supplier's **Evidence files**.
 
 A blocked supplier can't be chosen on a new request or quote. Requests and orders keep the supplier's details as they were when approved, so later edits to the supplier don't change them.
 
