@@ -1,11 +1,54 @@
 import { openInvoiceFlags } from '../purse/invoice-status';
 import { Form, Field, Table, Details, money, type D } from './shared';
 const terms = ['Net 15', 'Net 30', 'Net 60', '2/10 Net 30', 'Due on receipt'];
+
+function UseTaxReview({ data, mutate }: { data: D; mutate: (op: string, b: D) => Promise<any> }) {
+    const invoices = data.invoice.filter((invoice: D) => invoice.useTaxEligible);
+    if (!invoices.length) return null;
+    return <section className="panel">
+        <h3>Use-tax review</h3>
+        <Details label="Review untaxed invoice lines">
+            <p>Flag taxable lines from confirmed invoices with zero supplier tax. The accounting CSV includes the flag and the supplier balance stays the same.</p>
+            {invoices.map((invoice: D) => {
+                const order = data.order.find((order: D) => order.id === invoice.order);
+                return <section className="invoice" key={invoice.id}>
+                    <h4>{invoice.reference} · {order?.number} · {money(invoice.totalMinor, invoice.currency)}</h4>
+                    {invoice.allocations.map((allocation: D) => {
+                        const line = order?.lines.find((line: D) => line.id === allocation.line);
+                        const shipTo = line?.shipTo || order?.documentProfile?.shipTo?.address;
+                        const review = invoice.useTaxReviews?.find((review: D) => review.line === allocation.line);
+                        const input = { invoice: invoice.id, line: allocation.line, version: invoice.useTaxVersion ?? 0 };
+                        return <section key={allocation.line} aria-label={line?.description ?? allocation.line}>
+                            <h5>{line?.description ?? allocation.line}</h5>
+                            {shipTo && <p>PO ship-to · {shipTo}</p>}
+                            {review?.accrue
+                                ? <p>Flagged for use-tax accrual · {review.jurisdiction} · {review.reason}</p>
+                                : <p>No use-tax flag{review && <> · {review.reason}</>}</p>}
+                            {invoice.mayReview && <Details label={review?.accrue ? 'Change use-tax flag' : 'Review this line'}>
+                                <Form key={review?.version ?? 0} label={review?.accrue ? 'Update use-tax flag' : 'Flag for use-tax accrual'}
+                                    initial={{ ...input, accrue: true }} onSubmit={b => mutate('invoice-use-tax-review', b)}>
+                                    <Field label="Ship-to jurisdiction" name="jurisdiction" defaultValue={review?.jurisdiction ?? ''}/>
+                                    <Field label="Use-tax review reason" name="reason" defaultValue={review?.reason ?? ''}/>
+                                </Form>
+                                {review?.accrue && <Form key={'clear-' + review.version} label="Clear use-tax flag"
+                                    initial={{ ...input, accrue: false }} onSubmit={b => mutate('invoice-use-tax-review', b)}>
+                                    <Field label="Reason for clearing flag" name="reason"/>
+                                </Form>}
+                            </Details>}
+                        </section>;
+                    })}
+                </section>;
+            })}
+        </Details>
+    </section>;
+}
+
 export function Payables({ data, mutate, openOrder }: { data: D; mutate: (op: string, b: D) => Promise<any>; openOrder: (id: string, button: HTMLButtonElement) => void }) {
     const cash = data.cashRequirements;
-    if (!cash) return null;
+    const useTax = <UseTaxReview data={data} mutate={mutate}/>;
+    if (!cash) return useTax;
     const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
-    return <section className="panel"><h3>Payment terms and cash requirements</h3>
+    return <>{useTax}<section className="panel"><h3>Payment terms and cash requirements</h3>
         <p>Manually confirmed cash planning only. No payment is scheduled or sent. Weeks start Monday; currencies stay separate. Expected PO liability includes received but unbilled goods, excludes canceled and closed balances, and subtracts approved bills once. Forecast dates default to the PO need date.</p>
         {data.invoice.some((i:D)=>i.maySetTerms||i.mayApprove)&&<Details label="Record bill terms and cash-planning approval">{data.invoice.filter((i: D) => (!i.imported||i.sourceConfirmation==='confirmed')&&(i.maySetTerms||i.mayApprove)).map((i: D) => {
             const p = data.payable.find((p: D) => p.invoice === i.id), o = data.order.find((o: D) => o.id === i.order);
@@ -22,5 +65,5 @@ export function Payables({ data, mutate, openOrder }: { data: D; mutate: (op: st
         <Details label="Expected invoices and source POs"><Table heads={['PO', 'Expected invoice', 'Basis', 'Remaining liability']} figures={['Remaining liability']}>{cash.commitments.map((o: D) => <tr key={o.order}><td><button onClick={e => openOrder(o.order, e.currentTarget)}>{o.number}</button></td><td>{o.expectedDate}</td><td>{o.basis}</td><td className="figure">{money(o.amountMinor, o.currency)}</td></tr>)}</Table>
             {data.order.some((o:D)=>o.maySetCashExpectation)&&<Form label="Save expected invoice date" onSubmit={b => mutate('cash-expectation', { ...b, version: data.cashExpectation.find((e: D) => e.order === b.order)?.version ?? 0 })}><Field label="Forecast PO" name="order" options={data.order.filter((o: D) => o.maySetCashExpectation&&(o.issuedAt||o.adoption) && ['issued', 'adopted', 'amendment-pending'].includes(o.status)).map((o: D) => ({ value: o.id, label: o.number }))}/><Field label="Expected invoice date" name="expectedDate" type="date"/><Field label="Forecast reason" name="reason"/></Form>}
         </Details>
-    </section>;
+    </section></>;
 }

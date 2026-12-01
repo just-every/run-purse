@@ -4,7 +4,28 @@ import { createHash } from 'node:crypto';
 export function validateInvoiceRisk(all,get,check) {
  validateInvoiceEvidence(all,check);
  const codes=new Set(['deposit-balance','source-date-missing','near-duplicate','duplicate-document','remit-baseline-missing','remit-mismatch','remit-details-changed','sender-domain','po-balance','blanket-validity','release-balance','release-allocation']);
+ const useTaxAudit = Map.groupBy(all('audit').filter(event => event.action === 'invoice-use-tax-review'), event => event.record);
  for(const invoice of all('invoice')){
+  const useTaxHistory = useTaxAudit.get(invoice.id);
+  if (useTaxHistory || invoice.useTaxVersion !== undefined || invoice.useTaxReviews !== undefined) {
+   const reading = get('invoiceReading', invoice.confirmedReading);
+   check(invoice.sourceConfirmation === 'confirmed' && invoice.depositKind !== 'deposit'
+    && reading.status === 'confirmed' && reading.invoice === invoice.id && reading.amounts?.taxMinor === 0, 'invoice_use_tax_source');
+   check(Array.isArray(invoice.useTaxReviews) && useTaxHistory?.length > 0 && invoice.useTaxVersion === useTaxHistory.length, 'invoice_use_tax_history');
+   const latest = new Map();
+   useTaxHistory.sort((a, b) => a.version - b.version).forEach((event, index) => {
+    check(event.version === index + 1 && invoice.allocations.some(line => line.line === event.line)
+     && (event.accrue === true ? typeof event.jurisdiction === 'string' && event.jurisdiction.trim()
+         : event.accrue === false && event.jurisdiction === null && latest.get(event.line)?.accrue)
+     && typeof event.reason === 'string' && event.reason.trim() && typeof event.actor === 'string'
+     && Number.isFinite(Date.parse(event.at)), 'invoice_use_tax_event');
+    latest.set(event.line, event);
+   });
+   check(invoice.useTaxReviews.length === latest.size && new Set(invoice.useTaxReviews.map(review => review.line)).size === latest.size
+    && invoice.useTaxReviews.every(review => ['line', 'version', 'accrue', 'jurisdiction', 'reason', 'actor', 'at']
+     .every(field => review[field] === latest.get(review.line)?.[field])), 'invoice_use_tax_current');
+   useTaxAudit.delete(invoice.id);
+  }
   if(invoice.disputeVersion!==undefined) {
    const history=invoice.disputeHistory;
    check(Array.isArray(history)&&history.length>0&&invoice.disputeVersion===history.length,'invoice_dispute_history');
@@ -28,4 +49,5 @@ export function validateInvoiceRisk(all,get,check) {
   if(invoice.document){const doc=invoice.document;check(/^[a-f0-9]{64}$/.test(doc.sha256)&&all('attachment').some(a=>a.kind==='invoice'&&a.record===invoice.id&&a.name===doc.name&&a.size===doc.size&&originalDigest(all,a)===doc.sha256),'invoice_original');}
   for(const hash of invoice.documentHashes??[])check(/^[a-f0-9]{64}$/.test(hash)&&all('attachment').some(a=>a.kind==='invoice'&&a.record===invoice.id&&originalDigest(all,a)===hash),'invoice_later_original');
  }
+ check(useTaxAudit.size === 0, 'invoice_use_tax_subject');
 }

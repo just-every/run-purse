@@ -185,10 +185,11 @@ export function accounting(s: State, a: Actor) {
     requirePermission(s, a, 'invoice.read');
     const cell = (value: unknown) => '"' + String(value).replace(/"/g, '""').replace(/^[=+@-]/, "' $&") + '"';
     const byAllocation = new Map(discrepancies(s).map(discrepancy => [JSON.stringify([discrepancy.invoiceId, discrepancy.lineId]), discrepancy]));
-    const rows = [['invoice', 'po', 'line', 'currency', 'quantity', 'amount_minor', 'price_mismatch', 'quantity_mismatch', 'receipt_shortfall', 'invoice_kind', 'gross_minor', 'deposit_applied_minor', 'net_minor', 'prepaid_posting'],
+    const rows = [['invoice', 'po', 'line', 'currency', 'quantity', 'amount_minor', 'price_mismatch', 'quantity_mismatch', 'receipt_shortfall', 'invoice_kind', 'gross_minor', 'deposit_applied_minor', 'net_minor', 'prepaid_posting', 'use_tax_accrual', 'use_tax_jurisdiction', 'use_tax_reason'],
         ...all(s, 'invoice').filter(invoice => allowed(s, a, 'invoice.read', invoice)).flatMap(invoice => invoice.allocations.map((line: Data) => {
             const order = get(s, 'order', invoice.order), discrepancy = byAllocation.get(JSON.stringify([invoice.id, line.line]))!;
-            return [invoice.reference, order.number, line.line, invoice.currency, line.quantity, line.amountMinor, discrepancy?.priceMismatch ?? false, discrepancy?.quantityMismatch ?? false, discrepancy?.receiptShortfall ?? false, invoice.depositKind ?? 'goods', invoice.grossMinor ?? invoice.totalMinor, invoice.depositAppliedMinor ?? 0, invoice.totalMinor, invoice.depositKind ? 'Unmapped; unpostable' : ''];
+            const review = invoice.useTaxReviews?.find((item: Data) => item.line === line.line && item.accrue);
+            return [invoice.reference, order.number, line.line, invoice.currency, line.quantity, line.amountMinor, discrepancy?.priceMismatch ?? false, discrepancy?.quantityMismatch ?? false, discrepancy?.receiptShortfall ?? false, invoice.depositKind ?? 'goods', invoice.grossMinor ?? invoice.totalMinor, invoice.depositAppliedMinor ?? 0, invoice.totalMinor, invoice.depositKind ? 'Unmapped; unpostable' : '', Boolean(review), review?.jurisdiction ?? '', review?.reason ?? ''];
         }))];
     return new Response(rows.map(row => row.map(cell).join(',')).join('\r\n'), { headers: {
         'content-type': 'text/csv', 'content-disposition': 'attachment; filename="purse-accounting.csv"' } });

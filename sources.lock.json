@@ -92,7 +92,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "d4573740697a796303070480cf5f07d8b7fd59a363d2dcedfc381bc0fccbacd0",
+      "sha256": "f1a26c234b694f95a52d0aec94fa4c1ed21898c3bf4975f493b5a152ea7a9d66",
       "executable": false
     },
     "agent-surface.json": {
@@ -104,11 +104,11 @@
       "executable": false
     },
     "AGENTS.md": {
-      "sha256": "ce3277c71cb80fda96335143f2aa1597ff8eccfd3b1f9ffd213149ef3b450b05",
+      "sha256": "2670d7f3c26a9dca4c5982dc05f00cb0f0d653ffcd68a1796ddf394ac4faff35",
       "executable": false
     },
     "API.md": {
-      "sha256": "b98d999a495fe19319e43adcf7a70794737fe1be8a72a2b93198584e724b9f9c",
+      "sha256": "7630ddd2e2a96974b29bd1c4fc5d355506c823ee7b39aa51b8068966c9f5f7dc",
       "executable": false
     },
     "base-copies.json": {
@@ -124,7 +124,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "40dc3eaaab421458e898eed94e94ac0a0994ed213dc50c609304532967d905b5",
+      "sha256": "0a535242ed8aab490ff2145eab9d4ff7047bb15ac4165aec72b6c80b2d70cdd9",
       "executable": false
     },
     "DEMO.md": {
@@ -424,7 +424,7 @@
       "executable": false
     },
     "package.json": {
-      "sha256": "41638986e0a84f91c40e0888727b14506dcf6802dc13f850b3635d75e491d4c5",
+      "sha256": "06c9239522b88145a3647023da8155897b3dbd480af6d160154b50a4c79cbe49",
       "executable": false
     },
     "packaging.json": {
@@ -1048,7 +1048,7 @@
       "executable": false
     },
     "scripts/installer/restore-invoice-risk.mjs": {
-      "sha256": "69671925286345d7285bd2380c0cd2e29f0952840274a582803f38379ef737fb",
+      "sha256": "1f0025b5d437d7a73609d0cf7be2c2d8878df7e4264113ff08e0775bbbb2d161",
       "executable": false
     },
     "scripts/installer/restore-notifications.mjs": {
@@ -3508,7 +3508,7 @@
       "executable": false
     },
     "src/purse/access-projection.ts": {
-      "sha256": "7f8c665893eac56fc43244848d4ec7089a2340006a201f3de446d6de32ca2851",
+      "sha256": "82625211f48fe1d6bd20271ab8b2baebbf740f96d8640e7259ad78736552a3d6",
       "executable": false
     },
     "src/purse/access-records.ts": {
@@ -3728,7 +3728,7 @@
       "executable": false
     },
     "src/purse/documents.ts": {
-      "sha256": "2dcee5eac24a1368c366909e6c24f67b333f4436051900b6d6e1e174b92ab4e2",
+      "sha256": "75e1a3277f6387cf75aee19fd199722c959e91a23e69779ffbaa6bc887503eda",
       "executable": false
     },
     "src/purse/email-intake-api.ts": {
@@ -3948,11 +3948,11 @@
       "executable": false
     },
     "src/purse/invoice-reading.ts": {
-      "sha256": "bef486227cd5b2c366e8a5539b2fefb929d476c198738123ff76dd78c583fb94",
+      "sha256": "407f8dca96193d670e9a6d792dd737e2b57b14949d387a340209df0d646f66e6",
       "executable": false
     },
     "src/purse/invoice-review.ts": {
-      "sha256": "116a31f8f9b72f26de5a77409e73e5656b8fb37e4659e1300a5119dcc37f6ba3",
+      "sha256": "24876b54473dda57b2394a3dc5036144136b3844309b221c5751ad2d5e0ac069",
       "executable": false
     },
     "src/purse/invoice-risk.ts": {
@@ -3968,7 +3968,7 @@
       "executable": false
     },
     "src/purse/invoices.ts": {
-      "sha256": "6ceaa76990cd5c37c3a5f645b0bda49b3ebf267cc50a9b90e289d08b050f632b",
+      "sha256": "3934aab622cde665ead19e9da8254c9ffe8e53b796cb4d18f60d35c528018d93",
       "executable": false
     },
     "src/purse/late-order-resolution.ts": {
@@ -5076,7 +5076,7 @@
       "executable": false
     },
     "src/ui/payables.tsx": {
-      "sha256": "806a08def70fc108a1b6d30b676970787cf716d956cae82d0fa6c02dbb65f756",
+      "sha256": "3cadc769a1c04782184532f91c8bf0e08cef9957e7b45e77d662cbabb357c7e4",
       "executable": false
     },
     "src/ui/pending-header-edit.tsx": {
@@ -5636,7 +5636,7 @@
       "executable": false
     },
     "tests/browser-payables.mjs": {
-      "sha256": "229235d77ad21ca4f9656c80552291ae61deaf1d86827d2409d4a1581a9ff832",
+      "sha256": "c5040229b34dbec257543eb431023b57b46d096e7c33249b515c724b1485040f",
       "executable": false
     },
     "tests/browser-performance-report.mjs": {
@@ -6028,7 +6028,7 @@
       "executable": false
     },
     "tests/payables.test.mjs": {
-      "sha256": "7b18099b6f44d60f8360763c432f428a6ecc9654757c06746db4bda1f6ca8ef8",
+      "sha256": "0cfd534c2e6d6fc4d97087e0f97ef95be84796a718042f89053d85106167473e",
       "executable": false
     },
     "tests/pdf-content.mjs": {

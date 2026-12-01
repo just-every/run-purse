@@ -1,7 +1,7 @@
 import { entityId } from './entities';
 import { shipmentHistory } from './shipment-references';
 import { nativeDepositInvoice, depositApprovalEligible, nativeDepositPosition } from './deposit-position';
-import { creditInvoiceVersion, invoiceCreditApplied } from './invoices';
+import { creditInvoiceVersion, invoiceCreditApplied, useTaxEligible } from './invoices';
 import { mayAmendTravel } from './travel';
 import { requestBudgetReview } from './budget-allocations';
 import { projectApprovalEdit } from './approval-edit-view';
@@ -62,6 +62,7 @@ export function purchasingProjection(s: State, a: Actor) {
         invoice: invoices.map(invoice => ({ ...publicEvidence(invoice), ...(nativeDepositInvoice(invoice)?{depositEligible:depositApprovalEligible(s,invoice),mayEvaluateDeposit:!invoice.paymentApproval && allowed(s,a,'payable.approve',invoice)}:{}), creditVersion: creditInvoiceVersion(s,invoice), creditAppliedMinor: invoiceCreditApplied(s,invoice.id), receiptMatch: receiptMatch(s, invoice), matchingException: discrepancies(s).find(d => d.invoiceId === invoice.id && d.exception === 'Invoice exceeds received service value')?.exception,
             maySetTerms: !nativeDepositInvoice(invoice) && allowed(s, a, 'payable.terms', invoice), mayApprove: !nativeDepositInvoice(invoice) && allowed(s, a, 'payable.approve', invoice),
             mayReview: allowed(s, a, 'invoice.review', invoice), mayCapture: allowed(s, a, 'invoice.capture', invoice),
+            useTaxEligible: useTaxEligible(s, invoice),
             flags: invoice.flags?.map((flag: Data) => !flag.relatedInvoice || invoiceIds.has(flag.relatedInvoice) ? flag : { ...flag, relatedInvoice: undefined }) })),
         receipt: all(s, 'receipt').filter(receipt => orderIds.has(receipt.order)),
         orderClosure: all(s, 'orderClosure').filter(closure => orderIds.has(closure.order)),
