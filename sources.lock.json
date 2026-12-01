@@ -92,7 +92,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "d4573740697a796303070480cf5f07d8b7fd59a363d2dcedfc381bc0fccbacd0",
+      "sha256": "25f1421e6f67b83d2fe3766dab20d0b3cc4d3481c5d97a03afd4f67a95fc3e05",
       "executable": false
     },
     "agent-surface.json": {
@@ -108,7 +108,7 @@
       "executable": false
     },
     "API.md": {
-      "sha256": "b98d999a495fe19319e43adcf7a70794737fe1be8a72a2b93198584e724b9f9c",
+      "sha256": "c3486f7aa96cac4deb621e5b5c6bb485e59d20dda05ebe101a162f27f49facf9",
       "executable": false
     },
     "base-copies.json": {
@@ -124,7 +124,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "40dc3eaaab421458e898eed94e94ac0a0994ed213dc50c609304532967d905b5",
+      "sha256": "dd3fc012fe811d20d9ca3c04eb8f5a05cbf805133ea9131b05944b3ea9644a2b",
       "executable": false
     },
     "DEMO.md": {
@@ -3612,7 +3612,7 @@
       "executable": false
     },
     "src/purse/approval-email.ts": {
-      "sha256": "b24b9c89cb359e4dc4b564c450633c4ce590311d3656b93f84ff14a21411baf0",
+      "sha256": "651bfab9e878bd32fc2ccb4dbdfebcd79ebd44e1bba7606d5f3815719bb571c7",
       "executable": false
     },
     "src/purse/approval.ts": {
@@ -4880,7 +4880,7 @@
       "executable": false
     },
     "src/ui/approval-email.tsx": {
-      "sha256": "ed9756f66bfd57004acfcff07b10fbc0af1bd433a2574ae728c9687eb58bb865",
+      "sha256": "fb75974794917d92663b3af7dec13ef36dad5a5caf6961feea39caa633976a57",
       "executable": false
     },
     "src/ui/approver-edit-rules.tsx": {
@@ -5424,7 +5424,7 @@
       "executable": false
     },
     "tests/approval-email.test.mjs": {
-      "sha256": "a5ebfddba9d546fbb8f8685ac088ba09fbc0f6f8dac04da1d040caf7b9abb652",
+      "sha256": "dd09d8074cff5710b51086632a53fdb7e71f913d6d8b788e4edcea6a04c3976b",
       "executable": false
     },
     "tests/audit-log.test.mjs": {
@@ -5476,7 +5476,7 @@
       "executable": false
     },
     "tests/browser-approval-email.mjs": {
-      "sha256": "16f3a9c9bfb3c38a9e55e9696f2245a5f2b47e1a8ee50ef625679f95b27e18f6",
+      "sha256": "d57003bc44df3cc3e42341834928b05a204eef42d38142be7e1fbc40d406268d",
       "executable": false
     },
     "tests/browser-approval-pools.mjs": {

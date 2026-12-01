@@ -3,7 +3,7 @@ import { mkdir } from 'node:fs/promises';
 import { resolve,join } from 'node:path';
 import { build } from 'esbuild';
 import { nativeWebContext } from './native-web-fixture.mjs';
-import { approvalEmailFixture,rows } from './approval-email-fixture.mjs';
+import { approvalEmailFixture,email,rows } from './approval-email-fixture.mjs';
 const {chromium} = await import(process.env.PURSE_PLAYWRIGHT_MODULE || '@playwright/test');
 const widthArg = process.argv.find(a=>a.startsWith('--width='));
 const widths = widthArg ? [Number(widthArg.split('=')[1])] : [1440,390];
@@ -57,8 +57,37 @@ try {
                 assert.match(await stale.region.getByRole('alert').textContent(),/source or authority changed/);
                 assert.equal(await stale.region.getByRole('button',{name:'Confirm decision',exact:true}).count(),0);
             }
-            await capture(stale,'amended-refused'); assert.deepEqual(errors,[]);
-            console.log('Email transport links: approve, reject, return, forwarded recipient and amended revision screens passed at '+width);
+            await capture(stale,'amended-refused');
+
+            await f.enablePool();
+            const pool = await f.create(), links = await f.openPool(pool);
+            const members = [f.approver,f.other];
+            const screens = await Promise.all(links.map((link,index)=>open(link,members[index])));
+            for (const {region} of screens) {
+                await region.getByRole('heading',{name:pool.title,exact:true}).waitFor();
+                await region.getByLabel('Decision',{exact:true}).selectOption('approved');
+                await region.getByLabel('Decision reason',{exact:true}).fill('Pool member reviewed this revision');
+                await region.getByRole('checkbox').check();
+            }
+            const submitted = await Promise.all(screens.map(({page,region},index)=>Promise.all([
+                page.waitForResponse(response=>new URL(response.url()).pathname===links[index].path && response.request().method()==='POST'),
+                region.getByRole('button',{name:'Confirm decision',exact:true}).click()
+            ])));
+            assert.deepEqual(submitted.map(([response])=>response.status()).sort(),[200,409]);
+            const winner = submitted.findIndex(([response])=>response.ok()), loser = 1-winner;
+            await screens[winner].region.getByRole('status').getByText('Decision recorded: approved.',{exact:true}).waitFor();
+            const lost = screens[loser].region, status = lost.getByRole('status');
+            await status.getByText('This approval pool step was already approved by '+email(6802+winner),{exact:false}).waitFor();
+            const decisions = (await h.state()).data.decision.filter(d=>d.request===pool.id && d.chainStep==='step-0');
+            assert.equal(decisions.length,1);
+            assert.equal(await status.locator('time').getAttribute('datetime'),decisions[0].at);
+            assert.equal(await lost.getByRole('button',{name:'Confirm decision',exact:true}).count(),0);
+            await capture(screens[loser],'pool-already-decided');
+            const forwardedPool = await open(links[loser],members[winner]);
+            await forwardedPool.region.getByRole('alert').getByText('Email approval unavailable for this signed-in recipient',{exact:true}).waitFor();
+            assert.equal(await forwardedPool.region.getByRole('heading',{name:pool.title,exact:true}).count(),0);
+            assert.deepEqual(errors,[]);
+            console.log('Email approval decisions, pool race, forwarded links and stale revision passed at '+width);
         } finally { for(const context of contexts) await context.close(); await h.close(); }
     }
 } finally { await browser.close(); }

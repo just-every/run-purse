@@ -93,6 +93,18 @@ test('Any-one pool email links allow exact decisions once and show who decided t
         const links = await f.openPool(request);
         assert.notEqual(links[0].path,links[1].path);
         assert.equal(links[0].notification.source,links[1].notification.source);
+        if (verb==='approved') {
+            const returnTo = links[1].url.pathname + links[1].url.search;
+            assert.equal((await h.send(links[1].path)).status,401);
+            assert.equal((await h.send('/auth/magic-link',{email:email(6803),returnTo})).status,202);
+            const message = h.messages.findLast(m=>m.to.includes(email(6803)));
+            const signIn = new URL(message.text.match(/http:\/\/\S+\/auth\/confirm\?token=\S+/)[0]);
+            const signedIn = await h.send('/auth/confirm',{token:signIn.searchParams.get('token')});
+            assert.equal(signedIn.status,303);
+            assert.equal(signedIn.headers.get('location'),returnTo);
+            assert.ok(signedIn.cookie);
+            members[1] = signedIn.cookie;
+        }
         const before = await rows(h);
         for (const [index,link] of links.entries()) {
             const view = await h.send(link.path,undefined,members[index]);
@@ -119,6 +131,11 @@ test('Any-one pool email links allow exact decisions once and show who decided t
         assert.equal(recorded.revision,request.revision);
         assert.equal(recorded.decision,verb);
         assert.equal(state.request.find(r=>r.id===request.id).status,verb);
+        assert.equal(state.commitment.filter(e=>e.request===request.id).reduce((sum,e)=>sum+e.amountMinor,0),verb==='approved'?100000:0);
+        const audit = await h.send('/api/purse/audit?subject='+request.id,undefined,h.owner);
+        const poolAudits = audit.value.events.filter(e=>e.action==='decision' && e.chainStep==='step-0');
+        assert.equal(poolAudits.length,1);
+        assert.equal(poolAudits[0].decisionId,recorded.id);
         const outcome = await h.send(links[loser].path,undefined,members[loser]);
         assert.equal(outcome.status,200,JSON.stringify(outcome.value));
         assert.deepEqual(outcome.value.decided,{decision:verb,by:recorded.email,at:recorded.at});
@@ -126,6 +143,20 @@ test('Any-one pool email links allow exact decisions once and show who decided t
         const forwarded = await h.send(links[loser].path,undefined,members[winner]);
         assert.equal(forwarded.status,403);
         assert.equal(forwarded.value.decided,undefined);
+        if (verb==='returned') {
+            const renewed = await h.command('submit',{id:request.id,revision:request.revision},f.requester);
+            assert.equal(renewed.revision,request.revision+1);
+            await refuseUnchanged(h,links[loser].path,undefined,members[loser],409);
+            await refuseUnchanged(h,links[loser].path,decision('approved'),members[loser],409);
+            const fresh = await f.openPool(renewed);
+            const current = await h.send(fresh[loser].path,undefined,members[loser]);
+            assert.equal(current.status,200,JSON.stringify(current.value));
+            assert.equal(current.value.revision,renewed.revision);
+            assert.equal(current.value.decided,undefined);
+            await h.command('member',{email:email(6803),name:email(6803),active:true,grants:[{role:'approver',scope:{locations:['Denver']}}]});
+            await refuseUnchanged(h,fresh[1].path,undefined,f.other,409);
+            await refuseUnchanged(h,fresh[1].path,decision('approved'),f.other,409);
+        }
     }
 });
 

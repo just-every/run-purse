@@ -20,11 +20,12 @@ export function approvalEmailBinding(s: State, a: Actor, n: Data): Data | undefi
     const view = notificationView(s, a, n);
     if (!view.canRead || !view.actionable) return;
     const step = actorStep(s, a, r);
-    if (step?.parallelGroup || step?.emails && !isPool(step)) return;
-    let proof: Data;
+    if ((r.approvalRoute && step?.id !== n.step) || step?.parallelGroup || (step?.emails && !isPool(step))) return;
+    let proof: Data | undefined;
     try {
-        proof = step ? stepAuthority(s, a, r, step)! : authorizedApproval(s, a, r);
+        proof = step ? stepAuthority(s, a, r, step) : authorizedApproval(s, a, r);
     } catch { return; }
+    if (!proof) return;
     const member = all(s, 'member').find(m => m.email?.toLowerCase() === a.email.toLowerCase());
     const policy = s.get('policy:' + r.policy);
     const assignment = proof.scimTransfer ?? proof.assignment?.id;
@@ -51,6 +52,7 @@ function approvalEmailSource(s: State, a: Actor, id: string, source: string) {
         && delivery.approvalEmail.recipientVersion === a.version, 'Email approval unavailable for this signed-in recipient', 403);
     const request = s.get('request:' + n.record)?.value;
     const step = request?.approvalRoute?.find((step: Data) => step.id === n.step);
+    // The decision advances the request row version, so resolve the outcome against the exact submission.
     if (request && isPool(step) && !request.erasure && request.revision === n.sourceRevision
         && request.approvalAttempt === n.approvalAttempt
         && request.approvalPolicyVersion === s.get('policy:' + request.policy)?.revision

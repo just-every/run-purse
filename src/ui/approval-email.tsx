@@ -18,22 +18,22 @@ export function ApprovalEmail() {
                         <p role="status">This approval pool step was already {record.decided.decision} by {record.decided.by} at {when(record.decided.at)}.</p>
                         <a href={record.url}>Open request</a>
                     </> : <>
-                    <p>Opening this link changes nothing. Review the request before confirming your decision.</p>
-                    <p><a href={record.url}>Open request details</a></p>
-                    <Form label="Confirm decision" onSubmit={async b => {
-                        try {
-                            const saved = await call(path,{decision:b.decision,reason:b.reason,confirm:b.confirm === 'on'});
-                            setResult(saved.decision);
-                        } catch (error) {
-                            const latest = await call(path).catch(() => undefined);
-                            if (!latest?.decided) throw error;
-                            setRecord(latest);
-                        }
-                    }}>
-                        <Field label="Decision" name="decision" options={[{value:'approved',label:'Approve'},{value:'rejected',label:'Reject'},{value:'returned',label:'Return to requester'}]}/>
-                        <Field label="Decision reason" name="reason" type="textarea"/>
-                        <label className="field"><span><input type="checkbox" name="confirm" required/> I confirm this decision for the revision shown.</span></label>
-                    </Form>
+                        <p>Opening this link changes nothing. Review the request before confirming your decision.</p>
+                        <p><a href={record.url}>Open request details</a></p>
+                        <Form label="Confirm decision" onSubmit={async b => {
+                            try {
+                                const saved = await call(path,{decision:b.decision,reason:b.reason,confirm:b.confirm === 'on'});
+                                setResult(saved.decision);
+                            } catch (error) {
+                                const latest = await call(path).catch(() => undefined);
+                                if (!latest?.decided) throw error;
+                                setRecord(latest);
+                            }
+                        }}>
+                            <Field label="Decision" name="decision" options={[{value:'approved',label:'Approve'},{value:'rejected',label:'Reject'},{value:'returned',label:'Return to requester'}]}/>
+                            <Field label="Decision reason" name="reason" type="textarea"/>
+                            <label className="field"><span><input type="checkbox" name="confirm" required/> I confirm this decision for the revision shown.</span></label>
+                        </Form>
                     </>}
                 </>}
         </section>

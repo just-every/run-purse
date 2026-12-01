@@ -1263,11 +1263,12 @@ Scoped delegation and provider boundaries remain BUDGET-001 gaps.
 
 ## Native email approval confirmation
 
-Opted-in email notifications for ordinary unissued native requests with
-singleton approval steps include a locator for `/app?approvalEmail=…&source=…`.
-Opening or prefetching it changes nothing. The signed-in intended native
-recipient reviews the exact revision, chooses approve, reject or return, enters
-a reason and explicitly confirms.
+Opted-in email notifications for singleton or any-one pool steps of ordinary
+unissued native requests include a locator for `/app?approvalEmail=…&source=…`.
+Each eligible opted-in pool member receives a separate locator. Opening or
+prefetching it changes nothing. The signed-in intended native recipient reviews
+the exact revision, chooses approve, reject or return, enters a reason and
+explicitly confirms.
 
 `GET /api/purse/approval-email/:notification/:source` returns only the current
 authorized confirmation summary. POST to that same route requires
@@ -1276,6 +1277,8 @@ The server resolves the request, revision, submission and step from the stored
 notification and delivery binding; caller-supplied purchasing fields cannot
 redirect the decision. Current membership, policy, assignment, source and
 budget checks run through the ordinary decision command and its atomic save.
-Forwarded, stale, consumed, revoked and restored-identity links grant no
-authority. Pool and parallel messages and external channel qualification remain
-outside this native email door.
+The first pool decision wins. An intended recipient who still has current
+scope and pool authority can read the outcome for that revision and submission
+as `decided: {decision, by, at}`. A subsequent POST returns 409.
+Forwarded, stale, revoked and restored-identity links grant no authority.
+Parallel all-of steps and other channels remain outside this email flow.
