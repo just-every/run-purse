@@ -44,6 +44,8 @@ export interface Bindings extends IdentityBindings {
  MAIL_FROM?: string
  NOTIFICATION_WEBHOOK_SECRET?: string
  EMAIL_INTAKE_WEBHOOK_SECRET?: string
+ /** Private, installation-local cXML catalogue connections. */
+ PURSE_PUNCHOUT_CATALOGUES?: string
  MAIL_API_KEY?: string
  MAIL_ACCOUNT_ID?: string
  /** Base's signed owner claim (a hosted demo's front sets these). */

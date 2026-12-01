@@ -310,6 +310,12 @@
       "name": "0050_business_retired.sql",
       "sha256": "1bfc79bfe6432e03a4eba9843ab10fae6a501e7ac5b9fd98caf42054c9f36c0c",
       "sql": "-- Value-free tombstones of people erased from the installation: domain-separated SHA-256 digests of the roster\n-- address and the Business member id, with the invite number they had. Never a name, address or id.\nCREATE TABLE bs_retired (\n  digest TEXT PRIMARY KEY,\n  invite INTEGER NOT NULL CHECK(invite >= 0),\n  erasure_id TEXT NOT NULL\n);\n"
+    },
+    {
+      "binding": "DB",
+      "name": "0051_punchout.sql",
+      "sha256": "b17354936a0fe4c5f7b354068a634497eb0e53b9870ac9f5e5838eb8378bbb7e",
+      "sql": "CREATE TABLE p_punchout_sessions (\n    id TEXT PRIMARY KEY,\n    cookie_hash TEXT NOT NULL UNIQUE,\n    operator_id TEXT NOT NULL,\n    session_id TEXT NOT NULL,\n    catalogue TEXT NOT NULL,\n    config_hash TEXT NOT NULL,\n    coding TEXT NOT NULL,\n    expires_at INTEGER NOT NULL,\n    cart_hash TEXT,\n    cart TEXT,\n    request_id TEXT\n);\nCREATE INDEX p_punchout_expiry ON p_punchout_sessions(expires_at);\n"
     }
   ],
   "compatibilityDate": "2026-09-08",
@@ -334,6 +340,7 @@
   "optionalSecretNames": [
     "MAIL_API_KEY",
     "EMAIL_INTAKE_WEBHOOK_SECRET",
+    "PURSE_PUNCHOUT_CATALOGUES",
     "PROTECTED_DATA_PREVIOUS_KEY",
     "OIDC_CREDENTIALS",
     "OIDC_TRANSACTION_SECRET",

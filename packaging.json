@@ -52,6 +52,7 @@
       "optionalSecretNames": [
         "MAIL_API_KEY",
         "EMAIL_INTAKE_WEBHOOK_SECRET",
+        "PURSE_PUNCHOUT_CATALOGUES",
         "PROTECTED_DATA_PREVIOUS_KEY",
         "OIDC_CREDENTIALS",
         "OIDC_TRANSACTION_SECRET",

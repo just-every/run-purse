@@ -103,6 +103,35 @@ Both accept `access: {departments: [], locations: [], entities: [], roles: []}`.
 
 `request-bundle` accepts `bundle`, optional `title`, `needDate`, `location`, `costCentre`, optional `project` (otherwise each item's default), and `terms`. It atomically returns `{bundle, requests}` with one native draft per supplier/currency. It does not submit or approve. The ordinary `request`, `amend` and `submit` doors enforce catalog access; a buyer amending someone else's draft uses that requester's current grants. Body-supplied roles or locations never grant membership.
 
+## PUNCHOUT-002 cXML shopping
+
+Configure `PURSE_PUNCHOUT_CATALOGUES` as a private Worker binding. For local
+development, supply it in the private `.dev.vars` file. Its value is a JSON
+array with up to 30 catalogues. Each entry has a unique `id`, a display `name`,
+an existing active `supplier` ID, an HTTPS `setupUrl`, an enabled `currency`,
+a line `category`, supplier `terms`, `from` and `to` credential objects with
+`domain` and `identity`, and the supplier's `sharedSecret`. Optional `access`
+uses the catalogue department, location, entity and role grants. Local auth
+also permits HTTP on loopback for a test supplier. Keep the binding in private
+installation settings.
+
+Requesters open **Shop a supplier catalog** in Requests and choose the need date,
+location, cost centre and project. Purse sends a cXML `PunchOutSetupRequest`
+with `operation="create"`. The supplier returns an HTTP success with a cXML
+success status and a `StartPage` URL, then posts its `PunchOutOrderMessage` to the
+supplied `BrowserFormPost` URL as form-urlencoded `cXML-urlencoded` or
+`cXML-base64`. Every line must carry a supplier SKU, description, unit,
+quantity and exact unit price in the configured currency. Purse calculates the
+draft total from the lines and any header shipping and tax. The supplier's
+reported total supplies the currency.
+
+The callback redirects to Requests, where the same current native browser
+session completes the return. A cart can create one editable draft within 30
+minutes. An identical replay opens that draft and preserves edits. A different
+cart for the same session receives 409, and an expired session receives 410
+while its expiry record is retained. Temporary sessions and credentials stay
+with the installation. Drafts follow the ordinary review and approval flow.
+
 ## SUPPLIER-003 duplicates and merges
 
 A buyer calls `supplier-duplicates` with the supplier fields and optional `matching: {tin, bankRouting, bankAccount}` companion inputs. It returns possible matches/reasons and a review fingerprint, never sensitive values or their HMACs. A new `supplier` with matches requires that current `duplicateFingerprint` plus `duplicateReason`. Blank matching fields preserve existing matching-only evidence. Only keyed match evidence is retained; ordinary supplier state exposes `matchingOnly` booleans. The private matching key is generated during business setup, or initialized explicitly through `supplier-matching-setup` for an upgraded workspace. It travels only in the owner's private archive.

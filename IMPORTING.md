@@ -228,8 +228,8 @@ Replaying source bytes whose imported terms were erased is refused. Reintroducin
 a previously erased item field is also refused after a formatting change; submit
 a corrected file with personal data removed.
 
-This native CSV door does not connect a PunchOut supplier, return carts, transmit
-POs or receive supplier confirmations. PUNCHOUT-002 retains those qualifications.
+To shop an external cXML catalogue and bring its cart into a request draft,
+see [cXML shopping in the API guide](API.md#punchout-002-cxml-shopping).
 
 
 ## Fixture-qualified multi-line history

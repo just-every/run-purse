@@ -4,14 +4,15 @@ import {once} from 'node:events';
 
 // Keep the public listener bound while workerd chooses its own port atomically.
 // Every request reaches the real worker with the configured public auth origin.
-export async function nativeHttpProxy() {
+export async function nativeHttpProxy(servePage) {
  let worker,origin;
  const server=createServer(async(request,response)=>{
   try {
    const headers=new Headers();
    for(let i=0;i<request.rawHeaders.length;i+=2)headers.append(request.rawHeaders[i],request.rawHeaders[i+1]);
    const url=new URL(request.url,'http://'+request.headers.host);
-   const result=await worker.dispatchFetch(url.href,{method:request.method,headers,redirect:'manual',
+   const page=request.method==='GET' && await servePage?.(url.pathname);
+   const result=page || await worker.dispatchFetch(url.href,{method:request.method,headers,redirect:'manual',
     ...(['GET','HEAD'].includes(request.method)?{}:{body:Readable.toWeb(request),duplex:'half'})});
    response.statusCode=result.status;
    for(const [key,value] of result.headers)if(key!=='set-cookie')response.setHeader(key,value);

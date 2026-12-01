@@ -51,6 +51,11 @@
       "optional": true
     },
     {
+      "binding": "PURSE_PUNCHOUT_CATALOGUES",
+      "environment": "PURSE_PUNCHOUT_CATALOGUES",
+      "optional": true
+    },
+    {
       "binding": "PROTECTED_DATA_KEY",
       "environment": "PROTECTED_DATA_KEY",
       "optional": true
