@@ -91,7 +91,7 @@ gaps separately from the current native agent judgments.
 
 - **MOBILE-001 — Responsive web requesting, approval and receiving.** Requesting, approval status, approval and receiving work in the browser at phone width with readable records and no horizontal scroll. **Acceptance evidence:** Run the fresh-install browser journey at 390 pixels: request, approve and record a partial receipt (`tests/browser-journey.mjs`, `tests/browser.mjs`).
 
-- **MOBILE-002 — Native iOS and Android apps.** Native apps sign in with the business's identity provider, raise a request (including from a catalog or by photographing a supplier quote, which SOURCE-002 reads into draft lines), push approval, acknowledgment and delivery notifications through APNs and FCM, approve the exact revision, photograph a packing slip or scan a barcode to receive (an item's UPC or GTIN matched to the PO line's supplier part number or catalog item), and queue receipts offline until they reconnect with conflict checks. **Acceptance evidence:** On test devices, raise a request by photographing a sample quote and confirm its extracted lines, approve it from a push notification, receive offline with a slip photo, reconnect and see the receipt applied once; a revoked session is refused. Scan a sample item's UPC barcode on an open PO: the matching line is selected for receipt, a barcode matching no line on the PO is refused with that reason, and the scanned receipt records the code. Before shipping native push, carry RECEIVE-001 receipt prompts and partial/full replies with current-session and current-assignment checks; acceptance must assert both.
+- **MOBILE-002 — Native iOS and Android apps.** Native apps sign in with the business's identity provider, raise a request (including from a catalog or by photographing a supplier quote, which SOURCE-002 reads into draft lines), push approval, acknowledgment and delivery notifications through APNs and FCM, approve the exact revision, photograph a packing slip or scan a barcode to receive (an item's UPC or GTIN matched to the PO line's supplier part number or catalog item), and queue receipts offline until they reconnect with conflict checks. The web Orders screen also accepts a UPC or GTIN from a keyboard-wedge scanner or typed input for a currently authorized receiver. **Acceptance evidence:** On test devices, raise a request by photographing a sample quote and confirm its extracted lines, approve it from a push notification, receive offline with a slip photo, reconnect and see the receipt applied once; a revoked session is refused. Scan a sample item's UPC barcode on an open PO: the matching line is selected for receipt, a barcode matching no line on the PO is refused with that reason, and the scanned receipt records the code. In the web Orders screen at 1440 and 390 pixels, scan the fixture code, confirm 10 of 12 units, verify two remain open and verify an unmatched scan creates no receipt (`tests/browser-barcode-receiving.mjs`). Before shipping native push, carry RECEIVE-001 receipt prompts and partial/full replies with current-session and current-assignment checks; acceptance must assert both.
 
 ### Suppliers
 
@@ -527,7 +527,7 @@ part, "contract, not yet in code" is the target only.
 | 06 | Carrier tracking on the PO | PO-006 | contract, not yet in code |
 | 06 | The requester told in Teams when the PO is acknowledged | NOTIFY-001, INTAKE-003 | contract, not yet in code |
 | 07 | Receivers prompted for the day's deliveries; partial receipts keep the rest open on the PO | RECEIVE-001, PUR-010 | code: `src/purse/receipt-prompts.ts`; `src/purse/receiving.ts`; `tests/receipt-routing.test.mjs` |
-| 07 | Scanning deliveries at the dock on a phone | MOBILE-002 | contract, not yet in code (receiving on a phone's web browser is MOBILE-001, code) |
+| 07 | Scanning deliveries at the dock on a phone | MOBILE-002 | Web barcode receiving: `src/ui/orders.tsx`, `src/purse/receiving.ts` and `tests/browser-barcode-receiving.mjs`. Native apps remain contract. |
 | 08 | An invoice billed for more than was received is held until the rest arrives, then matched | RECEIVE-001, MATCH-001 | partly: invoice holds `src/purse/receipt-routing.ts` (code); automatic three-way matching on arrival is contract |
 | 08 | Invoices arriving at an AP address | INVOICE-001 | code: `src/purse/invoice-inbox.ts`; `src/purse/invoice-xml.ts`; `tests/invoice-inbox.test.mjs`; `tests/browser-invoice-inbox.mjs` |
 | 08 | Invoice fields read with confidence and confirmed by AP | INVOICE-002 | code: `src/purse/invoice-reading.ts`; `tests/invoice-reading.test.mjs` |
@@ -559,8 +559,8 @@ STOCK-001, PO-010, SUPPLIER-007, SUPPLIER-005, CATALOG-001, SUPPLIER-003, SUPPLI
 | Clauses | Done | Partial | Missing | Total |
 | --- | ---: | ---: | ---: | ---: |
 | Published | 17 | 0 | 0 | 17 |
-| Target and push further | 37 | 51 | 22 | 110 |
-| All | 54 | 51 | 22 | 127 |
+| Target and push further | 37 | 52 | 21 | 110 |
+| All | 54 | 52 | 21 | 127 |
 
 | Clause | Title | Kind | Status | Evidence | Gap |
 | --- | --- | --- | --- | --- | --- |
@@ -593,7 +593,7 @@ STOCK-001, PO-010, SUPPLIER-007, SUPPLIER-005, CATALOG-001, SUPPLIER-003, SUPPLI
 | `INTAKE-007` | Integration purchase-request tokens | target | done | `src/purse/integration-tokens.ts`; `src/purse/integration-requests.ts`; `src/purse/integration-audit.ts`; `src/ui/integration-tokens.tsx`; `tests/integration-tokens.test.mjs`; `tests/browser-integration-tokens.mjs`; `migrations/core/0026_integration_tokens.sql`; `scripts/installer/portability.mjs`; `API.md` |  |
 | `INTAKE-008` | Read-only PO-data integration tokens | target | done | `tests/integration-tokens.test.mjs` — "Owner-scoped Locket PO reads expose only mapped financial data; lifecycle, audit, rate and create-only boundaries hold" proves mapped PO/bill reads, scope/revocation refusals and logs, unchanged create-only tokens, hashing, expiry and rate limits. `tests/browser-integration-tokens.mjs` — "poReadSettings" proves native Settings issuance/dismissal/rotation/revocation/deletion and mapped PO/bill reads at 1440/390, with no icon-only controls or page overflow. |  |
 | `MOBILE-001` | Responsive web requesting, approval and receiving | target | done | `src/ui/requests.tsx`; `src/ui/orders.tsx`; `tests/browser-journey.mjs`; `tests/browser.mjs` |  |
-| `MOBILE-002` | Native iOS and Android apps | target | missing |  | Native iOS and Android apps, push, barcode and offline receiving not built |
+| `MOBILE-002` | Native iOS and Android apps | target | partial | Web UPC/GTIN lookup, explicit quantity confirmation, partial balance and retained code at 1440 and 390 pixels: `tests/browser-barcode-receiving.mjs`. Unmatched codes, mismatched lines, unauthorized receivers and stale confirmation create no receipt. | Native iOS and Android apps, device scanning, push and offline receiving remain open |
 | `SUPPLIER-001` | Self-service supplier onboarding | target | missing |  | Supplier onboarding link, W-9 and COI capture not built |
 | `SUPPLIER-002` | Bank-detail change controls | target | missing |  | Bank-detail entry, call-back, second approver, Plaid verification and payment hold not built |
 | `SUPPLIER-003` | Duplicate supplier detection | target | done | `src/purse/supplier-matching.ts`; `src/purse/supplier-identity.ts`; `src/purse/supplier-csv-custody.ts`; `src/purse/supplier-merge.ts`; `tests/supplier-duplicates.test.mjs`; `tests/browser-supplier-duplicates.mjs` |  |

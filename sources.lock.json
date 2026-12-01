@@ -92,7 +92,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "d4573740697a796303070480cf5f07d8b7fd59a363d2dcedfc381bc0fccbacd0",
+      "sha256": "f81738d967b073a179a01974e64f890b3b27d9a618c343057538381bca6f0314",
       "executable": false
     },
     "agent-surface.json": {
@@ -108,7 +108,7 @@
       "executable": false
     },
     "API.md": {
-      "sha256": "b98d999a495fe19319e43adcf7a70794737fe1be8a72a2b93198584e724b9f9c",
+      "sha256": "bac9c287cd563f69fe4be19a4042dcb809160cc79c08522c281232b09eb39960",
       "executable": false
     },
     "base-copies.json": {
@@ -124,7 +124,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "40dc3eaaab421458e898eed94e94ac0a0994ed213dc50c609304532967d905b5",
+      "sha256": "2238876a78e92e0538e25b909e51fee954fa5e0fe0246430a0676f0ec85a6bb3",
       "executable": false
     },
     "DEMO.md": {
@@ -152,7 +152,7 @@
       "executable": false
     },
     "docs/CLAIMS.md": {
-      "sha256": "165c186fafec5f55b51108efc987ed629e6b7e4876e833d0181e649f93e04135",
+      "sha256": "1046d53576bddd9548174d040cfbaff18ab63ca3aaceed5e58cb306adf193859",
       "executable": false
     },
     "docs/getting-started.md": {
@@ -424,7 +424,7 @@
       "executable": false
     },
     "package.json": {
-      "sha256": "41638986e0a84f91c40e0888727b14506dcf6802dc13f850b3635d75e491d4c5",
+      "sha256": "c1b4af15f69df07af5912f30296e1b6e6bc413ee5725433b2ceeb25a1d4a4451",
       "executable": false
     },
     "packaging.json": {
@@ -724,7 +724,7 @@
       "executable": false
     },
     "README.md": {
-      "sha256": "c35f5099769e9bef0b8419b2379bdc122f3711a5037d9d9a71b8219c3aff308f",
+      "sha256": "61280db2accc477ba567f191ba9f27197ad25c107030173136824ae50fd67f35",
       "executable": false
     },
     "release-history/0.1.0.json": {
@@ -768,7 +768,7 @@
       "executable": false
     },
     "scripts/ci/shards.json": {
-      "sha256": "4764361eae9b1b1436986f9bc434fda66fc7def519b4cd1e860b957e1d5f36f5",
+      "sha256": "1205738f9fae8c04a457cafbc103241c3581e62ce43d0e8e5e01cfcd7662424e",
       "executable": false
     },
     "scripts/contract-docs.mjs": {
@@ -1364,7 +1364,7 @@
       "executable": false
     },
     "src/demo.ts": {
-      "sha256": "237f1da16c7d4db3ad5d4e2820c422dd751fa95ca0bdfd98c84d369e0af0ee15",
+      "sha256": "aa1bb91212ea83cf7d2c5a289d4312a578d684a5e909224a7d10885ac5d1128b",
       "executable": false
     },
     "src/dev-personas.ts": {
@@ -4223,6 +4223,10 @@
       "sha256": "cd1b1f6b97e0aa2d2311d98629b05578c872a92d2db7038e5ebb535d1df5d965",
       "executable": false
     },
+    "src/purse/receipt-barcode.ts": {
+      "sha256": "177e560a5cc65d084cdf644c679583abf8d3a8ecdee91201358c06a7bfe79a27",
+      "executable": false
+    },
     "src/purse/receipt-prompts.ts": {
       "sha256": "1d860be252515649625265ed7c6ee271dc8dcc78d96ae67d08a47c1192aab755",
       "executable": false
@@ -4236,7 +4240,7 @@
       "executable": false
     },
     "src/purse/receiving.ts": {
-      "sha256": "1932fd99240123754f406ab17f4122dab8c1d8a6c9cb9e3f551e140153d035df",
+      "sha256": "d95884e70264fa16c8f4a26315c4d16f5611304d3860f8282ee961ee0ecc949f",
       "executable": false
     },
     "src/purse/recurring-discovery-schedule.ts": {
@@ -5064,7 +5068,7 @@
       "executable": false
     },
     "src/ui/orders.tsx": {
-      "sha256": "6e9981165a88b604ac41ddc23d593772e528f45e08c64a38f8fb70117350c5ec",
+      "sha256": "fdf5a17fe2ec3520468d71515b6508fe69cd764a20c71c424646854b6c3074fe",
       "executable": false
     },
     "src/ui/overview.tsx": {
@@ -5499,6 +5503,10 @@
       "sha256": "6e51967f72bbabbb2a8c9889c1bf582843d1af30aa84a2f7948e9ae6313c4a0a",
       "executable": false
     },
+    "tests/browser-barcode-receiving.mjs": {
+      "sha256": "522686217034d8fe4ab0f4cd066a54411fbe6471701e8587be89ec8ab6f3fd45",
+      "executable": false
+    },
     "tests/browser-blanket-kinds.mjs": {
       "sha256": "7c7fa97d3d93b3d3929422d85f18d5fcff471b7e2a80372bb6a83a199c5ca849",
       "executable": false
@@ -5836,7 +5844,7 @@
       "executable": false
     },
     "tests/demo-seed.test.mjs": {
-      "sha256": "1a75fa4035abdf832af0b836fd4b4fe96e00ee77a7216efdf4a65388f54d4c6d",
+      "sha256": "910ff4388b4fd763e065156e13c368fba1f2310ddd0f854e8164257c753db1a3",
       "executable": false
     },
     "tests/demo-worker.ts": {

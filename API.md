@@ -166,6 +166,19 @@ Scoped order state supplies `receiverAssignment`, `mayReceive` and `receiptVersi
 
 The hourly scheduler and buyer-only `POST /api/purse/receipt-prompts` process due dates and waiting invoices, claiming each order/receiver/reason/local day once. The installation timezone is set in business Settings and defaults to America/New_York. Mail contains PO number, due date and signed-in link only; `receiptPromptEvent` keeps actual provider results and an honest outcome. Closed/fully received/superseded orders are ineligible. Future tracking, channels, deposits and card payment inherit the obligations named in CONTRACT.md.
 
+## Web barcode receiving (MOBILE-002)
+
+In Orders, the current receiver can scan with a keyboard-wedge scanner or enter
+a UPC or GTIN under **Receive by barcode**. Purse matches the code to part numbers
+on outstanding goods lines of that PO, including part numbers copied from the
+catalogue. One match is selected automatically. With multiple matches, the
+receiver chooses a line. The scan itself writes nothing.
+
+`POST /api/purse/command/receipt` accepts an optional `barcode` string with
+`event: "receive"` and the current `receiptVersion`. The chosen line's part
+number must match. Codes have 8, 12, 13 or 14 digits. Equivalent zero-padded
+forms match, and the receipt and audit entry retain the digits as scanned.
+
 ## SOURCE-002 quote reading and confirmation
 
 `quote-extract` takes `{request,revision,attachment}` for a visible editable native draft. It reads original PDF/text/email bytes into a review, with source quotations/page/line and fixed match-confidence scores; missing fields remain blank. It refuses unsupported content explicitly. The requester may act on their own draft; buyers (including the owner) may act on visible drafts. Submitted/approved revisions cannot be changed by quote review.
