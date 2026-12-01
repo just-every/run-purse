@@ -16,14 +16,34 @@ The Purse edition owns:
   migration, start, health, owner, sign-in, deployment and portability behavior;
 - `scripts/installer/ui/seed.mjs` and its background artwork, which describe
   the product presentation for setup surfaces;
-- `src/branding.json`, which stores the app's actual name and color.
+- `src/branding.json`, which supplies the seed's branding defaults.
 
-The current manifest collects `APP_NAME`, `PRIMARY_COLOR`, `OWNER_EMAIL`,
+The current manifest collects `APP_NAME`, `PRIMARY_COLOR`, `REQUEST_PROMPT`, `OWNER_EMAIL`,
 `SESSION_SECRET` and `SETUP_TOKEN`. The owner email is required; the local CLI
 may prompt for it or accept the documented owner-email flag. Managed secrets
 are kept private. The branding hook writes application values before the real
 build; the owner-claim step uses the declared owner and setup-token fields.
 Keep setup defaults factual and do not infer owner identity or credentials.
+When you change the setup manifest, update `setup.sha256` in
+`rer-project.json` to the SHA-256 of the exact `rer-setup.json` bytes before
+running the edition source lock.
+
+## Installation branding
+
+Supply `APP_NAME` for the installation's sign-in and workspace name,
+`PRIMARY_COLOR` as a six-digit hex accent and `REQUEST_PROMPT` for the text
+where people start a request. See the [sample answers](examples/saltmarsh-outdoor/setup.answers.json).
+Copy the sample to a mode-0600 file inside the checkout, edit the owner email
+as needed and pass its path to `rer setup --answers PATH --non-interactive`.
+RER generates managed secrets. If dev or preview is running, stop it before
+setup and start it again afterward to load the new branding.
+
+Setup saves public branding answers in the gitignored
+`.rer/local/purse-branding.json`. The app's Vite build reads that file with
+`src/branding.json` as its fallback. To change the shipped defaults of a
+derived edition, edit the tracked file. The public Run site reads the shipped
+defaults. Set the business record name separately under **Settings → Business
+and authority** so coding and purchasing documents use the right business.
 
 The adapter exports `install` and `commandAdapter`. The command adapter points
 to the same root manifest and declares the real internal targets: build,

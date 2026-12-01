@@ -35,14 +35,15 @@ the [runtime recovery commands](RUN-LOCALLY.md#when-runtime-downloads-fail) if
 either automatic download fails in your shell or container.
 
 After `RER_READY`, `dev` prints `RER_SIGNED_IN EMAIL` and `RER_OPEN URL`.
-Open that URL on this computer: the app opens signed in as the owner and
-finishes first-run setup at `/setup`. Treat the line as a credential.
+Open that URL privately on this computer and confirm the owner in **Finish
+setup** at `/setup`. Both `RER_OPEN` and the human-readable signed-in link
+are credentials. Keep them out of captured output, screenshots and chat.
 `dev --as PERSONA` starts as a persona or signed out. Local sign-in is one
 click; mail is silently suppressed and no inbox is shown. Until first-run
 completion is stored durably, app routes send the signed-in owner to `/setup`;
 signed-out visitors sign in and return there. Once complete, `/setup` opens the
-app or settings. `rer demo` opens a disposable, populated workspace as Purse Demo;
-`rer dev` labels the product Purse Dev. See DEMO.md.
+app or settings. `rer dev` appends **Dev** to the configured name.
+`rer demo` opens a disposable, populated workspace. See DEMO.md.
 
 The saved local port is used; a fresh `rer dev` chooses a free port from 8787. Explicit ports are decimal
 integers from 1 through 65535 and must be free; a busy requested port fails
@@ -51,8 +52,8 @@ Dev applies the selected host and port to both the listener and runtime bindings
 readiness is bounded and failure stops the owned processes.
 
 Missing non-interactive setup answers exit 3 and name the manifest fields.
-Read `rer-setup.json` and pass a private, mode-0600 JSON object keyed by those
-names using `rer setup --answers PATH --non-interactive`,
+Read `rer-setup.json` and pass a private, mode-0600 JSON file inside the
+checkout, keyed by those names, using `rer setup --answers PATH --non-interactive`,
 for example `{"OWNER_EMAIL":"owner@example.com"}`. Secret values stay in
 private inputs and never go in command arguments. A setup rerun with the saved
 owner and origin preserves existing owner/data and exact private settings.
@@ -108,6 +109,18 @@ Changing supplier, quantity or cost creates a new revision. During an issued-ord
 See `UPGRADING.md`, `CONTRACT.md`, `ACCEPTANCE.md`, `IMPORTING.md`, `API.md` and `SOURCE.md` for guarantees, verification commands, fixture limitations and editable source origins. Complete local archives include domain records, uploaded bytes, decisions and import-kit originals/history. Owner/auth sessions, private settings and local mail are excluded; restore into an empty installation with its own owner. Never merge archives into live data. `rer` applies atomic Base restore validation.
 
 Phase 2 requires a real owner-selected Models connection and approved supplier Messaging credentials; phase 3 adds the pilot's accounting adapter. This release fabricates no extraction or model result, sends no supplier mail, binds no negotiation, posts no ledger entry and makes no payment.
+
+## Adapt Purse for a business
+
+Set the installation name, accent and request prompt with the
+[setup answers](ONBOARDING.md#installation-branding). In Settings, **Business
+and authority** sets the workspace name and coding, **Category forms** adds
+fields to requests, and **Responsible receiver rules** routes deliveries.
+The [Saltmarsh example](examples/saltmarsh-outdoor/README.md) walks through
+all three, including a custom field in the request list, Search and CSV.
+Supplier saves need access to the public Commerce screening list, even in
+local development. The example shows how to run a synthetic browser walkthrough
+when the local Worker cannot reach it.
 
 ## Backup and upgrade
 

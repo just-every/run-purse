@@ -1,0 +1,46 @@
+{
+  "business": {
+    "name": "Saltmarsh Outdoor Co.",
+    "currencies": ["USD"],
+    "locations": ["Scarborough warehouse"],
+    "costCentres": ["Warehouse"],
+    "projects": ["Stock replenishment"],
+    "timezone": "America/New_York"
+  },
+  "stockForm": {
+    "name": "Warehouse stock replenishment",
+    "purchaseType": "goods",
+    "active": true,
+    "consent": true,
+    "headerFields": [
+      {
+        "id": "stock_season",
+        "label": "Stock season",
+        "type": "choice",
+        "options": ["Winter trail", "Summer paddle", "Year-round essentials"],
+        "required": true,
+        "active": true
+      }
+    ],
+    "defaults": {
+      "currency": "USD",
+      "location": "Scarborough warehouse",
+      "costCentre": "Warehouse",
+      "project": "Stock replenishment",
+      "category": "Retail stock"
+    }
+  },
+  "warehouseReceiver": {
+    "email": "receiver@dev.localhost",
+    "name": "Morgan Ellis",
+    "roles": ["receiver"],
+    "active": true
+  },
+  "receiptRule": {
+    "version": 0,
+    "location": "Scarborough warehouse",
+    "purchaseType": "*",
+    "receiver": "receiver@dev.localhost",
+    "reason": "The warehouse lead checks deliveries against the packing slip."
+  }
+}

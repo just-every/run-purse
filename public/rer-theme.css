@@ -19,6 +19,13 @@
   --rer-logo: url('/brand/mark.svg');
 }
 
+html.rer-themed, html[data-state] {
+  --rer-focus: var(--rer-brand-accent, #0067db);
+  --rer-link: var(--rer-brand-accent, #0067db);
+  --rer-accent: var(--rer-brand-accent, #0067db);
+  --rer-accent-text: var(--rer-brand-accent-text, #ffffff);
+}
+
 @font-face {
   font-family: Outfit;
   font-style: normal;

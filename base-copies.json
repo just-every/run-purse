@@ -573,6 +573,15 @@
       },
       "modes": {
         "scripts/installer/seed.mjs": "100644"
+      },
+      "adapted": {
+        "scripts/installer/seed.mjs": "11f94fec479228d71ba6d7dd6ea7796c0d42c544"
+      },
+      "acknowledged": {
+        "scripts/installer/seed.mjs": {
+          "sha256": "444c617663b6aa39013befd5166bd82bc3a57f93c18e80a570c8f0533e4510e1",
+          "mode": "100644"
+        }
       }
     },
     {

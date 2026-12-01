@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
 import {join} from 'node:path';
+import {parse} from 'csv-parse/sync';
 import {createPortability} from '@runeditrun/rer/modules/portability';
 import {exportArchive,importArchive} from '@runeditrun/rer/modules/portability/files';
 import portability from '../scripts/installer/portability.mjs';
@@ -8,6 +10,69 @@ import {validatePurchasingArchive} from '../scripts/installer/restore-validation
 import {harness} from './purse-harness.mjs';
 import {reauthenticateErasure} from './erasure-flow.mjs';
 import {customFieldsFixture,fieldMail} from './custom-fields-fixture.mjs';
+
+test('Saltmarsh stock season carries through native requests, scoped search, CSV and warehouse receiving', async t => {
+ const h = await harness();
+ t.after(() => h.close());
+ const {business, stockForm, warehouseReceiver, receiptRule} = JSON.parse(
+  await readFile(new URL('../examples/saltmarsh-outdoor/workspace.json', import.meta.url), 'utf8')
+ );
+ const cmd = h.command;
+ await cmd('business', business);
+ const requester = await h.member('requester@dev.localhost', ['requester']);
+ const outsider = await h.member('other@example.test', ['requester']);
+ const approver = await h.member('approver@dev.localhost', ['approver']);
+ const receiver = await h.member(warehouseReceiver.email, warehouseReceiver.roles);
+ await cmd('member', warehouseReceiver);
+ await cmd('receipt-rule', receiptRule);
+ await cmd('policy', {
+  name: 'Warehouse stock authority', currency: 'USD', category: 'Retail stock', project: 'Stock replenishment',
+  approver: 'approver@dev.localhost', limitMinor: 500000, budgetMinor: 2500000,
+ });
+ const form = await cmd('intake-form', stockForm);
+ const supplier = await cmd('supplier', {name: 'Example trail wholesaler', status: 'preferred', reason: 'Synthetic example supplier'});
+ const draft = {
+  title: 'Replenish snowshoe repair kits', supplier: supplier.id, needDate: '2026-12-15',
+  terms: 'Net 30', intakeForm: form.id, lines: [{description: 'Snowshoe repair kit', quantity: '24', unitAmount: '8.50'}],
+ };
+ const missing = await cmd('request', {...draft, title: 'Winter trail draft without a season answer'}, requester);
+ assert.match((await cmd('submit', {id: missing.id, revision: 1}, requester, 400)).error, /Stock season is required/);
+ const request = await cmd('request', {...draft, customFields: {stock_season: 'Winter trail'}}, requester);
+ assert.equal((await h.state(requester)).data.request.find(row => row.id === request.id).customFields.stock_season, 'Winter trail');
+ await cmd('submit', {id: request.id, revision: 1}, requester);
+ await cmd('decision', {id: request.id, revision: 1, decision: 'approved', reason: 'Reviewed the stock reorder'}, approver);
+ const prepared = await cmd('convert', {id: request.id, revision: 1});
+ const order = await cmd('issue', {id: prepared.id, revision: 1, reason: 'Issue reviewed stock reorder'});
+
+ const search = '/api/purse/search?headerChoice=winter+trail';
+ assert.equal((await h.send(search)).status, 401);
+ assert.equal((await h.send(search, undefined, outsider)).value.total, 0);
+ const found = await h.send(search, undefined, h.owner);
+ assert.equal(found.status, 200);
+ assert.deepEqual(found.value.results.map(row => row.id).sort(), [request.id, order.id].sort());
+ assert.equal((await h.send('/api/purse/search?headerChoice=Winter', undefined, h.owner)).value.total, 0);
+ await cmd('intake-form', {
+  ...stockForm, id: form.id, version: 1,
+  headerFields: [{...stockForm.headerFields[0], inactiveOptions: ['Winter trail']}],
+ });
+ assert.equal((await h.send(search, undefined, h.owner)).value.total, 2);
+
+ const dimension = 'header:' + form.id + ':stock_season';
+ const saved = await h.send('/api/purse/saved-reports', {
+  name: 'Winter reorder evidence', filters: {groupBy: dimension, [dimension]: 'Winter trail'},
+ }, h.owner);
+ assert.equal(saved.status, 200);
+ const download = await h.send('/api/purse/saved-reports/' + saved.value.id + '/csv', undefined, h.owner);
+ assert.equal(download.status, 200);
+ const rows = parse(download.value, {columns: true});
+ assert.ok(rows.some(row => row.recordType === 'Rows' && row.order === order.id && row[dimension] === 'Winter trail'));
+
+ const assigned = (await h.state(receiver)).data.order.find(row => row.id === order.id);
+ assert.deepEqual(assigned.receiverAssignment, {email: warehouseReceiver.email, explicit: true});
+ const receipt = {order: order.id, line: order.lines[0].id, event: 'receive', quantity: '24', reason: 'Counted against the packing slip'};
+ await cmd('receipt', receipt, requester, 403);
+ await cmd('receipt', receipt, receiver);
+});
 
 test('Native typed custom fields validate requests, freeze approved PO and source-confirmed bill values, and reconcile scoped currency reports',async t=>{
  const h=await harness();t.after(()=>h.close());const f=await customFieldsFixture(h),{cmd,draft}=f;

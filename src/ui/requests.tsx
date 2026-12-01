@@ -13,6 +13,7 @@ import { RequestRecord } from './request-record';
 import { ThreadItem } from './thread-card';
 import { ThreadException } from './thread-exception';
 import { askedTimes, channelOf, exceptions, isDecided, verbFor } from './thread-model';
+import branding from '../branding.json';
 
 const composerId = 'purse-composer';
 /** The top bar's Ask Purse and the composer are one control: it opens Requests and focuses the composer. */
@@ -63,7 +64,7 @@ export function Requests({ data, actor, mutate }: {
             {draft !== undefined && <section className="draft-card" aria-labelledby="draft-heading"><div className="draft-head"><img src="/brand/mark-32.svg" alt="" width="26" height="26"/><h2 id="draft-heading">New purchase request</h2><button type="button" className="btn-quiet" onClick={() => setDraft(undefined)}>Cancel</button></div><p className="quiet">Code the lines, supplier and need date, then save the draft; you submit it for approval from its card.</p><RequestForm key={draft} data={data} prefillTitle={draft} mutate={async (op, b) => { const saved = await mutate(op, b); setDraft(undefined); return saved; }}/></section>}
             <CatalogueRequest data={data} mutate={mutate}/>
             <form className="composer" onSubmit={e => { e.preventDefault(); const input = e.currentTarget.elements.namedItem('ask') as HTMLInputElement; setDraft(input.value.trim()); input.value = ''; }}>
-                <input id={composerId} name="ask" aria-label="Ask Purse for something to buy" placeholder="Ask Purse for something to buy…" autoComplete="off"/>
+                <input id={composerId} name="ask" aria-label={branding.requestPrompt} placeholder={branding.requestPrompt + '…'} autoComplete="off"/>
                 <TooltipButton type="submit" className="composer-send" label="New request" aria-label="New purchase request"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11.4 20.6 3.6 15.4 20.4l-3.9-6.1L3 11.4Z"/><path d="m11.5 14.3 9.1-10.7"/></svg></TooltipButton>
             </form>
         </>}

@@ -38,6 +38,15 @@
       "group": "application"
     },
     {
+      "name": "REQUEST_PROMPT",
+      "label": "Request prompt",
+      "help": "The prompt shown in the workspace where people start a purchase request.",
+      "kind": "text",
+      "required": false,
+      "default": "Ask Purse for something to buy",
+      "group": "application"
+    },
+    {
       "name": "OWNER_EMAIL",
       "label": "Owner email",
       "help": "The first owner signs in locally with one click; no email is sent.",

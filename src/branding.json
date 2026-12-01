@@ -1,4 +1,5 @@
 {
   "name": "Purse",
-  "primaryColor": "#0067db"
+  "primaryColor": "#0067db",
+  "requestPrompt": "Ask Purse for something to buy"
 }

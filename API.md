@@ -215,6 +215,11 @@ Open **Search** in the purchasing workspace, or `/app?search=1`. Search uses cur
 - `kind`: `request`, `order`, `invoice`, `receipt`, `supplier`, `catalogue`, `quoteReading`, `invoiceReading`, or `supplierDocument` (current supplier agreements); `id` selects an exact record inside that kind.
 - `amountMin`, `amountMax`: inclusive decimal currency bounds; `currency` selects one three-letter currency. Unfiltered currencies remain labelled separate rows.
 - `dateFrom`, `dateTo`: inclusive `YYYY-MM-DD` bounds; `requester`: exact native ID or email; `status`: exact recorded status; `coding`: category/project/location/cost-center text.
+- `headerChoice`: exact stored native category-form header choice on a current
+  request or PO, ignoring ASCII case. The field's retained definition travels
+  with the record, so renaming or retiring a choice in Settings leaves existing
+  matches intact. This filter matches choice values across forms. Combine it
+  with record type or the other filters to narrow results.
 - `limit`: 1–100 (default 25); `offset`: 0–100000.
 
 The response is `{results,total,limit,offset}`. Each result carries its exact kind/ID, title, available number/supplier/currency/amount/date/status, a source excerpt and a URL that opens a read-only record under a fresh scope check. Readable invoice text and originals remain owner/buyer-only. Search follows current own-request/staff and catalog grants; missing department/entity/native-app/key-based capabilities retain the obligations in CONTRACT.md before shipping. Protected bank/TIN/remit values, matching hashes and original file bytes are excluded from search. Complete archives retain the scoped projection, validate its source/owner links and rebuild derived full-text lookup before the search workspace is ready.

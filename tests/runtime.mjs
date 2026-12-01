@@ -2,10 +2,12 @@ import {queuedEntrypoint} from '@runeditrun/rer/queued-entry';
 const queued=await queuedEntrypoint(import.meta.url,'verify:runtime');if(queued!==null)process.exit(queued);
 import assert from 'node:assert/strict'
 import { spawn, execFileSync } from 'node:child_process'
+import { randomBytes } from 'node:crypto'
 import { createServer } from 'node:net'
-import { readFile, mkdtemp, writeFile, rm } from 'node:fs/promises'
+import { mkdtemp, writeFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { brandingDefaults } from '../scripts/installer/branding.mjs'
 
 const socket = createServer()
 await new Promise(resolve => socket.listen(0, '127.0.0.1', resolve))
@@ -13,7 +15,14 @@ const port = socket.address().port
 await new Promise(resolve => socket.close(resolve))
 const origin = `http://127.0.0.1:${port}`
 const directory = await mkdtemp(join(tmpdir(), 'purse-runtime-'))
-await writeFile(join(directory, 'local.env'), `AUTH_ORIGIN=${origin}\nAUTH_LOCAL=true\n`, { mode: 0o600 })
+await writeFile(join(directory, 'local.env'), [
+  `AUTH_ORIGIN=${origin}`,
+  'AUTH_LOCAL=true',
+  'OWNER_EMAIL=owner@example.test',
+  `SESSION_SECRET=${randomBytes(32).toString('hex')}`,
+  'MAIL_PROVIDER=none',
+  '',
+].join('\n'), { mode: 0o600 })
 execFileSync(process.execPath, ['node_modules/wrangler/bin/wrangler.js', 'd1', 'migrations', 'apply', 'DB', '--local', '--persist-to', directory, '--config', 'dist/server/wrangler.json'], { stdio: 'ignore', env: { ...process.env, WRANGLER_SEND_METRICS: 'false' } })
 const worker = spawn(process.execPath, ['node_modules/wrangler/bin/wrangler.js', 'dev', '--inspector-port', '0', '--local', '--persist-to', directory, '--ip', '127.0.0.1', '--config', 'dist/server/wrangler.json', '--port', String(port), '--env-file', join(directory, 'local.env')], { stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, WRANGLER_SEND_METRICS: 'false', CLOUDFLARE_INCLUDE_PROCESS_ENV: 'false' } })
 let output = ''
@@ -36,8 +45,12 @@ try {
   assert.equal(document.status, 200)
   assert.equal(document.headers.get('x-rer-document'), 'lobby')
   assert.deepEqual(await (await fetch(origin + '/setup/state')).json(), { state: 'unclaimed' })
-  const branding = JSON.parse(await readFile(new URL('../src/branding.json', import.meta.url)))
-  assert.ok((await document.text()).includes(branding.name))
+  assert.match(await document.text(), /Finish setup/)
+  const signIn = await fetch(origin + '/signin')
+  assert.equal(signIn.status, 200)
+  const { APP_NAME: name } = brandingDefaults(process.cwd())
+  const escapedName = name.replace(/[&<>"']/g, character => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character])
+  assert.ok((await signIn.text()).includes(escapedName))
   for (const path of ['/missing', '/health/extra', '/api', '/api/missing']) {
     assert.equal((await fetch(`${origin}${path}`)).status, 404, path)
   }

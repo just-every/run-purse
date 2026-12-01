@@ -28,6 +28,10 @@ export function ThreadItem({ r, at, data, actor, mutate, decided, together, open
     const chips = checks(data, actor, r).map(c => together && c.label === 'in budget ✓' ? { label: 'together over budget', tone: 'warn' as const } : c);
     const reason = 'Approved in the request thread: ' + (chips.filter(c => c.tone === 'ok').map(c => c.label.replace(' ✓', '')).join(', ') || 'reviewed');
     const decision = decisionOf(data, r), order = orderOf(data, r), step = nextStep(data, actor, r);
+    const headerChoices = (r.intakeFormSnapshot?.headerFields ?? [])
+        .filter((field: D) => field.type === 'choice' && r.customFields?.[field.id] !== undefined)
+        .map((field: D) => field.label + ' · ' + r.customFields[field.id])
+        .join(' / ');
     return <Separated><article className={`thread-item${verb ? ' is-waiting' : ''}`} id={'request-' + r.id} aria-labelledby={'ask-' + r.id} data-waiting={verb ? 'yes' : undefined}>
         <header className="ask-head">
             <span className={`avatar avatar-${tone(r.requesterEmail || r.id)}`} aria-hidden="true">{initials(name || '?')}</span>
@@ -37,12 +41,14 @@ export function ThreadItem({ r, at, data, actor, mutate, decided, together, open
         {decided ? <div className="decided-line">
             <span className="request-status" data-status={r.status}>{decision ? `${r.status} by ${decision.preparedBy?.label || (decision.email === actor.email ? 'you' : personName(data, decision.email))} · ${askedLabel(decision.at, timeZone)}${r.status === 'approved' ? ' ✓' : ''}` : `${r.status} · v${r.revision}`}</span>
             {order && <span className="decided-po"> · {order.number}</span>}
+            {headerChoices && <span className="card-coding">{headerChoices}</span>}
             {!opened && <button type="button" className="btn-quiet" onClick={e => onOpen(e.currentTarget)}>Open request</button>}
         </div> : <div className="request-card">
             <TeamMark team={r.costCentre || ''}/>
             <div className="card-main">
                 <p className="card-line">{lineSummary(r)}</p>
                 <p className="card-coding">{coding(r)}</p>
+                {headerChoices && <p className="card-coding">{headerChoices}</p>}
                 <ul className="checks" aria-label="Checks">
                     <li className="chip-status"><span className="request-status" data-status={r.status}>{r.status} · v{r.revision}</span></li>
                     {chips.map(c => <li key={c.label} className={'check check-' + c.tone}>{c.label}</li>)}

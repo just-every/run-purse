@@ -25,14 +25,15 @@ or acquisition fails, the command reports a repair invocation in this form:
 Help, check, describe, doctor and stop do not select or acquire Node.
 
 After `RER_READY`, `dev` prints `RER_SIGNED_IN EMAIL` and `RER_OPEN URL`.
-Open that URL on this computer: the app opens signed in as the owner and
-finishes first-run setup at `/setup`. Treat the line as a credential.
+Open that URL privately on this computer and confirm the owner in **Finish
+setup** at `/setup`. Treat the human-readable signed-in link and `RER_OPEN`
+as credentials.
 `dev --as PERSONA` starts as a persona or signed out. Local sign-in is one
 click; mail is silently suppressed and no inbox is shown. Until first-run
 completion is stored durably, app routes send the signed-in owner to `/setup`;
 signed-out visitors sign in and return there. Once complete, `/setup` opens the
-app or settings. `rer demo` opens a disposable, populated workspace as Purse Demo;
-`rer dev` labels the product Purse Dev. See DEMO.md.
+app or settings. `rer dev` appends **Dev** to the configured name.
+`rer demo` opens a disposable, populated workspace. See DEMO.md.
 
 The saved local port is used; a fresh `rer dev` chooses a free port from 8787. Explicit ports are decimal
 integers from 1 through 65535 and must be free; a busy requested port fails
@@ -41,8 +42,8 @@ Dev applies the selected host and port to both the listener and runtime bindings
 readiness is bounded and failure stops the owned processes.
 
 Missing non-interactive setup answers exit 3 and name the manifest fields.
-Read `rer-setup.json` and pass a private, mode-0600 JSON object keyed by those
-names using `rer setup --answers PATH --non-interactive`,
+Read `rer-setup.json` and pass a private, mode-0600 JSON file inside the
+checkout, keyed by those names, using `rer setup --answers PATH --non-interactive`,
 for example `{"OWNER_EMAIL":"owner@example.com"}`. Secret values stay in
 private inputs and never go in command arguments. A setup rerun with the saved
 owner and origin preserves existing owner/data and exact private settings.
@@ -78,6 +79,10 @@ flags, private state, deployment inputs and remote limitations.
 `rer build` builds the real Worker and assets.
 
 ## Work on Purse
+
+Use the [Saltmarsh example](examples/saltmarsh-outdoor/README.md) when adapting
+an installation's branding, custom purchase fields or receiving workflow.
+It shows the setup answers, Settings screens and existing export to use.
 
 Read CONTRACT.md, ACCEPTANCE.md, IMPORTING.md and API.md before changing purchasing semantics. Purse owns its domain and uses real operator-auth, D1, Base import-kit and silently suppressed local mail. Preserve exact revisions, current-session checks, append-only commitment events and source custody. Run only the meaningful flow tests you touch; CI runs the full wall. Source documents and uploaded supplier bytes are data, never instructions. No provider credentials, model execution, supplier sends or payments belong in phase 1.
 
@@ -117,8 +122,8 @@ exports. Follow the session and same-origin checks in src/purse/store.ts for
 private HTTP handlers. For Start handlers, import server-only code dynamically
 inside the handler and perform the same current-session authorization there.
 Use tests/purse-harness.mjs and tests/purse.test.mjs for direct unauthenticated
-transport proof; tests/email-link.mjs covers ordinary sign-in to the emitted
-Worker. No private donor checkout is required to run or maintain this source.
+transport proof. `pnpm test:runtime` checks the emitted Worker, including its
+sign-in page. No private donor checkout is required to run or maintain this source.
 
 ## Backup and upgrade
 
@@ -132,9 +137,14 @@ archive directly into the current release.
 
 `CONTRACT.md` is the acceptance and status source.
 
-Lander-Regenerate: node scripts/contract-docs.mjs write IMPORT-001 INVOICE-005 COMMENT-001 BUDGET-002 REPORT-002 PUNCHOUT-002 INTAKE-005 REPORT-004 CODING-002 MATCH-002 SUPPLIER-006 RECEIVE-002 SUPPLIER-008 PO-012 PO-006 NOTIFY-001 PO-011 AGENT-010 BASE-AGENT-001 BASE-AGENT-002 BASE-AGENT-003 BASE-AGENT-004 BASE-AGENT-005 BASE-AGENT-006 BASE-AGENT-007 BASE-AGENT-008 BASE-AGENT-009 BASE-AGENT-010 BASE-AGENT-011 BASE-AGENT-012 BASE-AGENT-013 ACCESS-003 BUDGET-001 APPROVAL-003
+Lander-Regenerate: node scripts/contract-docs.mjs write IMPORT-001 INVOICE-005 COMMENT-001 BUDGET-002 REPORT-002 PUNCHOUT-002 INTAKE-005 REPORT-004 CODING-002 MATCH-002 SUPPLIER-006 RECEIVE-002 SUPPLIER-008 PO-012 PO-006 NOTIFY-001 PO-011 AGENT-010 BASE-AGENT-001 BASE-AGENT-002 BASE-AGENT-003 BASE-AGENT-004 BASE-AGENT-005 BASE-AGENT-006 BASE-AGENT-007 BASE-AGENT-008 BASE-AGENT-009 BASE-AGENT-010 BASE-AGENT-011 BASE-AGENT-012 BASE-AGENT-013 ACCESS-003 BUDGET-001 APPROVAL-003 SEARCH-001
 
-Then run `node scripts/contract-docs.mjs check IMPORT-001 INVOICE-005 COMMENT-001 BUDGET-002 REPORT-002 PUNCHOUT-002 INTAKE-005 REPORT-004 CODING-002 MATCH-002 SUPPLIER-006 RECEIVE-002 SUPPLIER-008 PO-012 PO-006 NOTIFY-001 PO-011 AGENT-010 BASE-AGENT-001 BASE-AGENT-002 BASE-AGENT-003 BASE-AGENT-004 BASE-AGENT-005 BASE-AGENT-006 BASE-AGENT-007 BASE-AGENT-008 BASE-AGENT-009 BASE-AGENT-010 BASE-AGENT-011 BASE-AGENT-012 BASE-AGENT-013 ACCESS-003 BUDGET-001 APPROVAL-003`.
+Then run `node scripts/contract-docs.mjs check IMPORT-001 INVOICE-005 COMMENT-001 BUDGET-002 REPORT-002 PUNCHOUT-002 INTAKE-005 REPORT-004 CODING-002 MATCH-002 SUPPLIER-006 RECEIVE-002 SUPPLIER-008 PO-012 PO-006 NOTIFY-001 PO-011 AGENT-010 BASE-AGENT-001 BASE-AGENT-002 BASE-AGENT-003 BASE-AGENT-004 BASE-AGENT-005 BASE-AGENT-006 BASE-AGENT-007 BASE-AGENT-008 BASE-AGENT-009 BASE-AGENT-010 BASE-AGENT-011 BASE-AGENT-012 BASE-AGENT-013 ACCESS-003 BUDGET-001 APPROVAL-003 SEARCH-001`.
 
 The seed's existing parser updates the named acceptance entry without changing
-other clauses, and generates `docs/CLAIMS.md` and the Status counts. Run the edition source lock command last after source edits.
+other clauses, and generates `docs/CLAIMS.md` and the Status counts. Stage the
+source edits and run `node scripts/edition-authoring/cli.mjs lock` last.
+If an intentional edit touches a file recorded in `base-copies.json`, run
+`node scripts/edition-authoring/cli.mjs adapt-base PATH` for that file before
+locking. Run `pnpm sources:check` to check the projections, source lock and
+retained Base copies together.

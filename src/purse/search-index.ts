@@ -31,7 +31,7 @@ export function searchFilters(query: Record<string, string>) {
     const currency = bounded(query.currency, 'Currency', 3).toUpperCase();
     requireThat(!currency || /^[A-Z]{3}$/.test(currency), 'Use a three-letter currency');
     const limit = integer(query.limit, 25, 100); requireThat(limit > 0, 'Limit must be positive');
-    return { q, kind, id: bounded(query.id, 'Record ID', 2000), amountMin, amountMax, dateFrom, dateTo, currency, requester: bounded(query.requester, 'Requester'), status: bounded(query.status, 'Status', 100), coding: bounded(query.coding, 'Coding'), limit, offset: integer(query.offset, 0, 100000) };
+    return { q, kind, id: bounded(query.id, 'Record ID', 2000), amountMin, amountMax, dateFrom, dateTo, currency, requester: bounded(query.requester, 'Requester'), status: bounded(query.status, 'Status', 100), coding: bounded(query.coding, 'Coding'), headerChoice: bounded(query.headerChoice, 'Header choice', 200), limit, offset: integer(query.offset, 0, 100000) };
 }
 
 /** Both the migration and queries fold names through these same Unicode tables. */

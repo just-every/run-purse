@@ -1,11 +1,10 @@
-import { writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
 import { operatorInstaller, developmentTarget, previewTarget } from '@runeditrun/rer/operator-installer';
 import { selectLocalState } from '@runeditrun/rer/local/state';
 import { commandAdapter as createCommandAdapter } from '@runeditrun/rer/adapter';
 import { ownerDeploy } from '@runeditrun/rer/deploy';
 import { localPortability } from '@runeditrun/rer/portability';
 import { journalSignal, unverifiedHistory } from './restore-history.mjs';
+import { brandingDefaults, saveBranding } from './branding.mjs';
 import * as model from './ui/seed.mjs';
 
 export { selectLocalState };
@@ -26,9 +25,9 @@ const lifecycle = operatorInstaller({
  database: 'foundation', features: model.features,
  async prepare({ root, input, store }) {
   // export and import run prepare without answers; the saved branding stays.
-  if (input.APP_NAME === undefined && input.PRIMARY_COLOR === undefined) return;
+  if (input.APP_NAME === undefined && input.PRIMARY_COLOR === undefined && input.REQUEST_PROMPT === undefined) return;
   await store.step('Saving application branding');
-  await writeFile(join(root, 'src/branding.json'), JSON.stringify({ name: input.APP_NAME, primaryColor: input.PRIMARY_COLOR }, null, 2) + '\n');
+  await saveBranding(root, input);
  },
 });
 export const adapter = lifecycle;
@@ -44,5 +43,5 @@ export const commandAdapter = createCommandAdapter(lifecycle, {
  // scans for the dev layer, with no deployed dev layer.
  devIdentity: { entry: 'src/server.dev.ts', output: ['dist'] },
  localOnlyKeys: ['RER_DEV_ORIGIN', 'RER_DEV_IDENTITY'],
- product: model.product.name, input: { names: { email: 'OWNER_EMAIL', name: 'displayName' }, async defaults(root) { const { readFile } = await import('node:fs/promises'); const branding = JSON.parse(await readFile(join(root, 'src/branding.json'), 'utf8')); return { APP_NAME: branding.name, PRIMARY_COLOR: branding.primaryColor }; } },
+ product: model.product.name, input: { names: { email: 'OWNER_EMAIL', name: 'displayName' }, defaults: brandingDefaults },
 });

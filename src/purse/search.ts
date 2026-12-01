@@ -57,6 +57,18 @@ function queryParts(filters: SearchFilters, current: SearchContext) {
     if (filters.status) clauses.push(`s.status=${bind(filters.status)}`);
     if (filters.requester) clauses.push(`(r.requesterId=${bind(filters.requester)} OR lower(r.requesterEmail)=lower(${bind(filters.requester)}))`);
     if (filters.coding) clauses.push(`s.coding LIKE ${bind(likeText(filters.coding))} ESCAPE '\\' COLLATE NOCASE`);
+    if (filters.headerChoice) {
+        // Use the definition and value retained with the current record, even after
+        // the owner updates the form. Keep imported, free-text and line fields out.
+        clauses.push(`s.kind IN ('request','order') AND EXISTS (
+            SELECT 1 FROM p_records source
+            JOIN json_each(source.value, '$.intakeFormSnapshot.headerFields') definition
+            JOIN json_each(source.value, '$.customFields') answer ON answer.key=json_extract(definition.value,'$.id')
+            WHERE source.business=s.business AND source.kind=s.kind AND source.id=s.id
+                AND json_extract(definition.value,'$.type')='choice' AND answer.type='text'
+                AND answer.value=${bind(filters.headerChoice)} COLLATE NOCASE
+        )`);
+    }
 
     if (filters.q) {
         const alternatives: string[] = [], expression=searchExpression(filters.q);

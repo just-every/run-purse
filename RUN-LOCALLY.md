@@ -33,6 +33,11 @@ with exit 3 and a message naming the field.
   activity. Set `--idle-timeout SECONDS` or `RER_SERVER_IDLE_SECONDS=N` to change
   it.
 - **Stopping.** `rer dev --stop` stops the server, and any launch still preparing.
+  If a Linux container reports a lifecycle error while stopping, check the
+  saved `RER_READY` address at `/health` before retrying. A closed listener
+  means the server has stopped.
+- **Concurrent test processes.** If dev reports that a process holds the
+  checkout, let that test or build finish before starting dev in that checkout.
 - **The run site.** A seed that declares a run site also prints `RER_SITE URL`
   after the ready lines: its static marketing homepage, `/run` and docs, built
   from edition identity and served on the first free port above the app's. The
@@ -60,6 +65,16 @@ rer install
 The version checks should print `v22.20.0` and `10.12.4`. Reuse the PATH in
 later shell invocations, then retry the command that failed. Update both
 versions from `package.json` when using a checkout with different pins.
+
+### When setup finishes work but fails during shutdown
+
+In Linux containers where PID 1 cannot reap orphaned processes, setup can
+reach “Your application is running locally” and then fail while stopping its
+temporary Worker. Retry setup under a child subreaper, using the same owner.
+With Docker's init binary, run `docker-init -s -- rer setup --owner-email
+owner@example.com`. A system with Tini can use `tini -s -- rer setup
+--owner-email owner@example.com`. Use the same prefix with `--answers` if
+you are installing from a file. The retry preserves the claimed owner and data.
 
 ## Install for a real owner
 
@@ -109,8 +124,9 @@ and new port. A refusal for a busy port names the process or checkout that
 holds it and gives that exact command with a free port.
 
 Heavy work (install, setup, build, verify) waits in a machine-wide gate in
-`~/.rer/jobs` when 3 jobs are running or available memory is at or below
-2 GiB. Available memory is what the OS can
+`~/.rer/jobs` when all slots are in use or available memory is at or below
+2 GiB. RER defaults to one to three slots based on CPU count and total memory.
+The waiting message prints the effective limit. Available memory is what the OS can
 reclaim (macOS: free, inactive, speculative and purgeable pages from
 `vm_stat`; Linux: `MemAvailable`), not the small "free" counter. A waiting
 message gives the queue position, the jobs ahead with their checkout paths and
@@ -120,8 +136,8 @@ never wait behind other checkouts' jobs; they start unless available memory is
 below their own floor, described next.
 
 Missing non-interactive setup answers exit 3 and name the manifest fields.
-Read `rer-setup.json` and pass a private, mode-0600 JSON object keyed by those
-names using `rer setup --answers PATH --non-interactive`,
+Read `rer-setup.json` and pass a private, mode-0600 JSON file inside the
+checkout, keyed by those names, using `rer setup --answers PATH --non-interactive`,
 for example `{"OWNER_EMAIL":"owner@example.com"}`. Secret values stay in
 private inputs and never go in command arguments. A setup rerun with the saved
 owner and origin preserves existing owner/data and exact private settings.
@@ -139,7 +155,11 @@ migrations, prepares the first owner, requests an ordinary sign-in message and
 stops its temporary app before it exits. Existing owner data and private
 settings are preserved on a repeated setup.
 
-Local sign-in is one click through the `RER_OPEN` link. Mail is silently suppressed; no captured-mail viewer is served. `rer demo` opens a disposable populated copy as Purse Demo and leaves owner state unchanged. See DEMO.md.
+Open the signed-in link privately and confirm the owner in **Finish setup**.
+The human-readable link and `RER_OPEN` both carry the local sign-in credential.
+Use the plain `RER_READY` address for health checks. Mail is silently suppressed.
+`rer demo` opens a disposable populated copy and leaves owner state unchanged.
+See DEMO.md.
 
 Dev and preview are managed servers. In a terminal the first invocation stays
 active while serving; without one, `rer dev` returns once the app is ready and
