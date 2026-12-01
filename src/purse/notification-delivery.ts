@@ -61,7 +61,7 @@ export async function runNotificationDeliveries(env: Bindings, now = Date.now())
                         const links = currentItems.flatMap(n => {
                             const row = rows.find(row => row.notification === n.id), source = row?.approvalEmail?.fingerprint;
                             if (!source) return [];
-                            try { approvalEmailView(fresh,a,n.id,source); } catch { return []; }
+                            try { if (approvalEmailView(fresh,a,n.id,source).decided) return []; } catch { return []; }
                             const url = new URL('/app',env.AUTH_ORIGIN);
                             url.searchParams.set('approvalEmail',n.id); url.searchParams.set('source',source);
                             return ['Review this exact approval and confirm your decision after signing in: ' + url.href];

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { call, Field, Form, money, type D } from './shared';
+import { call, Field, Form, money, when, type D } from './shared';
 import { TopBar } from './top-bar';
 
 export function ApprovalEmail() {
@@ -14,16 +14,27 @@ export function ApprovalEmail() {
                 : !record ? <p>Opening your approval…</p>
                 : result ? <><p role="status">Decision recorded: {result}.</p><a href={record.url}>Open request</a></>
                 : <><h2>{record.title}</h2><p>Revision {record.revision} · {money(record.totalMinor,record.currency)}</p>
+                    {record.decided ? <>
+                        <p role="status">This approval pool step was already {record.decided.decision} by {record.decided.by} at {when(record.decided.at)}.</p>
+                        <a href={record.url}>Open request</a>
+                    </> : <>
                     <p>Opening this link changes nothing. Review the request before confirming your decision.</p>
                     <p><a href={record.url}>Open request details</a></p>
                     <Form label="Confirm decision" onSubmit={async b => {
-                        const saved = await call(path,{decision:b.decision,reason:b.reason,confirm:b.confirm === 'on'});
-                        setResult(saved.decision);
+                        try {
+                            const saved = await call(path,{decision:b.decision,reason:b.reason,confirm:b.confirm === 'on'});
+                            setResult(saved.decision);
+                        } catch (error) {
+                            const latest = await call(path).catch(() => undefined);
+                            if (!latest?.decided) throw error;
+                            setRecord(latest);
+                        }
                     }}>
                         <Field label="Decision" name="decision" options={[{value:'approved',label:'Approve'},{value:'rejected',label:'Reject'},{value:'returned',label:'Return to requester'}]}/>
                         <Field label="Decision reason" name="reason" type="textarea"/>
                         <label className="field"><span><input type="checkbox" name="confirm" required/> I confirm this decision for the revision shown.</span></label>
                     </Form>
+                    </>}
                 </>}
         </section>
     </main></div>;

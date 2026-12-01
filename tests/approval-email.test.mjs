@@ -50,7 +50,7 @@ test('Native email approval confirms all decisions through current sessions and 
     // Two different email approvals compete for the one remaining $1,000 of budget.
     await h.command('policy',{...f.policy,budgetMinor:300000});
     const candidates = [await f.create(),await f.create()];
-    const links = await Promise.all(candidates.map(f.link));
+    const links = await Promise.all(candidates.map(request=>f.link(request)));
     const competing = await Promise.all(links.map(link=>h.send(link.path,decision('approved'),f.approver)));
     assert.equal(competing.filter(r=>r.status===200).length,1);
     assert.ok(competing.filter(r=>r.status!==200).every(r=>r.status===409));
@@ -82,6 +82,51 @@ test('Native email approval confirms all decisions through current sessions and 
         assert.equal((await h.state()).data.commitment.filter(e=>e.request===request.id).reduce((sum,e)=>sum+e.amountMinor,0),100000);
     }
     assert.equal(validatePurchasingArchive(await rows(h)),true);
+});
+
+test('Any-one pool email links allow exact decisions once and show who decided to the intended members', async t => {
+    const f = await approvalEmailFixture(t), {h} = f;
+    await f.enablePool();
+    const members = [f.approver,f.other];
+    for (const verb of ['approved','rejected','returned']) {
+        const request = await f.create();
+        const links = await f.openPool(request);
+        assert.notEqual(links[0].path,links[1].path);
+        assert.equal(links[0].notification.source,links[1].notification.source);
+        const before = await rows(h);
+        for (const [index,link] of links.entries()) {
+            const view = await h.send(link.path,undefined,members[index]);
+            assert.equal(view.status,200,JSON.stringify(view.value));
+            assert.equal(view.value.revision,request.revision);
+            assert.equal(view.value.step,'step-0');
+            assert.equal(view.value.decided,undefined);
+            for (const cookie of [members[1-index],f.requester]) {
+                assert.equal((await h.send(link.path,undefined,cookie)).status,403);
+                assert.equal((await h.send(link.path,decision(verb),cookie)).status,403);
+            }
+            assert.equal((await h.send(link.path)).status,401);
+        }
+        assert.deepEqual(await rows(h),before);
+
+        const results = await Promise.all(links.map((link,index)=>h.send(link.path,decision(verb),members[index])));
+        assert.deepEqual(results.map(result=>result.status).sort(),[200,409],JSON.stringify(results));
+        const winner = results.findIndex(result=>result.status===200), loser = 1-winner;
+        const state = (await h.state()).data;
+        const decisions = state.decision.filter(d=>d.request===request.id && d.chainStep==='step-0');
+        assert.equal(decisions.length,1);
+        const [recorded] = decisions;
+        assert.equal(recorded.email,email(6802+winner));
+        assert.equal(recorded.revision,request.revision);
+        assert.equal(recorded.decision,verb);
+        assert.equal(state.request.find(r=>r.id===request.id).status,verb);
+        const outcome = await h.send(links[loser].path,undefined,members[loser]);
+        assert.equal(outcome.status,200,JSON.stringify(outcome.value));
+        assert.deepEqual(outcome.value.decided,{decision:verb,by:recorded.email,at:recorded.at});
+        await refuseUnchanged(h,links[loser].path,decision(verb),members[loser],409);
+        const forwarded = await h.send(links[loser].path,undefined,members[winner]);
+        assert.equal(forwarded.status,403);
+        assert.equal(forwarded.value.decided,undefined);
+    }
 });
 
 test('Email locators refuse stale sources, changed authority and restored or erased identities without reviving purchasing authority', async t => {
