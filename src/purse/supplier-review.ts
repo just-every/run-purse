@@ -9,14 +9,15 @@ function affectedRequests(s: State, id: string) {
     return all(s,'request').filter(r=>r.supplier===id);
 }
 /** Bind the supplier, every affected request and exact ledger events, including changes after approval. */
-function reviewBasis(s: State, proposal: Data) {
+function reviewBasis(s: State, proposal: Data, matches?: string) {
     const requests = affectedRequests(s,proposal.id), ids = new Set(requests.map(r=>r.id));
     const evidence = new Set([proposal.onboarding?.w9, proposal.onboarding?.insurance]);
     const rows = [...s.values()].filter(row=>
         row.kind==='attachment' && evidence.has(row.id) ||
         row.kind==='supplierProposal' && row.id===proposal.id || row.kind==='supplier' && row.id===proposal.id ||
         ['request','order','commitment','decision'].includes(row.kind) && (ids.has(row.id) || ids.has(row.value.request)));
-    return sha256(canonicalJson(rows.sort((a,b)=>(a.kind+':'+a.id).localeCompare(b.kind+':'+b.id)).map(row=>[row.kind,row.id,row.revision])));
+    const revisions = rows.sort((a,b)=>(a.kind+':'+a.id).localeCompare(b.kind+':'+b.id)).map(row=>[row.kind,row.id,row.revision]);
+    return sha256(canonicalJson(matches ? { revisions, matches } : revisions));
 }
 export function mayReviewOnboarding(s: State, a: Actor) {
     return !a.agent && unrestrictedPermission(s, a, 'procurement.manage');
@@ -30,16 +31,18 @@ function independentReviewer(a: Actor, proposal: Data) {
     return proposal.requester !== a.id && proposal.requesterEmail !== a.email;
 }
 
+function onboardingDuplicateReview(s: State, supplier: Data, onboarding: Data) {
+    return duplicateReview(s, { ...onboarding.business, id: supplier.id, matching: supplier.matching });
+}
+
 function onboardingView(s: State, a: Actor, proposal: Data) {
     const supplier = get(s, 'supplier', proposal.supplier);
     const { onboarding } = proposal;
     const pending = onboardingCandidate(proposal, supplier);
-    const possibleMatches = onboarding && !proposal.erasure
-        ? duplicateReview(s, { ...onboarding.business, id: supplier.id, matching: supplier.matching }).matches
-        : [];
+    const duplicates = onboarding && !proposal.erasure ? onboardingDuplicateReview(s, supplier, onboarding) : undefined;
     return { id: proposal.id, name: proposal.name, invitedAt: proposal.onboardingInvitedAt, status: proposal.status,
-        onboarding: proposal.erasure ? undefined : onboarding, possibleMatches,
-        version: proposal.version ?? 1, basis: reviewBasis(s, proposal),
+        onboarding: proposal.erasure ? undefined : onboarding, possibleMatches: duplicates?.matches ?? [],
+        version: proposal.version ?? 1, basis: reviewBasis(s, proposal, duplicates?.fingerprint),
         mayInvite: pending && !onboarding && !supplier.protectedOnFile?.tin, mayReview: pending && Boolean(onboarding && !onboarding.reviewedAt) && independentReviewer(a, proposal) };
 }
 
@@ -55,15 +58,16 @@ function reviewOnboarding(s: State, a: Actor, b: Data) {
     const supplier = get(s, 'supplier', proposal.supplier), { onboarding } = proposal;
     requireThat(independentReviewer(a, proposal), 'The proposer cannot review their own onboarding', 403);
     requireThat(onboardingCandidate(proposal, supplier) && onboarding && !onboarding.reviewedAt, 'Onboarding is no longer pending review', 409);
-    requireThat(b.version === (proposal.version ?? 1) && b.basis === reviewBasis(s, proposal), 'Supplier review changed; reload and review again', 409);
+    const duplicates = onboardingDuplicateReview(s, supplier, onboarding);
+    requireThat(b.version === (proposal.version ?? 1) && b.basis === reviewBasis(s, proposal, duplicates.fingerprint), 'Supplier review changed; reload and review again', 409);
     requireThat(b.confirm === true, 'Confirm you reviewed the signed W-9 and certificate of insurance');
     requireThat([onboarding.w9, onboarding.insurance].every(id => !get(s, 'attachment', id).erasure),
         'Onboarding evidence was withdrawn', 409);
     const reason = text(b.reason, 'Review reason');
     const insurance = supplierDocuments(s, a, 'supplier-document', { supplier: supplier.id, version: 0, type: 'insurance',
-        attachment: onboarding.insurance, expires: b.insuranceExpiry, required: true, reminderDays: [] })!;
+        attachment: onboarding.insurance, expires: b.insuranceExpiry, required: true, reminderDays: [] }, true)!;
     const w9 = supplierDocuments(s, a, 'supplier-document', { supplier: supplier.id, version: 0, type: 'w9',
-        attachment: onboarding.w9, expires: '', required: false, reminderDays: [] })!;
+        attachment: onboarding.w9, expires: '', required: false, reminderDays: [] }, true)!;
     put(s, 'supplierProposal', proposal.id, { ...proposal, version: (proposal.version ?? 1) + 1,
         onboarding: { ...onboarding, reviewedAt: new Date().toISOString(), reviewedBy: a.id, reason,
             insuranceDocument: insurance.id, w9Document: w9.id } });

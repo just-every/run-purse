@@ -17,18 +17,21 @@ const addDays = (value: string, days: number) => new Date((dayNumber(value) + da
 
 function expiry(value: unknown): string { return date(value, 'Document expiry'); }
 
-function attachment(s: State, supplier: string, value: unknown): string {
+function attachment(s: State, supplier: string, value: unknown): Data {
     const id = text(value, 'Supplier attachment', 200), file = get(s, 'attachment', id);
     requireThat(file.kind === 'supplier' && file.record === supplier && file.privateSupplierDocument === true, 'Use private compliance evidence belonging to this supplier', 409);
-    return id;
+    return file;
 }
+
+const documentExpiry = (value: unknown, type: string, required: boolean) =>
+    type === 'w9' && !required && value === '' ? '' : expiry(value);
 
 function metadata(b: Data): Data {
     requireThat(documentTypes.includes(b.type), 'Choose insurance, W-9, license, security review or agreement');
     requireThat(typeof b.required === 'boolean', 'Required document must be true or false');
     requireThat(Array.isArray(b.reminderDays) && b.reminderDays.every((days: unknown) => Number.isSafeInteger(days) && Number(days) >= 0 && Number(days) <= 365), 'Reminder days must be whole numbers from 0 through 365');
     requireThat(b.refreshEveryDays == null || (Number.isSafeInteger(b.refreshEveryDays) && b.refreshEveryDays > 0 && b.refreshEveryDays <= 3650), 'Refresh cycle must be a positive whole number up to 3650 days');
-    return { type: b.type, required: b.required, expires: b.type === 'w9' && b.required === false && b.expires === '' ? '' : expiry(b.expires),
+    return { type: b.type, required: b.required, expires: documentExpiry(b.expires, b.type, b.required),
         reminderDays: [...new Set<number>(b.reminderDays)], refreshEveryDays: b.refreshEveryDays ?? null };
 }
 
@@ -39,7 +42,7 @@ function history(previous: Data | undefined): Data[] {
 }
 
 /** Supplier uploads are pending evidence; only a buyer command changes the accepted document. */
-export function supplierDocuments(s: State, a: Actor, op: string, b: Data): Data | undefined {
+export function supplierDocuments(s: State, a: Actor, op: string, b: Data, fromOnboardingReview = false): Data | undefined {
     if (!['supplier-document', 'review-supplier-document'].includes(op)) return;
     can(s, a, 'buyer');
     const previous = b.id ? get(s, 'supplierDocument', text(b.id, 'Document ID', 200)) : undefined;
@@ -48,8 +51,8 @@ export function supplierDocuments(s: State, a: Actor, op: string, b: Data): Data
     const supplier = get(s, 'supplier', previous?.supplier ?? text(b.supplier, 'Supplier', 200));
     requireThat(b.supplier == null || b.supplier === supplier.id, 'A supplier document cannot move to another supplier', 409);
     const now = new Date().toISOString(), id = previous?.id ?? uid();
-    const values = op === 'supplier-document' ? metadata(b) : { expires: expiry(b.expires) };
-    const file = attachment(s, supplier.id, b.attachment);
+    const values = op === 'supplier-document' ? metadata(b) : { expires: documentExpiry(b.expires, previous!.type, previous!.required) };
+    const evidence = attachment(s, supplier.id, b.attachment), file = evidence.id;
     let submission: Data | undefined;
     if (b.submission != null) {
         requireThat(op === 'review-supplier-document', 'Review the supplier submission before accepting it');
@@ -57,9 +60,14 @@ export function supplierDocuments(s: State, a: Actor, op: string, b: Data): Data
         requireThat(submission.document === id && submission.status === 'pending', 'Supplier submission changed or already reviewed; reload', 409);
         requireThat(submission.attachment === file, 'Review must use the submitted attachment', 409);
     }
+    if (evidence.onboardingEvidence) {
+        requireThat(fromOnboardingReview || previous?.attachment === file || submission,
+            'Use the supplier onboarding or refresh review to accept this evidence', 409);
+        requireThat(!evidence.erasure || previous?.attachment === file, 'Original evidence was withdrawn', 409);
+    }
     const reviewed = !previous || op === 'review-supplier-document' || file !== previous.attachment || values.expires !== previous.expires;
     const review = reviewed ? { actor: a.id, at: now, attachment: file, expires: values.expires, submission: submission?.id ?? null } : previous.review;
-    const onboardingEvidence = previous?.onboardingEvidence || get(s, 'attachment', file).onboardingEvidence;
+    const onboardingEvidence = previous?.onboardingEvidence || evidence.onboardingEvidence;
     const result: Data = { ...previous, ...values, supplier: supplier.id, attachment: file, ...(onboardingEvidence ? { onboardingEvidence: true } : {}), version: (previous?.version ?? 0) + 1,
         createdBy: previous?.createdBy ?? a.id, createdAt: previous?.createdAt ?? now, updatedBy: a.id, updatedAt: now,
         reviewedBy: reviewed ? a.id : previous!.reviewedBy, reviewedAt: reviewed ? now : previous!.reviewedAt,

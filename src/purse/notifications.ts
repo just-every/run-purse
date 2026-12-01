@@ -1,7 +1,7 @@
 import { linePosition } from './orders';
 import { notificationPreference } from './notification-preferences';
 import { createHash } from 'node:crypto';
-import { canReadCommentParent, canReadRecord, mayReadPrivateSupplier } from './access-records';
+import { canReadCommentParent, canReadRecord } from './access-records';
 import { actorStep } from './approval-chain';
 import { authorizedApproval } from './requests';
 import { mayReceive, receiptPrompts } from './receipt-routing';
@@ -94,8 +94,8 @@ export async function captureNotifications(db: D1Database, before: State, s: Sta
         if (order) for (const a of orderFollowers(order)) add(a,'chase-sent','orderChaseEvent',event,'order',order);
     }
     for (const event of changed('supplierDocumentReminder').filter(e => !before.has('supplierDocumentReminder:'+e.id))) {
-        const supplier=s.get('supplier:'+event.supplier)?.value;
-        if (supplier) for (const a of directory) if (mayReadPrivateSupplier(s,a,supplier)) add(a,'document-expiring','supplierDocumentReminder',{...event,at:event.createdAt},'supplier',supplier);
+        const supplier=s.get('supplier:'+event.supplier)?.value, document=s.get('supplierDocument:'+event.document)?.value;
+        if (supplier && document) for (const a of directory) if (canReadRecord(s,a,'supplierDocument',document)) add(a,'document-expiring','supplierDocumentReminder',{...event,at:event.createdAt},'supplier',supplier);
     }
     for (const event of prompts) {
         const order = s.get('order:' + event.order)?.value, a = directory.find(a => a.email.toLowerCase() === event.receiver.toLowerCase());
@@ -119,7 +119,10 @@ export function notificationView(s: State, a: Actor, n: Data): Data {
         displayRecord = historical;
         accessible = Boolean(historical && canReadRecord(s, a, n.recordKind, record!) && canReadRecord(s, a, n.recordKind, historical));
     }
-    if (accessible && n.type==='document-expiring') accessible=mayReadPrivateSupplier(s,a,record!);
+    if (accessible && n.type==='document-expiring') {
+        const document = s.get('supplierDocument:' + source!.document)?.value;
+        accessible = Boolean(document && canReadRecord(s,a,'supplierDocument',document));
+    }
     if (!accessible) return { ...safe, canRead: false, message: 'This notification’s source is no longer available to you.' };
     let actionable = true;
     if (n.type==='exception-assigned') actionable=record!.version===n.assignmentVersion && record!.assignee===a.id && record!.assigneeVersion===a.version;

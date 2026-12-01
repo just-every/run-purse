@@ -130,6 +130,8 @@ Unrestricted buyers and the native owner can create a private link from
 `/api/purse/supplier-onboarding-invite` with `{id}` returns the contact for
 manual sharing, the URL and its expiry. A replacement revokes the previous link.
 Issuing a link records an audit event and keeps the supplier pending.
+Issuing a link requires the installation's protected-data key and, after a
+default restore, the protected supplier data archive for duplicate matching.
 
 The separate signed-out `GET/POST /api/purse/supplier-onboarding/:token` accepts
 one same-origin multipart form with business details, a signed W-9 and an
@@ -137,13 +139,17 @@ insurance certificate up to 1 MB. It expires after seven days. The transaction
 consumes the hashed capability and records both private originals and the
 encrypted TIN together. The signed W-9 record references the separately
 protected TIN. The public door returns no submitted values or prior evidence.
-Default archives exclude the link and the encrypted TIN.
+Refused POSTs for known issued links record the status and proposal only.
+Default archives preserve the business details, review history and exact
+document bytes. They exclude link authority and encrypted TIN data.
 
 The supplier onboarding panel shows submitted details, possible duplicate
 matches and private downloads to unrestricted buyers and the owner. An
 independent reviewer posts `supplier-onboarding-review` with
 `{id,version,basis,insuranceExpiry,reason,confirm:true}` to retain evidence
-review and register the W-9 and required insurance in supplier compliance.
+review and register the W-9 and required insurance in supplier compliance. The
+review binds the submitted originals and current duplicate matches. Initial
+onboarding evidence must go through this review to enter supplier compliance.
 The proposal still needs vendor approval and verified bank details before
 activation. Tax review and document renewal use their existing native doors.
 Automatic email, bank entry, diversity certificates and activation remain

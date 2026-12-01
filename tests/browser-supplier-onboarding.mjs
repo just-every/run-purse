@@ -3,9 +3,10 @@ import { randomBytes } from 'node:crypto';
 import { build } from 'esbuild';
 import { join } from 'node:path';
 import { createPortability } from '@runeditrun/rer/modules/portability';
-import { exportArchive } from '@runeditrun/rer/modules/portability/files';
+import { exportArchive, importArchive } from '@runeditrun/rer/modules/portability/files';
 import portability from '../scripts/installer/portability.mjs';
 import { nativeWebContext } from './native-web-fixture.mjs';
+import { harness } from './purse-harness.mjs';
 import { supplierProposalsFixture, proposalEmail } from './supplier-proposals-fixture.mjs';
 import { validatePurchasingArchive } from '../scripts/installer/restore-validation.mjs';
 
@@ -17,7 +18,7 @@ const bundle = await build({
 });
 const f = await supplierProposalsFixture({ protectedKey: randomBytes(32).toString('hex') });
 const { h } = f;
-let browser;
+let browser, restored;
 try {
     browser = await chromium.launch({ headless: true, args: ['--no-sandbox'],
         ...(process.env.PURSE_CHROMIUM_EXECUTABLE_PATH ? { executablePath: process.env.PURSE_CHROMIUM_EXECUTABLE_PATH } : {}) });
@@ -132,8 +133,15 @@ try {
     }
     await assertHolds();
     const reviewInput = { id: entry.id, version: entry.version, basis: entry.basis, insuranceExpiry: fields.insuranceExpiry, reason: 'Reviewed synthetic evidence', confirm: true };
+    const track = { supplier: entry.id, version: 0, type: 'w9', required: false, expires: '',
+        attachment: entry.onboarding.w9, reminderDays: [] };
+    await h.command('supplier-document', track, f.buyer, 409);
     await h.command('supplier-onboarding-review', reviewInput, f.requester, 403);
     await h.command('supplier-onboarding-review', { ...reviewInput, basis: 'stale' }, f.buyer, 409);
+    await h.command('supplier', { name: legalName, status: 'active', reason: 'Existing supplier entered during onboarding review' });
+    await h.command('supplier-onboarding-review', reviewInput, f.buyer, 409);
+    await buyerPage.reload();
+    await review.getByText('Possible duplicate suppliers').waitFor();
     await review.getByLabel('Onboarding review reason').fill(reviewInput.reason);
     await review.getByRole('checkbox').check();
     const reviewResponse = buyerPage.waitForResponse(response => response.url().endsWith('/command/supplier-onboarding-review'));
@@ -142,15 +150,46 @@ try {
     await review.getByText('Evidence reviewed', { exact: false }).waitFor();
     await assertHolds();
     const reviewed = (await h.state()).data;
+    const w9Document = reviewed.supplierDocument.find(document => document.supplier === proposal.id && document.type === 'w9');
     assert.equal(reviewed.supplierDocument.find(document => document.supplier === proposal.id && document.type === 'insurance').required, true);
     assert.ok(reviewed.supplierTax.find(row => row.supplier === proposal.id).evidence.some(file => file.attachment === entry.onboarding.w9));
-    assert.equal(validatePurchasingArchive(await f.snapshot()), true);
+    await h.command('supplier-document', track, f.buyer, 409);
+    const refresh = await h.send('/api/purse/supplier-document-refresh', { id: w9Document.id }, f.buyer);
+    assert.equal(refresh.status, 200);
+    const refreshed = await unauthenticated.request.post(refresh.value.reminders[0].refreshUrl, {
+        multipart: { file: { name: 'refreshed-w9.txt', mimeType: 'text/plain', buffer: Buffer.from('Synthetic W-9 replacement') } },
+        headers: { origin: h.origin },
+    });
+    assert.equal(refreshed.status(), 200);
+    const pending = (await h.state()).data.supplierDocumentSubmission.find(file => file.document === w9Document.id);
+    const replacement = { id: w9Document.id, version: w9Document.version, attachment: pending.attachment, expires: '' };
+    await h.command('review-supplier-document', replacement, f.buyer, 409);
+    await h.command('review-supplier-document', { ...replacement, submission: pending.id }, f.buyer);
+
+    const audits = (await h.state()).data.audit.filter(row => row.action === 'supplier-onboarding-refused' && row.record === proposal.id);
+    assert.deepEqual(audits.map(row => row.status).sort(), [400, 400, 403, 410]);
+    assert.ok(!JSON.stringify(audits).includes(tin));
+    const stillLive = (await h.send(invitePath, { id: expiring.id }, f.buyer)).value;
+    const livePath = new URL(stillLive.url).pathname;
+    assert.equal((await h.send(livePath)).status, 200);
+    const originalRows = await f.snapshot();
+    assert.equal(validatePurchasingArchive(originalRows), true);
     const archive = await createPortability({ db: h.db, buckets: { ORIGINALS: h.originals }, policy: portability });
-    const receipt = await exportArchive(archive, join(h.dir, 'onboarding.rer'), []);
+    const archivePath = join(h.dir, 'onboarding.rer');
+    const receipt = await exportArchive(archive, archivePath, []);
     assert.ok(receipt.exclusions.tables.includes('p_supplier_onboarding_links'));
     assert.ok(receipt.exclusions.tables.includes('p_supplier_protected'));
-    console.log('Supplier onboarding passed in a signed-out mobile browser with private review, encrypted tax storage, one-use links and purchasing holds.');
+    restored = await harness({ empty: true });
+    await importArchive(await createPortability({ db: restored.db, buckets: { ORIGINALS: restored.originals }, policy: portability }), archivePath, []);
+    assert.equal((await restored.send(livePath)).status, 410, 'A live link is scoped to its issuing installation');
+    assert.equal((await restored.db.prepare('SELECT COUNT(*) AS n FROM p_supplier_protected').first()).n, 0);
+    const portable = "kind IN ('supplierProposal', 'attachment', 'supplierDocument', 'supplierDocumentSubmission', 'supplierDocumentReminder')";
+    const expected = await h.db.prepare(`SELECT * FROM p_records WHERE ${portable} ORDER BY kind,id`).all();
+    const actual = await restored.db.prepare(`SELECT * FROM p_records WHERE ${portable} ORDER BY kind,id`).all();
+    assert.deepEqual(actual.results, expected.results, 'Archive round trip retains every onboarding evidence field and exact uploaded bytes');
+    console.log('Supplier onboarding passed in a signed-out mobile browser with private review, encrypted tax storage, one-use links, purchasing holds, document renewal and archive restore.');
 } finally {
     await browser?.close();
+    await restored?.close();
     await h.close();
 }

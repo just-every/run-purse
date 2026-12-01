@@ -92,7 +92,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "7bce7660cf5dd99373e9f8a7ca7ac781f82b6056daf8631585ee43a3f5ecda38",
+      "sha256": "432071e6451621ac9af475ea781c8e16b13d3b7abd55301b66fcf8a62a6d7ee1",
       "executable": false
     },
     "agent-surface.json": {
@@ -108,7 +108,7 @@
       "executable": false
     },
     "API.md": {
-      "sha256": "e185d4d29bc954d91a612b5d1e087df9f32feda388f9b3df12db90407c2a9f5f",
+      "sha256": "09d3350d311f580da0269b3b03767448c4ee025f38c3eff33f27b2efec26f4f1",
       "executable": false
     },
     "base-copies.json": {
@@ -124,7 +124,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "7032838c93203b9ad641e9110563fe0d4760c7e059fcd1745e2bc5103a95d971",
+      "sha256": "408f5c5ddff7884f37b1de640431c2c41c9930190362677c7cde09f38cb6a00f",
       "executable": false
     },
     "DEMO.md": {
@@ -1168,7 +1168,7 @@
       "executable": false
     },
     "scripts/installer/restore-supplier-proposals.mjs": {
-      "sha256": "6f047d07b3728c87c24febc6e906264095952f8acf1deea533f1d2acd2e319ca",
+      "sha256": "43b17c4cfb55dab511f474c9567f5addf5450c4f9ab6af2c8ecd3cc66c056608",
       "executable": false
     },
     "scripts/installer/restore-supplier-tax.mjs": {
@@ -4004,7 +4004,7 @@
       "executable": false
     },
     "src/purse/notifications.ts": {
-      "sha256": "a57bf6e8a572970519f67f33617f9eebb76bd82fd05ca04e8ecab6f85c737606",
+      "sha256": "aed4ecdf9d2bf9263b42f48234579574e7d5c6453cfa83e9a6d4f4463f7c6fe6",
       "executable": false
     },
     "src/purse/order-adoption.ts": {
@@ -4468,7 +4468,7 @@
       "executable": false
     },
     "src/purse/supplier-documents.ts": {
-      "sha256": "3589cd326e84ccda923459e8bbf51ff1684ae1f796fa1b106014811a57b5842d",
+      "sha256": "e5a164e464ae53b5f0efe81b09bc8aab19cd47071ca048eec3beba236d704285",
       "executable": false
     },
     "src/purse/supplier-identity.ts": {
@@ -4500,7 +4500,7 @@
       "executable": false
     },
     "src/purse/supplier-onboarding.ts": {
-      "sha256": "83db8c6950b809e6b9cb1c7a8cc4e7ea3a86acd62f4e0d8dd4e9eb8496c15080",
+      "sha256": "1bcf549f28ae97b96963ff004eb4d99f137b783ebc427d6be29097bf86aa29e3",
       "executable": false
     },
     "src/purse/supplier-performance.ts": {
@@ -4524,7 +4524,7 @@
       "executable": false
     },
     "src/purse/supplier-review.ts": {
-      "sha256": "2c2c8d8fd9133b996bf99cd9994569f7906d21e422e63ebe6f6589a55d911e57",
+      "sha256": "d13b25e2f07c09f6b2d3e0bbebffb4be35365472bfdc3c12f83d7157b02b1a02",
       "executable": false
     },
     "src/purse/supplier-tax-values.ts": {
@@ -5236,7 +5236,7 @@
       "executable": false
     },
     "src/ui/supplier-documents.tsx": {
-      "sha256": "7fbce91456ff71e367b1f3db4ee7bf9ebd96eae74fce6803f16d14740bda477a",
+      "sha256": "c58d93d42fcdc7e4c3786ed4346e8462fcf0daa251bae0a5b802db9369b193a3",
       "executable": false
     },
     "src/ui/supplier-duplicates.tsx": {
@@ -5772,7 +5772,7 @@
       "executable": false
     },
     "tests/browser-supplier-onboarding.mjs": {
-      "sha256": "c55b5cbcfad5d6b902868ee91b13d14a8ccc02ef95398fad3f2864737e70dc1b",
+      "sha256": "052d6513d47171c1a0104f93f2e045ba2dbcf30f92468dda1efacf4edc3d283f",
       "executable": false
     },
     "tests/browser-supplier-performance.mjs": {

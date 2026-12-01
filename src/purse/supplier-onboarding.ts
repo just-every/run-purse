@@ -1,6 +1,6 @@
 import { Hono } from 'hono';
 import { runtimeBindings, type Bindings } from '../auth.server';
-import { encryptProtected, writeProtected } from './protected-crypto';
+import { activeKeyAvailable, encryptProtected, unavailable, writeProtected } from './protected-crypto';
 import { actor, authority, load } from './store';
 import { initializeSupplierMatching, matchingInputs } from './supplier-identity';
 import { onboardingForm, onboardingPage, readOnboardingForm } from './supplier-onboarding-form';
@@ -28,6 +28,9 @@ supplierOnboardingApi.post('/api/purse/supplier-onboarding-invite', async c => {
     const id = text((await c.req.json())?.id, 'Supplier proposal', 200);
     const proposal = get(state, 'supplierProposal', id), supplier = get(state, 'supplier', id);
     requireThat(onboardingCandidate(proposal, supplier) && !proposal.onboarding && !supplier.protectedOnFile?.tin, 'Proposal is unavailable for onboarding', 409);
+    if (!activeKeyAvailable(env)) throw unavailable();
+    requireThat(!state.get('supplierMatchingKey:main')?.value.notRestored,
+        'Restore the protected supplier data archive before issuing onboarding links', 503);
     const token = randomToken(), hash = await hashToken(token), now = Date.now(), expires = now + 7 * 86400000;
     const at = new Date(now).toISOString(), proposalRevision = uid(), auth = authority(a);
     try {
@@ -52,19 +55,36 @@ supplierOnboardingApi.post('/api/purse/supplier-onboarding-invite', async c => {
 supplierOnboardingApi.all('/api/purse/supplier-onboarding/:token', async c => {
     const request = c.req.raw, env = runtimeBindings(c.env), token = c.req.param('token');
     if (!validSupplierLinkToken(token)) return gone();
-    if (new URL(request.url).origin !== env.AUTH_ORIGIN
-        || request.method === 'POST' && (request.headers.get('origin') !== env.AUTH_ORIGIN || request.headers.get('sec-fetch-site') === 'cross-site'))
+    if (new URL(request.url).origin !== env.AUTH_ORIGIN)
         return onboardingPage('<h1>Request could not be accepted</h1>', 403);
     if (!['GET', 'POST'].includes(request.method)) return onboardingPage('<h1>Method not allowed</h1>', 405, { allow: 'GET, POST' });
     const hash = await hashToken(token);
     const link = () => env.DB.prepare(liveLink).bind(hash, Date.now()).first<{ proposal: string }>();
+    const refusal = async (status: number) => {
+        // Only attempts using a capability issued here warrant a refusal audit.
+        const id = uid();
+        await env.DB.prepare(`INSERT INTO p_records(business,kind,id,revision,value)
+            SELECT 'main','audit',?,?,json_object('id',?,'actor','supplier-link','action','supplier-onboarding-refused',
+            'record',proposal,'status',?,'at',?) FROM p_supplier_onboarding_links WHERE hash=?`)
+            .bind(id, uid(), id, status, new Date().toISOString(), hash).run();
+    };
+    if (request.method === 'POST' && (request.headers.get('origin') !== env.AUTH_ORIGIN || request.headers.get('sec-fetch-site') === 'cross-site')) {
+        await refusal(403);
+        return onboardingPage('<h1>Request could not be accepted</h1>', 403);
+    }
     const live = await link();
-    if (!live) return gone();
+    if (!live) {
+        if (request.method === 'POST') await refusal(410);
+        return gone();
+    }
     if (request.method === 'GET') return onboardingForm();
     try {
         const form = await supplierLinkForm(request), { state, revision } = await load(env.DB);
         const proposal = get(state, 'supplierProposal', live.proposal), supplier = get(state, 'supplier', live.proposal);
-        if (!onboardingCandidate(proposal, supplier) || proposal.onboarding || supplier.protectedOnFile?.tin) return gone();
+        if (!onboardingCandidate(proposal, supplier) || proposal.onboarding || supplier.protectedOnFile?.tin) {
+            await refusal(410);
+            return gone();
+        }
         const at = new Date().toISOString(), { business, w9, tin, insurance, insuranceExpiry } = readOnboardingForm(form, at);
         const w9Id = uid(), insuranceId = uid();
         const encrypted = encryptProtected(env, supplier.id, 'tin', { value: tin, reason: 'Supplier signed W-9', evidence: w9Id });
@@ -97,11 +117,14 @@ supplierOnboardingApi.all('/api/purse/supplier-onboarding/:token', async c => {
         return onboardingPage('<h1>Onboarding submitted</h1><p>Your documents are pending private review by your purchasing contact.</p>');
     } catch (error) {
         if (changed(error)) {
-            if (!await link()) return gone();
+            const stillLive = await link();
+            await refusal(stillLive ? 409 : 410);
+            if (!stillLive) return gone();
             return onboardingPage('<h1>Submission could not be accepted</h1><p>Reload the form and try again.</p><p><a href="">Return to the form</a></p>', 409);
         }
         // Never reflect sensitive form values or storage errors in the public response.
         const status = error instanceof Fault ? error.status : 503;
+        await refusal(status);
         const message = status === 413 ? 'Choose one insurance file up to 1 MB.'
             : status === 503 ? 'Onboarding storage is temporarily unavailable. Contact your purchasing team.'
             : 'Check that the business details, tax certification and insurance information are complete.';
