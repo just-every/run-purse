@@ -1,6 +1,7 @@
 import { containsProtectedInput } from './protected-context-fields.mjs';
 import { emailIntake, intakeScope } from './email-intake';
 import { proposedSupplier } from './supplier-proposals';
+import { requestSupplierReview } from './supplier-review';
 import { requests, policies } from './requests';
 import { all, audit, get, put, requirePermission, requireThat, uid, type Actor, type Data, type State } from './types';
 
@@ -47,7 +48,11 @@ export async function guidedIntake(s: State, a: Actor, op: string, b: Data, env?
     // A clone exercises the same complete purchasing validation, without creating authority or records.
     if (op === 'intake-route') {
         const steps: Data[] = [];
-        if (s.get('supplier:' + old.fields.supplier)?.value.status === 'proposed') steps.push({ kind: 'new-supplier', label: 'New supplier review', authority: 'Authorized supplier administrator', blockingPurchasing: true });
+        if (s.get('supplier:' + old.fields.supplier)?.value.status === 'proposed') {
+            const proposal = get(s, 'supplierProposal', old.fields.supplier);
+            steps.push({ kind: 'new-supplier', label: 'New supplier review', authority: proposal.vendorRoute
+                ? requestSupplierReview(s, proposal).holder : 'Authorized supplier administrator', blockingPurchasing: true });
+        }
         try {
             const trial = structuredClone(s), request = requests(trial, a, 'request', old.fields)!;
             const policy = policies(trial, request)[0];
