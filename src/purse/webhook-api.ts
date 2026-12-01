@@ -87,6 +87,6 @@ purchasingWebhooksApi.post(path + '/:subscription/events/:event/replay', async c
     ]);
     const delivery = result[0].results[0];
     requireThat(delivery, 'Delivery is unavailable for replay', 409);
-    await runWebhookDeliveries(env, now, Number(delivery.sequence));
+    c.executionCtx.waitUntil(runWebhookDeliveries(env, now, Number(delivery.sequence)));
     return c.json({ eventId: event }, 202);
 });

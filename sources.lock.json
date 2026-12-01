@@ -92,7 +92,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "29da5a3012894182f67e0b0219e2eab52e5c82a668eb725fda7fb1130fa39bb3",
+      "sha256": "1c1d4543a51128c664b69b449012dccf62943336cad117204e2d0ab239a2ef34",
       "executable": false
     },
     "agent-surface.json": {
@@ -108,7 +108,7 @@
       "executable": false
     },
     "API.md": {
-      "sha256": "704126c661e51a463f25c0084e832456b1b4200a1d6f48ad367ebaf8b43e8b89",
+      "sha256": "6135c481e15be20202fffc27559be85e6f2a1f4fe4b8b4aa9fa5bca32e37d17f",
       "executable": false
     },
     "base-copies.json": {
@@ -124,7 +124,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "45de30193065b32dbac7763827fe8a4a6e4bbe9383b35fc5e1a9ee1512a4be41",
+      "sha256": "39c07bdfdaeea485081f70ae41e930fef571ed3f0be7387082a98e896d3ac6e3",
       "executable": false
     },
     "DEMO.md": {
@@ -4532,7 +4532,7 @@
       "executable": false
     },
     "src/purse/travel-api.ts": {
-      "sha256": "3a9fb5d41f6f0be94ab5954d6fbc213cb3271f6f7fb0b860341d422e88a473a7",
+      "sha256": "4141181036ffb66b08f605e224f0d7ce3469da4f35487085fc3763ce16e435d5",
       "executable": false
     },
     "src/purse/travel-approval-evidence.ts": {
@@ -4596,11 +4596,11 @@
       "executable": false
     },
     "src/purse/webhook-api.ts": {
-      "sha256": "9bab91c8b659417955a75e945efc999bb6b9c654d98e59af9eb3a37682177ad1",
+      "sha256": "3796192a21c6ef5223fa94690cf798c178f1d7cd696d5256d9e5ad7d14c5fa25",
       "executable": false
     },
     "src/purse/webhook-delivery.ts": {
-      "sha256": "46e4db8abdefcd9e0a3d97088f0bfc95807a007f4f527949ea1b42acc4e963dd",
+      "sha256": "d3956f8436520afcedce2c3e1f61dcb8a557d7f48aff7c028c9987bda5dc2193",
       "executable": false
     },
     "src/purse/webhook-outbox.ts": {
@@ -6100,7 +6100,7 @@
       "executable": false
     },
     "tests/purchasing-webhooks.test.mjs": {
-      "sha256": "33c74f3a43621ed5d95a89c490ba1a8fe34d6420a7fc775ee318f0d60acfd60a",
+      "sha256": "c588e1cc44423f646e478142260f755137fba5e2edaee23528f8f265058a785c",
       "executable": false
     },
     "tests/purse-harness.mjs": {

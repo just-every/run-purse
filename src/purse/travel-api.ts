@@ -2,12 +2,13 @@ import { Hono, type Context } from 'hono';
 import { travelerReferences } from './travel-reference';
 import { travelReleaseRule } from './travel-release-rule';
 import { travelOwnerFence, travelReleasePolicy } from './travel-release';
-import type { Bindings } from '../auth.server';
+import { runtimeBindings, type Bindings } from '../auth.server';
 import { actor, load, readFence, save } from './store';
 import { travelCommands, visibleTravel } from './travel';
 import { travelExpenses } from './travel-expenses';
 import { travelPerDiem } from './travel-rates';
 import { requirePermission, requireThat } from './types';
+import { runWebhookDeliveries } from './webhook-delivery';
 
 export const travelApi = new Hono<{ Bindings: Bindings }>();
 travelApi.get('/api/purse/travel/references', async c => {
@@ -32,12 +33,15 @@ travelApi.post('/api/purse/travel/per-diem', async c => {
 });
 async function mutation(c: Context<{ Bindings: Bindings }>, operation: string) {
     requireThat(['request', 'amend', 'submit', 'decision', 'expense-return', 'release-policy', 'release-rule'].includes(operation), 'Unknown travel action', 404);
-    const a = await actor(c.req.raw, c.env), { state, revision } = await load(c.env.DB), before = structuredClone(state);
+    const env = runtimeBindings(c.env);
+    const a = await actor(c.req.raw, env), { state, revision } = await load(env.DB), before = structuredClone(state);
     requireThat(Number(c.req.header('content-length') ?? 0) <= 1600000, 'Request too large', 413);
     const input = await c.req.json();
     const result = operation === 'release-rule' ? travelReleaseRule(state, a, input) : operation === 'release-policy' ? travelReleasePolicy(state, a, input) : travelCommands(state, a, 'travel-' + operation, input) ?? await travelExpenses(state, a, 'travel-' + operation, input);
     requireThat(result, 'Unknown travel action', 404);
-    await save(c.env.DB, a, before, state, revision, ['release-policy', 'release-rule'].includes(operation) ? travelOwnerFence(c.env.DB, a) : undefined); return c.json(result);
+    const fence = ['release-policy', 'release-rule'].includes(operation) ? travelOwnerFence(env.DB, a) : undefined;
+    if (await save(env.DB, a, before, state, revision, fence)) c.executionCtx.waitUntil(runWebhookDeliveries(env));
+    return c.json(result);
 }
 // These exact routes precede the shared generic command transport. Owner writes
 // must always retain the native-owner/version guard, including UI submissions.

@@ -13,6 +13,7 @@ import { orderSendFixture } from './order-send-fixture.mjs';
 
 test('Purchasing webhooks sign final approvals and issued POs, record failures and replay stable IDs', async t => {
     const secrets = new Map(), attempts = [], processed = new Map();
+    const replayAcknowledgment = Promise.withResolvers();
     const receiver = createServer(async (req, res) => {
         const chunks = [];
         for await (const chunk of req) chunks.push(chunk);
@@ -30,6 +31,7 @@ test('Purchasing webhooks sign final approvals and issued POs, record failures a
         const deduplicationKey = req.url + ':' + body.id;
         const first = !processed.has(deduplicationKey);
         if (first) processed.set(deduplicationKey, body);
+        if (req.url === '/approval' && attempts.length === 3) await replayAcknowledgment.promise;
         // Commit the consumer effect, then fail the first acknowledgment.
         res.writeHead(req.url === '/approval' && first ? 503 : 204).end();
     });
@@ -64,9 +66,10 @@ test('Purchasing webhooks sign final approvals and issued POs, record failures a
         const response = await h.mf.dispatchFetch(h.origin + '/cdn-cgi/local/scheduled?time=' + time);
         assert.equal(response.status, 200, await response.text());
     };
-    const waitFor = async (eventType, status) => {
+    const waitFor = async (eventType, status, subscriptionId) => {
         for (let i = 0; i < 100; i++) {
-            const delivery = (await list()).deliveries.find(row => row.eventType === eventType && row.status === status);
+            const delivery = (await list()).deliveries.find(row => row.eventType === eventType && row.status === status
+                && (!subscriptionId || row.subscriptionId === subscriptionId));
             if (delivery) return delivery;
             await delay(25);
         }
@@ -123,9 +126,15 @@ test('Purchasing webhooks sign final approvals and issued POs, record failures a
     const replay = `${path}/${approvalSubscription}/events/${encodeURIComponent(failure.eventId)}/replay`;
     assert.equal((await h.send(replay, {}, f.buyer)).status, 403);
     assert.equal((await h.send(replay.replace(approvalSubscription, poSubscription), {}, h.owner)).status, 409);
-    const replayResult = await h.send(replay, {}, h.owner);
-    assert.equal(replayResult.status, 202);
-    assert.equal(replayResult.value.eventId, failure.eventId);
+    const pendingReplay = h.send(replay, {}, h.owner);
+    try {
+        const replayResult = await Promise.race([pendingReplay, delay(2_000)]);
+        assert.equal(replayResult?.status, 202, 'Replay is accepted while the receiver is still waiting to acknowledge');
+        assert.equal(replayResult.value.eventId, failure.eventId);
+    } finally {
+        replayAcknowledgment.resolve();
+        await pendingReplay;
+    }
     assert.equal((await waitFor('request.approved', 'delivered')).attempts, 3);
     assert.equal(attempts.length, 3);
     assert.equal(attempts[2].raw, attempts[0].raw);
@@ -148,6 +157,30 @@ test('Purchasing webhooks sign final approvals and issued POs, record failures a
     const audit = await h.send('/api/purse/audit', undefined, h.owner);
     assert.equal(audit.value.events.filter(event => event.action === 'webhook-replay').length, 1);
     for (const secret of secrets.values()) assert.ok(!JSON.stringify(audit.value).includes(secret));
+
+    // The dedicated travel API must start dispatch even when local Cron is idle.
+    const travelSubscription = await subscribe('/travel', ['request.approved']);
+    await h.command('policy', { name: 'Travel', currency: 'USD', category: 'travel', project: 'General',
+        approver: policy.approver, limitMinor: 1_000_000, budgetMinor: 1_000_000 });
+    const travel = async (operation, input, cookie) => {
+        const response = await h.send('/api/purse/travel/' + operation, input, cookie);
+        assert.equal(response.status, 200, response.value?.error);
+        return response.value;
+    };
+    const day = offset => new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10);
+    const trip = await travel('request', { title: 'Workshop travel', currency: 'USD', location: 'Austin',
+        costCentre: 'Operations', project: 'General', travel: { traveler: 'Workshop attendee',
+            travelerEmail: 'synthetic-purse-2802@example.test', purpose: 'Attend workshop', origin: 'Austin',
+            destinations: [{ city: 'Denver', state: 'CO', country: 'US' }], departureDate: day(7), returnDate: day(8),
+            costs: { airfareMinor: 20_000, lodgingMinor: 15_000 } } }, f.requester);
+    const tripRevision = { id: trip.id, revision: trip.revision };
+    await travel('submit', tripRevision, f.requester);
+    await travel('decision', { ...tripRevision, decision: 'approved', reason: 'Travel budget reviewed' }, f.approver);
+    const travelDelivery = await waitFor('request.approved', 'delivered', travelSubscription);
+    assert.equal(travelDelivery.subscriptionId, travelSubscription);
+    const signedTrip = attempts.find(attempt => attempt.path === '/travel');
+    assert.deepEqual(signedTrip?.body.data, { requestId: trip.id, revision: trip.revision, entityId: 'main' });
+    assert.equal(attempts.filter(attempt => attempt.path === '/approval').length, 3, 'Revocation stops new events');
 
     const archive = join(h.dir, 'webhook-restore.rer');
     const installation = ({ db, originals }) => createPortability({ db, buckets: { ORIGINALS: originals }, policy: portability });

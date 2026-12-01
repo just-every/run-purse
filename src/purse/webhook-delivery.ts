@@ -81,6 +81,6 @@ export async function runWebhookDeliveries(env: Bindings, now = Date.now(), sequ
         .bind(now, maxAttempts).run();
     const due = await db.prepare(`SELECT d.sequence FROM p_webhook_deliveries d
         JOIN p_webhook_subscriptions s ON s.id=d.subscription_id
-        WHERE d.due_at<=? AND s.revoked_at IS NULL ORDER BY d.due_at,d.sequence LIMIT 8`).bind(now).all<{ sequence: number }>();
+        WHERE d.due_at<=? AND s.revoked_at IS NULL ORDER BY d.due_at,d.sequence LIMIT 4`).bind(now).all<{ sequence: number }>();
     await Promise.all(due.results.map(row => send(env, row.sequence, now)));
 }
