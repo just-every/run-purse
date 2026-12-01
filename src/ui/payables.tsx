@@ -11,17 +11,21 @@ function UseTaxReview({ data, mutate }: { data: D; mutate: (op: string, b: D) =>
             <p>Flag taxable lines from confirmed invoices with zero supplier tax. The accounting CSV includes the flag and the supplier balance stays the same.</p>
             {invoices.map((invoice: D) => {
                 const order = data.order.find((order: D) => order.id === invoice.order);
+                const reading = data.invoiceReading.find((reading: D) => reading.id === invoice.confirmedReading);
                 return <section className="invoice" key={invoice.id}>
-                    <h4>{invoice.reference} · {order?.number} · {money(invoice.totalMinor, invoice.currency)}</h4>
-                    {invoice.allocations.map((allocation: D) => {
+                    <h4>{[invoice.reference, order?.number ?? reading?.poNumber?.value, money(invoice.totalMinor, invoice.currency)].filter(Boolean).join(' · ')}</h4>
+                    {invoice.allocations.map((allocation: D, index: number) => {
                         const position = order?.lines.findIndex((line: D) => line.id === allocation.line) ?? -1;
                         const line = order?.lines[position];
                         const shipTo = line?.shipTo || order?.documentProfile?.shipTo?.address;
+                        // Confirmation stores one allocation per item in the reading's item order.
+                        const description = reading?.lines[index]?.description?.value ?? line?.description ?? allocation.line;
                         const review = invoice.useTaxReviews?.find((review: D) => review.line === allocation.line);
                         const input = { invoice: invoice.id, line: allocation.line, version: invoice.useTaxVersion ?? 0 };
-                        return <section key={allocation.line} aria-label={line?.description ?? allocation.line}>
-                            <h5>{line?.description ?? allocation.line}</h5>
+                        return <section key={allocation.line} aria-label={description}>
+                            <h5>{description}</h5>
                             <p>{position >= 0 && <>PO line {position + 1} · </>}Quantity {allocation.quantity} · {money(allocation.amountMinor, invoice.currency)}</p>
+                            {line && line.description !== description && <p>PO description · {line.description}</p>}
                             {shipTo && <p>PO ship-to · {shipTo}</p>}
                             {review?.accrue
                                 ? <p>Flagged for use-tax accrual · {review.jurisdiction} · {review.reason}</p>

@@ -117,9 +117,21 @@ test('AP-003 terms, ordered due bills, expiring discount and weekly cash obligat
  const taxed=await cmd('invoice-reading-confirm',{...confirm,id:taxedReading.id,version:taxedReading.version,lines:[{id:taxedReading.lines[0].id,orderLine:scopedOrder.lines[0].id}]},ap);
  await cmd(reviewOp,{...useTax,invoice:taxed.invoice},ap,409);
  const rows=(await h.db.prepare('SELECT * FROM p_records').all()).results;assert.equal(validatePurchasingArchive(rows),true,'AP-003 planning evidence survives portable graph validation');
- const invoiceRow=rows.find(row=>row.kind==='invoice'&&row.id===scopedInvoice.id), altered=JSON.parse(invoiceRow.value);
- altered.useTaxReviews[0].jurisdiction='Outside the recorded review';
- assert.throws(()=>validatePurchasingArchive(rows.map(row=>row===invoiceRow?{...row,value:JSON.stringify(altered)}:row)),/invoice_use_tax_current/);
+ const replaceRecord=(kind,id,edit)=>rows.map(row=>{
+  if(row.kind!==kind||row.id!==id)return row;
+  const value=JSON.parse(row.value);
+  edit(value);
+  return {...row,value:JSON.stringify(value)};
+ });
+ assert.throws(()=>validatePurchasingArchive(replaceRecord('invoice',scopedInvoice.id,invoice=>{
+  invoice.useTaxReviews[0].jurisdiction='Outside the recorded review';
+ })),/invoice_use_tax_current/);
+ assert.throws(()=>validatePurchasingArchive(replaceRecord('invoice',scopedInvoice.id,invoice=>{
+  invoice.useTaxReviews[0]=null;
+ })),/invoice_use_tax_current/);
+ assert.throws(()=>validatePurchasingArchive(replaceRecord('invoiceReading',taxed.id,reading=>{
+  reading.amounts.taxMinor=0;
+ })),/invoice_reading_tax/,'Restore refuses a changed tax amount that would make the taxed invoice eligible');
  assert.ok((await state()).data.audit.some(a=>a.action==='approve-payable'&&a.record===i.id&&a.approvedMinor===60000));
  await supplierCreditsJourney(t);
  await depositsJourney(t);

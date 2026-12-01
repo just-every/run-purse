@@ -92,7 +92,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "f1a26c234b694f95a52d0aec94fa4c1ed21898c3bf4975f493b5a152ea7a9d66",
+      "sha256": "1bf7c8be38df32d3929a64688b84336d821c905f999567b1622c4fc36546b789",
       "executable": false
     },
     "agent-surface.json": {
@@ -124,7 +124,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "0a535242ed8aab490ff2145eab9d4ff7047bb15ac4165aec72b6c80b2d70cdd9",
+      "sha256": "134537c5b2946007cc0ea378273f2e4875f7097c0e4087f8834587f7b0a1981d",
       "executable": false
     },
     "DEMO.md": {
@@ -164,7 +164,7 @@
       "executable": false
     },
     "docs/invoices.md": {
-      "sha256": "c87dcdf3776dbd9fa3e09eb6db8ca97e0292851c84def6529f4fb3cd5b6ac66a",
+      "sha256": "09921c2dc6c75474984ab53e11cec277530067172980ac4dcb11707e719d8717",
       "executable": false
     },
     "docs/move-in.md": {
@@ -1044,11 +1044,11 @@
       "executable": false
     },
     "scripts/installer/restore-invoice-reading.mjs": {
-      "sha256": "c68711597ab6d076e6ec9b6eb9b71592bac43c9bd19f499c65044880fd041d6f",
+      "sha256": "197989f3282dab4faec827cf4b104b9c010a356534d2bcb8f18b51877309453c",
       "executable": false
     },
     "scripts/installer/restore-invoice-risk.mjs": {
-      "sha256": "1f0025b5d437d7a73609d0cf7be2c2d8878df7e4264113ff08e0775bbbb2d161",
+      "sha256": "ee02a0c214351bac8feafeed849ae6f344795866afe6d08b0b8a80fe89f92c85",
       "executable": false
     },
     "scripts/installer/restore-notifications.mjs": {
@@ -5076,7 +5076,7 @@
       "executable": false
     },
     "src/ui/payables.tsx": {
-      "sha256": "4ededcb03738fc96f927ca2aab6fe1612f3f05549687ff1c20bf273e7de0fbd7",
+      "sha256": "15d279b8dad229d741d64dd08c302053d9f64673fa0d7d670f0c34a09aa667a5",
       "executable": false
     },
     "src/ui/pending-header-edit.tsx": {
@@ -5636,7 +5636,7 @@
       "executable": false
     },
     "tests/browser-payables.mjs": {
-      "sha256": "8be2701812f83cb9a9da1f6e3237bbc4127379eba7be22233a62d2995d5953e9",
+      "sha256": "3385b8d1eb615ea9dd00fed9294df53be843e1741075d4aa833d0717caf6653e",
       "executable": false
     },
     "tests/browser-performance-report.mjs": {
@@ -5772,7 +5772,7 @@
       "executable": false
     },
     "tests/browser.mjs": {
-      "sha256": "33c90af19539eebb6650580b3bc94fffa5ad9cbdb2a8d9734f749aa824edc721",
+      "sha256": "59bbc57370bb05e6e414dce063a50b03b7975578e81d267d3c77ac8de88b87bd",
       "executable": false
     },
     "tests/budget-disposition-fixture.mjs": {
@@ -6028,7 +6028,7 @@
       "executable": false
     },
     "tests/payables.test.mjs": {
-      "sha256": "0cfd534c2e6d6fc4d97087e0f97ef95be84796a718042f89053d85106167473e",
+      "sha256": "9859b3c0a0f8d6b23dbbffd382c48a3febc26edcfab5cf697a1b193cafc8950c",
       "executable": false
     },
     "tests/pdf-content.mjs": {

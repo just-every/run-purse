@@ -21,9 +21,10 @@ export function validateInvoiceRisk(all,get,check) {
      && Number.isFinite(Date.parse(event.at)), 'invoice_use_tax_event');
     latest.set(event.line, event);
    });
-   check(invoice.useTaxReviews.length === latest.size && new Set(invoice.useTaxReviews.map(review => review.line)).size === latest.size
-    && invoice.useTaxReviews.every(review => ['line', 'version', 'accrue', 'jurisdiction', 'reason', 'actor', 'at']
-     .every(field => review[field] === latest.get(review.line)?.[field])), 'invoice_use_tax_current');
+   check(invoice.useTaxReviews.length === latest.size
+    && invoice.useTaxReviews.every(review => review && latest.has(review.line)
+     && ['version', 'accrue', 'jurisdiction', 'reason', 'actor', 'at'].every(field => review[field] === latest.get(review.line)[field]))
+    && new Set(invoice.useTaxReviews.map(review => review.line)).size === latest.size, 'invoice_use_tax_current');
    useTaxAudit.delete(invoice.id);
   }
   if(invoice.disputeVersion!==undefined) {

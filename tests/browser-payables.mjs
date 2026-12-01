@@ -22,7 +22,7 @@ export async function payablesJourney(browser,root,origin,width,evidence){
   for(const line of o.lines)await api(receiver.context,origin,'receipt',{order:o.id,line:line.id,event:'receive',quantity:line.quantity,reason:'Received ordered quantity'});
   const originalText=[
    'Supplier: '+supplier.name,'Invoice number: '+reference,'Invoice date: 2026-10-31','PO number: '+o.number,'Currency: USD',
-   'Item: Safety harness','Quantity: 5','Unit price: 100.00','Line amount: 500.00',
+   'Item: Fall protection harness','Quantity: 5','Unit price: 100.00','Line amount: 500.00',
    'Item: Exempt training kit','Quantity: 1','Unit price: 100.00','Line amount: 100.00',
    'Subtotal: 600.00','Freight: 0.00','Tax: 0.00','Total: 600.00',
   ].join('\n');
@@ -43,9 +43,10 @@ export async function payablesJourney(browser,root,origin,width,evidence){
   const taxPanel=buyer.page.getByRole('heading',{name:'Use-tax review',exact:true}).locator('..');
   await taxPanel.getByText('Review untaxed invoice lines',{exact:true}).click();
   const reviewedInvoice=taxPanel.getByRole('heading',{name:`${reference} · ${o.number} · $600.00`,exact:true}).locator('..');
-  const taxable=reviewedInvoice.getByRole('region',{name:'Safety harness',exact:true});
+  const taxable=reviewedInvoice.getByRole('region',{name:'Fall protection harness',exact:true});
   const exempt=reviewedInvoice.getByRole('region',{name:'Exempt training kit',exact:true});
   await taxable.getByText('PO line 1 · Quantity 5 · $500.00',{exact:true}).waitFor();
+  await taxable.getByText('PO description · Safety harness',{exact:true}).waitFor();
   await exempt.getByText('PO line 2 · Quantity 1 · $100.00',{exact:true}).waitFor();
   await taxable.getByText('PO ship-to · 42 Mesa Road, Denver CO 80202',{exact:true}).waitFor();
   await taxable.getByText('Review this line',{exact:true}).click();
@@ -76,6 +77,18 @@ export async function payablesJourney(browser,root,origin,width,evidence){
   await requester.page.reload();await requester.page.getByRole('navigation').getByRole('button',{name:'Orders',exact:true}).click();assert.equal(await requester.page.getByRole('heading',{name:'Payment terms and cash requirements',exact:true}).count(),0);
   assert.equal(await buyer.page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false,`AP-003 fits ${width}`);
   if(width===1440){await supplierCreditsWebJourney();await depositsWebJourney();}
-  return {clause:'AP-003',width,invoice:i.id,order:o.id};
+  return {clause:'AP-003',width,invoice:i.id,order:o.id,useTaxAccountingRows:exported};
  }finally{for(const s of [owner,buyer,requester,approver,receiver])await s.context.close()}
+}
+
+export async function restoredUseTaxReviews(context,origin,results){
+ const proofs=results.filter(result=>result.useTaxAccountingRows);
+ if(!proofs.length)return;
+ const response=await context.request.get(origin+'/api/purse/accounting');
+ assert.equal(response.status(),200);
+ const rows=parse(await response.text(),{columns:true});
+ for(const {useTaxAccountingRows:expected} of proofs){
+  const restored=rows.filter(row=>row.invoice===expected[0].invoice);
+  assert.deepEqual(restored,expected,'Archive restore preserves every accounting CSV field for both invoice lines');
+ }
 }
