@@ -11,6 +11,7 @@ export function recurringOrders(s: State, a: Actor, op: string, b: Data): Data |
     if (op === 'recurring-series') {
         requireThat(a.owner, 'Current native owner must consent to scheduled purchasing', 403);
         const order = get(s,'order',b.order), request = get(s,'request',order.request);
+        requireThat(!order.sourceRequests, 'Combined purchase orders require a separate recurring authorization', 409);
         requirePermission(s,a,'procurement.manage',order);
         requireThat(order.status === 'issued' && !order.imported && !order.poDetails?.blanket && !order.poDetails?.deposit && !order.recurring && !order.conversionVariance && request.revision === order.revision,'Use a current issued ordinary or service PO as the exact recurring template',409);
         currentDecision(s,request);

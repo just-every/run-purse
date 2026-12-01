@@ -251,3 +251,100 @@ async function historicalConsentErasure(t) {
     await tick();assert.equal(h.messages.filter(message=>message.subject.startsWith('Purchase order:')).length,0);
     console.log('PROBE PO-008 B: native supplier replacement before any send, disabled consent history and owner erasure -> former contact selectable, preview 200, execute 200, consent and restored history anonymized; current contact preserved; no supplier sends');
 }
+
+test('Procure issues one PO from selected approved lines, fences concurrent allocation and holds invoices over its balance', async t => {
+    const { h, cmd, fields, approve, buyer, approver, requester, rule, tick } = await fixture(t);
+    const secondRequester = await h.member('synthetic-purse-807@example.test', ['requester']);
+    const goods = (id, description, unitMinor, allocations = []) => ({
+        id, description, quantity: '1', unitMinor, category: 'Hardware', project: 'Operations', allocations,
+    });
+    const split = [
+        { costCentre: 'IT', project: 'Operations', basisPoints: 2500 },
+        { costCentre: 'Operations', project: 'Operations', basisPoints: 7500 },
+    ];
+    const first = await approve({
+        ...fields('Combined IT request'), glAccount: 'IT equipment', freightMinor: 1000,
+        lines: [goods('shared-source-line-id', 'Lab supplies', 6000, split), goods('it-remainder', 'Unselected equipment', 4000)],
+    });
+    const other = await cmd('request', {
+        ...fields('Combined Operations request'), costCentre: 'Operations', taxMinor: 200,
+        lines: [goods('shared-source-line-id', 'Packing supplies', 7000)],
+    }, secondRequester);
+    await cmd('submit', { id: other.id, revision: other.revision }, secondRequester);
+    await cmd('decision', { id: other.id, revision: other.revision, decision: 'approved', reason: 'Independent approval' }, approver);
+    const different = await approve({ ...fields('Different terms'), terms: 'Net 60', lines: [goods('other', 'Other supplies', 5000)] });
+    const selection = request => ({ request: request.id, revision: request.revision, lines: [request.lines[0].id] });
+    const payload = { selections: [selection(first), selection(other)] };
+    const door = '/api/purse/command/po-generation-combine';
+    assert.equal((await h.send(door, payload)).status, 401);
+    await cmd('po-generation-combine', payload, requester, 403);
+    await cmd('po-generation-combine', { selections: [selection(first), selection(different)] }, buyer, 409);
+    await cmd('po-generation-combine', { selections: [selection(first), { ...selection(other), revision: 0 }] }, buyer, 409);
+    assert.equal((await h.state()).data.order.length, 0);
+    const race = await Promise.all([h.send(door, payload, buyer), h.send(door, payload, buyer)]);
+    assert.deepEqual(race.map(result => result.status).sort(), [200, 409]);
+    const order = race.find(result => result.status === 200).value;
+    assert.equal(order.status, 'issued');
+    assert.equal(order.totalMinor, 13800);
+    assert.equal(order.freightMinor, 600);
+    assert.equal(order.taxMinor, 200);
+    assert.equal(new Set(order.lines.map(line => line.id)).size, 2);
+    assert.deepEqual(order.lines.map(line => [line.sourceRequest, line.sourceRevision, line.sourceLine, line.costCentre]), [
+        [first.id, first.revision, first.lines[0].id, 'IT'],
+        [other.id, other.revision, other.lines[0].id, 'Operations'],
+    ]);
+    assert.equal(order.lines[0].glAccount, 'IT equipment');
+    assert.deepEqual(order.lines[0].allocations, first.lines[0].allocations);
+    const issued = (await h.state(buyer)).data;
+    assert.equal(issued.order.length, 1);
+    for (const source of [first, other]) {
+        assert.deepEqual(issued.request.find(request => request.id === source.id).allocatedOrders, [{ id: order.id, number: order.number, status: 'issued' }]);
+    }
+    assert.deepEqual(issued.poGenerationQueue.find(row => row.request === first.id).selectable.map(line => line.id), ['it-remainder']);
+    assert.deepEqual(issued.poGenerationQueue.find(row => row.request === other.id).selectable, []);
+    const privateState = (await h.state(secondRequester)).data;
+    assert.deepEqual(privateState.request.find(request => request.id === other.id).allocatedOrders, [{ number: order.number, status: 'issued' }]);
+    assert.ok(!privateState.order.some(candidate => candidate.id === order.id));
+    assert.equal((await h.send('/api/purse/download/order/' + order.id, undefined, secondRequester)).status, 403);
+    const document = await h.send('/api/purse/download/order/' + order.id, undefined, buyer);
+    assert.equal(document.status, 200);
+    assert.match(document.value, /Lab supplies/);
+    assert.match(document.value, /Packing supplies/);
+    await cmd('convert', { id: other.id, revision: other.revision, issue: true }, buyer, 409);
+    await cmd('po-generation-combine', payload, buyer, 409);
+    await cmd('po-generation-policy', { ...rule, purchaseType: '*' });
+    await tick();
+    assert.equal((await h.state()).data.order.filter(candidate => candidate.sourceRequests?.some(source => source.request === first.id)).length, 1);
+    const remaining = await cmd('po-generation-review', { id: first.id, revision: first.revision }, buyer);
+    assert.deepEqual(remaining.lines.map(line => line.sourceLine), ['it-remainder']);
+    assert.equal(remaining.totalMinor, 4400);
+    for (const line of order.lines) await cmd('receipt', {
+        order: order.id, line: line.id, quantity: '1', event: 'receive', reason: 'Received approved goods',
+    }, buyer);
+    const purchased = (await h.state()).data;
+    assert.deepEqual([first, other].map(source => purchased.commitment.filter(event => event.request === source.id)
+        .reduce((sum, event) => sum + event.amountMinor, 0)), [4400, 0]);
+    const invoice = {
+        order: order.id, reference: 'COMBINED-001', source: 'Combined bill original',
+        allocations: [{ line: order.lines[0].id, quantity: '1', amountMinor: 6000 }, { line: order.lines[1].id, quantity: '1', amountMinor: 7000 }],
+    };
+    const bill = await cmd('invoice', invoice, buyer);
+    const replay = await cmd('invoice', invoice, buyer);
+    assert.equal(replay.id, bill.id);
+    assert.equal(bill.balance.faceMinor, 13800);
+    const over = await cmd('invoice', {
+        ...invoice, reference: 'COMBINED-002', source: 'Additional invoice evidence',
+        allocations: [{ line: order.lines[0].id, quantity: '0.001', amountMinor: 801 }],
+    }, buyer);
+    assert.equal(over.balance.billedMinor, 13000);
+    assert.equal(over.balance.remainingMinor, 800);
+    assert.ok(over.flags.some(flag => flag.code === 'po-balance'));
+    const payable = await cmd('payable-terms', { invoice: over.id, version: 0, invoiceDate: over.invoiceDate, term: 'Net 30', reason: 'Review invoice terms' }, buyer);
+    await cmd('approve-payable', { invoice: over.id, version: payable.version, reason: 'Balance must be resolved' }, buyer, 409);
+    const rows = (await h.db.prepare('SELECT * FROM p_records').all()).results;
+    assert.equal(validatePurchasingArchive(rows), true);
+    const broken = rows.map(row => row.id === order.id && row.kind === 'order'
+        ? { ...row, value: JSON.stringify({ ...order, lines: order.lines.map((line, index) => index ? line : { ...line, sourceRevision: 999 }) }) }
+        : row);
+    assert.throws(() => validatePurchasingArchive(broken), /combined_po_line_source/);
+});

@@ -1,3 +1,6 @@
+import { budgetApportion, eventBudgetPortion, requestBudgetShares } from './budget-allocations';
+import { orderAllocations, allocateOrder, requireAllocationApproval } from './combined-orders';
+import { ordersForRequest, sameOrderLineage, sourceLineRemaining, unallocatedLines } from './order-sources';
 import { entityId, requireEntityPurchase } from './entities';
 import { hasSupplierGroups, requireGroupable, supplierGroupFaces, requireGroupFace, supplierLineRemaining } from './po-supplier-groups';
 import { checkBudgetDisposition, settleBudgetDisposition } from './budget-disposition';
@@ -21,16 +24,66 @@ import { reviseForConversion } from './conversion-revision';
 import { changeNeedDate } from './need-date-edit';
 export function linePosition(s: State, order: string, line: Data) { if (line.service) { const p = servicePosition(s, get(s, 'order', order), line); const q = (minor: number) => line.totalMinor ? Number(BigInt(minor) * BigInt(line.q) / BigInt(line.totalMinor)) : 0; return { ...p, accepted: q(p.acceptedMinor), cancelled: q(p.cancelledMinor), closed: q(p.closedMinor), outstanding: q(p.outstandingMinor) }; } const events = all(s, 'receipt').filter(e => e.order === order && e.line === line.id); const accepted = (line.carriedAccepted ?? 0) + events.reduce((n, e) => n + (e.event === 'receive' ? e.q : e.event === 'return' ? -e.q : 0), 0), cancelled = (line.carriedCancelled ?? 0) + events.filter(e => e.event === 'cancel').reduce((n, e) => n + e.q, 0); const closed = all(s, 'orderClosure').filter(c => c.order === order && c.active).flatMap(c => c.lines).filter((c: Data) => c.line === line.id).reduce((n: number, c: Data) => n + c.q, 0); return { accepted, cancelled, closed, outstanding: line.q - accepted - cancelled - closed }; }
 export function commitment(s: State, r: Data) { return all(s, 'commitment').filter(e => e.request === r.id).reduce((n, e) => n + e.amountMinor, 0); }
-export function remainingValue(s: State, o: Data) { if(o.supplierGroup)return o.lines.reduce((sum:number,line:Data)=>sum+supplierLineRemaining(o,line,linePosition(s,o.id,line).outstanding),0); if(o.poDetails?.blanket) return blanketRemaining(s,o,l => { const p=linePosition(s,o.id,l);return p.cancelled+p.closed; }); const remaining = o.lines.reduce((n: number, l: Data) => n + (l.service ? servicePosition(s,o,l).outstandingMinor : extended(linePosition(s, o.id, l).outstanding, l.unitMinor)), 0); const base = o.lines.reduce((n: number, l: Data) => n + l.totalMinor, 0); const any = o.lines.some((l: Data) => linePosition(s, o.id, l).outstanding > 0); return base ? Number((BigInt(o.totalMinor) * BigInt(remaining) + BigInt(base) / 2n) / BigInt(base)) : (any ? o.totalMinor : 0); }
+export function remainingValue(s: State, o: Data) { if(o.sourceRequests)return o.lines.reduce((sum:number,line:Data)=>sum+sourceLineRemaining(line,linePosition(s,o.id,line).outstanding),0); if(o.supplierGroup)return o.lines.reduce((sum:number,line:Data)=>sum+supplierLineRemaining(o,line,linePosition(s,o.id,line).outstanding),0); if(o.poDetails?.blanket) return blanketRemaining(s,o,l => { const p=linePosition(s,o.id,l);return p.cancelled+p.closed; }); const remaining = o.lines.reduce((n: number, l: Data) => n + (l.service ? servicePosition(s,o,l).outstandingMinor : extended(linePosition(s, o.id, l).outstanding, l.unitMinor)), 0); const base = o.lines.reduce((n: number, l: Data) => n + l.totalMinor, 0); const any = o.lines.some((l: Data) => linePosition(s, o.id, l).outstanding > 0); return base ? Number((BigInt(o.totalMinor) * BigInt(remaining) + BigInt(base) / 2n) / BigInt(base)) : (any ? o.totalMinor : 0); }
 /** A source request owns one outstanding ledger even when several suppliers fulfil it. */
 export function requestRemainingValue(s: State, order: Data) {
     if(!order.supplierGroup)return remainingValue(s,order);
     return all(s,'order').filter(candidate=>candidate.request===order.request&&candidate.supplierGroup?.key===order.supplierGroup.key&&candidate.issuedAt&&!candidate.amendedBy).reduce((sum,candidate)=>sum+remainingValue(s,candidate),0);
 }
+export function allocatedCommitment(s: State, requestId: string) {
+    const request = get(s, 'request', requestId);
+    const orders = ordersForRequest(s, requestId).filter(order => order.issuedAt);
+    const allocated = new Map<string, { order: Data; line: Data }>();
+    for (const order of orders) for (const line of order.lines) {
+        if (line.sourceRequest === requestId) allocated.set(line.sourceLine, { order, line });
+    }
+    const events = all(s, 'commitment').filter(event => event.request === requestId && event.revision === request.revision);
+    const budgetIds = new Set<string>(events.filter(event => event.amountMinor > 0)
+        .flatMap(event => (event.budgetAllocations ?? [{ policy: event.policy }]).map((share: Data) => share.policy)));
+    // Use the original approval's budget weights. Approved freight/tax cents
+    // in the physical PO face can round differently across the selected lines.
+    const original = budgetApportion(request.totalMinor, request.lines.map((line: Data) => line.totalMinor));
+    const target = new Map<string, number>();
+    request.lines.forEach((line: Data, index: number) => {
+        const source = allocated.get(line.id);
+        const outstanding = source ? linePosition(s, source.order.id, source.line).outstanding : line.q;
+        const amount = sourceLineRemaining({ ...line, sourceAmountMinor: original[index] }, outstanding);
+        for (const share of requestBudgetShares(s, { ...request, lines: [line] }, amount, budgetIds))
+            target.set(share.policy, (target.get(share.policy) ?? 0) + share.amountMinor);
+    });
+    const shares = [...new Set([...target.keys(), ...budgetIds])].map(policy => ({
+        policy, amountMinor: (target.get(policy) ?? 0) - events.reduce((sum, event) => sum + eventBudgetPortion(event, policy), 0),
+    })).filter(share => share.amountMinor !== 0);
+    return { request, shares, delta: shares.reduce((sum, share) => sum + share.amountMinor, 0) };
+}
+
+export function nextOrderNumber(s: State, request: Data) {
+    const prefix = request.entitySnapshot?.prefix ?? 'PO';
+    const format = (sequence: number) => `${prefix}-${String(sequence).padStart(6, '0')}`;
+    const orders = all(s, 'order');
+    let sequence = orders.filter(order => entityId(order) === entityId(request)).reduce((max, order) => Math.max(max, order.sequence ?? 0), 0) + 1;
+    const occupied = new Set(orders.map(order => order.number));
+    while (occupied.has(format(sequence))) sequence++;
+    return { id: uid(), number: format(sequence), sequence };
+}
+
+export function issueAllocatedOrder(s: State, a: Actor, order: Data, reason: string) {
+    const issued = { ...order, status: 'issued', issuedAt: new Date().toISOString(), issuedBy: a.id, issueReason: reason };
+    put(s, 'order', order.id, issued);
+    audit(s, a, 'issue', order.id, { revision: order.revision });
+    return issued;
+}
+
 export function orders(s: State, a: Actor, op: string, b: Data, issuingGroup = false): Data | undefined {
     if (op === 'need-date-edit') return changeNeedDate(s,a,b);
+    if (op === 'po-generation-combine') return allocateOrder(s, a, orderAllocations(s, a, b.selections), true);
     if (op === 'convert') {
         let r = get(s, 'request', b.id);
+        if (ordersForRequest(s, r.id).some(order => order.sourceRequests)) {
+            requirePermission(s, a, 'po.convert', r);
+            requireThat(r.revision === b.revision && !b.conversionEdits, 'Remaining lines retain their exact approved revision and terms', 409);
+            return allocateOrder(s, a, [{ request: r, lines: unallocatedLines(s, r) }], b.issue === true);
+        }
         requireEntityPurchase(s,r);
         requirePermission(s, a, 'po.convert', r);
         requireThat(r.revision === b.revision && r.status === 'approved' && !r.imported, 'Exact current revision must have native approval', 409);
@@ -54,12 +107,8 @@ export function orders(s: State, a: Actor, op: string, b: Data, issuingGroup = f
         for(const face of supplierGroupFaces(r)) {
         const approval=currentDecision(s,r);
         const conversionVariance = r.buyerConversion ? {...r.buyerConversion, approvalRenewed:r.buyerConversion.routing!=='carried'} : undefined;
-        const id = uid();
-        const prefix = r.entitySnapshot?.prefix ?? 'PO';
-        let sequence = all(s, 'order').filter(order=>entityId(order)===entityId(r)).reduce((n, o) => Math.max(n, o.sequence || 0), 0) + 1;
-        const occupied = new Set(all(s, 'order').map(order => order.number));
-        while (occupied.has(`${prefix}-${String(sequence).padStart(6, '0')}`)) sequence++;
-        const o = { id, sequence, documentProfile: poProfileSnapshot(s, face, a), ...(r.poDetails ? { poDetails: structuredClone(r.poDetails) } : {}), ...(r.entity ? { entity: r.entity, entitySnapshot:structuredClone(r.entitySnapshot) } : {}), location: r.location, costCentre: r.costCentre, approvalActor:approval.actor,approvalVersion:approval.operatorVersion,...(approval.chainProofs ? {approvalProofs:approval.chainProofs} : {}), number: `${prefix}-${String(sequence).padStart(6, '0')}`, request: r.id, policy:r.policy, revision: r.revision, supplier: face.supplier, supplierSnapshot: structuredClone(face.supplierSnapshot), ...(face.supplierGroup ? {supplierGroup:face.supplierGroup}: {}), currency: r.currency, lines: face.lines.map((l: Data) => ({ ...l, sourceLine: l.id })), freightMinor: face.freightMinor, taxMinor: face.taxMinor, totalMinor: face.totalMinor, terms: r.terms, needDate: r.needDate, status: 'prepared', generatedAt: new Date().toISOString(), issuedAt: null, ...(conversionVariance ? { conversionVariance } : {}), ...(face.charges ? {charges:structuredClone(face.charges),otherChargesMinor:face.otherChargesMinor??0} : {}) };
+        const { id, number, sequence } = nextOrderNumber(s, r);
+        const o = { id, sequence, documentProfile: poProfileSnapshot(s, face, a), ...(r.poDetails ? { poDetails: structuredClone(r.poDetails) } : {}), ...(r.entity ? { entity: r.entity, entitySnapshot:structuredClone(r.entitySnapshot) } : {}), location: r.location, costCentre: r.costCentre, approvalActor:approval.actor,approvalVersion:approval.operatorVersion,...(approval.chainProofs ? {approvalProofs:approval.chainProofs} : {}), number, request: r.id, policy:r.policy, revision: r.revision, supplier: face.supplier, supplierSnapshot: structuredClone(face.supplierSnapshot), ...(face.supplierGroup ? {supplierGroup:face.supplierGroup}: {}), currency: r.currency, lines: face.lines.map((l: Data) => ({ ...l, sourceLine: l.id })), freightMinor: face.freightMinor, taxMinor: face.taxMinor, totalMinor: face.totalMinor, terms: r.terms, needDate: r.needDate, status: 'prepared', generatedAt: new Date().toISOString(), issuedAt: null, ...(conversionVariance ? { conversionVariance } : {}), ...(face.charges ? {charges:structuredClone(face.charges),otherChargesMinor:face.otherChargesMinor??0} : {}) };
         for (const field of ['budgetDisposition','glAccount','intakeForm','intakeFormVersion','intakeFormSnapshot','answers','customFields']) if (r[field] !== undefined) (o as Data)[field] = structuredClone(r[field]);
         if (r.cancellation) (o as Data).cancellation = structuredClone(r.cancellation);
         if (r.adoptedDisposition) (o as Data).adoptedDisposition = structuredClone(r.adoptedDisposition);
@@ -74,6 +123,17 @@ export function orders(s: State, a: Actor, op: string, b: Data, issuingGroup = f
     }
     if (op === 'issue') {
         const o = get(s, 'order', b.id), r = get(s, 'request', o.request);
+        if (o.sourceRequests) {
+            requireThat(o.status === 'prepared' && b.revision === o.revision, 'PO document or authority is stale', 409);
+            requirePermission(s, a, 'po.issue', o);
+            for (const source of o.sourceRequests) {
+                const request = get(s, 'request', source.request);
+                requirePermission(s, a, 'po.issue', request);
+                requireThat(request.revision === source.revision, 'Approved source revision changed', 409);
+                requireAllocationApproval(s, request);
+            }
+            return issueAllocatedOrder(s, a, o, text(b.reason, 'Issue confirmation'));
+        }
         requireEntityPurchase(s,r); requireEntityPurchase(s,o);
         requireThat(entityId(o)===entityId(r), 'PO entity differs from its approved request',409);
         if(o.supplierGroup && !issuingGroup) {
@@ -130,7 +190,7 @@ export function discrepancies(s: State) {
         || (a.at ?? '').localeCompare(b.at ?? '') || a.id.localeCompare(b.id)), orders = all(s, 'order');
     return invoices.flatMap((i, index) => (i.depositKind === 'deposit' ? [] : i.allocations).map((x: Data) => {
         const o = get(s, 'order', i.order), l = o.lines.find((l: Data) => l.id === x.line);
-        const lineage = orders.filter(p => p.request === o.request && operationalOrder(s, p) && p.lines.some((z: Data) => z.id === l.id));
+        const lineage = orders.filter(p => sameOrderLineage(o, p) && operationalOrder(s, p) && p.lines.some((z: Data) => z.id === l.id));
         const current = lineage.reduce((latest, p) => p.revision > latest.revision ? p : latest, o);
         const currentLine = current.lines.find((z: Data) => z.id === l.id);
         const orderIds = new Set(lineage.map(p => p.id));

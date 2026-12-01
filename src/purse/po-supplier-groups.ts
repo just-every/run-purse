@@ -12,7 +12,7 @@ export const hasSupplierGroups = (request: Data) => new Set(request.lines.map((l
 
 /** Stable source-line order and first-allocation remainder cents keep supplied
  * charges exact. No group invents a tax rate or changes the approved currency. */
-function supplierChargeParts(request: Data) {
+export function supplierChargeParts(request: Data) {
     const charges: Data[] = request.charges ?? [
         ...(request.freightMinor ? [{ id: 'freight', kind: 'freight', description: 'Freight', amountMinor: request.freightMinor }] : []),
         ...(request.taxMinor ? [{ id: 'tax', kind: 'tax', description: 'Supplied tax', amountMinor: request.taxMinor }] : []),

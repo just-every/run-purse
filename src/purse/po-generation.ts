@@ -1,3 +1,5 @@
+import { allocationGroupKey, combinableRequest } from './combined-orders';
+import { ordersForRequest, unallocatedLines } from './order-sources';
 import { entityId } from './entities';
 import {supplier as activeSupplier} from './admin';
 import { lapsedSupplierDocuments } from './supplier-documents';
@@ -22,8 +24,9 @@ export function generationRule(s: State, request: Data): Data | undefined {
 }
 export function generationReadiness(s: State, request: Data, policy = generationRule(s,request), recheck = false): Data {
     requireThat(request.status === 'approved' && !request.imported,'Exact native approved request required',409);
-    const existing = all(s,'order').find(o => o.request === request.id && o.revision === request.revision);
+    const existing = ordersForRequest(s, request.id).find(order => order.sourceRequests || order.revision === request.revision);
     if (existing && !recheck) {
+        if (existing.sourceRequests) return {status:'generated',order:existing.id,reason:'Selected lines allocated to a purchase order'};
         if(entityId(request)!=='main') return {status:'generated',order:existing.id,reason:'Native entity PO generated manually; supplier sending is unavailable'};
         const send=all(s,'orderSend').find(event=>event.order===existing.id);
         let reason='Buyer consent required to send this exact PO and supplier contact';
@@ -85,7 +88,9 @@ export function poGenerationQueue(s: State): Data[] {
         catch(error) { if (!(error instanceof Fault)) throw error;status={status:'held',reason:error.message}; }
         const event=s.get('poGenerationEvent:'+request.id+':'+request.revision)?.value;
         if (status.status === 'ready' && event?.status === 'held' && event.policy === policy?.id && event.policyVersion === policy?.version) status={status:'held',reason:event.reason};
-        return {id:request.id+':'+request.revision,request:request.id,entity:request.entity,revision:request.revision,title:request.title,supplier:request.supplier,currency:request.currency,totalMinor:request.totalMinor,...status,policy:policy?.id??null,policyVersion:policy?.version??null};
+        const available = unallocatedLines(s, request);
+        const selectable = combinableRequest(request) && !ordersForRequest(s, request.id).some(order => !order.sourceRequests) ? available : [];
+        return {available: available.length, combineKey: allocationGroupKey(request), terms: request.terms, selectable: selectable.map(line => ({id:line.id,description:line.description,quantity:line.quantity,totalMinor:line.totalMinor})), id:request.id+':'+request.revision,request:request.id,entity:request.entity,revision:request.revision,title:request.title,supplier:request.supplier,currency:request.currency,totalMinor:request.totalMinor,...status,policy:policy?.id??null,policyVersion:policy?.version??null};
     });
 }
 export function poGeneration(s: State,a: Actor,op: string,b: Data): Data | undefined {
@@ -104,7 +109,7 @@ export function poGeneration(s: State,a: Actor,op: string,b: Data): Data | undef
     requireThat(b.version === (previous?.version ?? 0),'Generation policy changed; reload',409);
     requireThat(typeof b.enabled === 'boolean','Choose automatic generation or manual review');
     requireThat(!b.enabled || b.consent === true,'Explicit owner consent to internal automatic PO generation is required');
-    requireThat(b.combineDaily !== true,'Daily combined POs require source-allocation support and remain unavailable',409);
+    requireThat(b.combineDaily !== true,'Daily combination is unavailable. Select approved lines in Procure.',409);
     const sendEnabled=b.sendEnabled===true;
     let sendRecipient:string|undefined,sendContext:string|undefined;
     if(sendEnabled) {
