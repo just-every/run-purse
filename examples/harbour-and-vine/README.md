@@ -38,9 +38,10 @@ Use [purchasing.json](purchasing.json) as the source for these Settings values.
    addresses for the local personas. Open each persona using
    `rer dev --as requester`, `rer dev --as approver` or `rer dev --as buyer`.
    Use separate browser profiles when switching between the owner and staff.
-3. Under **Category forms**, publish **Cellar restock**, purchase type **Goods**.
+3. Under **Category forms**, create **Cellar restock**, purchase type **Goods**.
    Set the default category to **Cellar stock**, currency to **AUD**, location
    to **Fitzroy**, cost centre to **Beverage** and project to **Core range**.
+   Select **Publish for requesters** and click **Publish category form**.
    A South Melbourne requester selects their venue on the same form.
 4. Under **Approval policies**, save **Cellar stock budget** for AUD, category
    **Cellar stock**, project **Core range** and department **Beverage**. Set
@@ -48,9 +49,11 @@ Use [purchasing.json](purchasing.json) as the source for these Settings values.
    `6000.00`. Enter Elliot's address in **Additional approvers** and
    `750.00` in **Additional approval threshold**. Finance reviews orders at
    AUD 750.00 and above after the manager approves.
-5. In **Suppliers**, save an approved wine supplier for the two venues. The
-   example's supplier details are fictional. The automated local test uses the
-   repository's synthetic screening fixture.
+5. In **Suppliers**, save **Yarra Ridge Wine Distribution** as **preferred**
+   with the reason in `purchasing.json`. The running app retrieves a public
+   screening list and requires a cleared result before the supplier can be
+   selected. The automated local test uses the repository's synthetic list
+   so it can run without that network request.
 
 ## Walk through the change
 
@@ -59,9 +62,9 @@ Use [purchasing.json](purchasing.json) as the source for these Settings values.
   **Coding and cost split** shows **Cellar stock**. Create the draft and check
   the category on the request card. Use **Search → Coding or project → Cellar stock**
   with record type **Requests** to find it again.
-- Submit two restocks totalling AUD 749.99 and AUD 750.00. Maya approves each
-  exact revision. The first becomes approved. The second stays pending until
-  Elliot approves it.
+- Submit a Fitzroy restock totalling AUD 749.99 and a South Melbourne restock
+  totalling AUD 750.00. Maya approves each exact revision. The first becomes
+  approved. The second stays pending until Elliot approves it.
 - As owner, open **Reports → Spend and commitments**. Filter and group by
   **Category**, choose **Cellar stock**, and leave the date range open or
   include both need dates. Apply the filter, save the current view, and

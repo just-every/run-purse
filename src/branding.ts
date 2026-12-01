@@ -9,17 +9,19 @@ const branding: Branding = typeof __PURSE_BRANDING__ === 'undefined' ? defaults 
 export default branding;
 
 export const requestPrompt = branding.requestPrompt || `Ask ${branding.name} for something to buy`;
-const customColor = branding.primaryColor.toLowerCase() !== defaults.primaryColor;
+// Compare to the shipped stylesheet, since a fork may edit the JSON defaults.
+const customColor = branding.primaryColor.toLowerCase() !== '#0067db';
 export const themePath = customColor ? '/purse-theme.css' : '/rer-theme.css';
 
 export function brandingStyles(request: Request) {
     if (!customColor || new URL(request.url).pathname !== themePath || !['GET', 'HEAD'].includes(request.method)) return null;
     const color = branding.primaryColor;
-    const readable = ink(color) === '#ffffff' ? color : `color-mix(in srgb, ${color} 55%, black)`;
+    const text = ink(color);
+    const readable = text === '#ffffff' ? color : `color-mix(in srgb, ${color} 45%, black)`;
     const css = `@import url("/rer-theme.css");
 :root {
   --rer-accent: ${color};
-  --rer-accent-text: ${ink(color)};
+  --rer-accent-text: ${text};
   --rer-link: ${readable};
   --rer-focus: ${readable};
   --purse-blue: ${readable};

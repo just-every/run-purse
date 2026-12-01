@@ -84,7 +84,7 @@
       "executable": false
     },
     ".gitignore": {
-      "sha256": "589f4e620a13c33145b69782f1dfd2acce8a007fb1823a1ec959b08a29f432c2",
+      "sha256": "f0d16b62e800a16e5d04d101bdff31de9e453d6bba94dcd610a19a1f046d5cf8",
       "executable": false
     },
     ".node-version": {
@@ -108,7 +108,7 @@
       "executable": false
     },
     "AGENTS.md": {
-      "sha256": "3de1f0c9dc91abbd32848507d3d0f6f88f23aeb1e85ac9d7dd3aa8d53b4137fe",
+      "sha256": "ea2870ecbf40483c5e533df9c82def2ce5736c6519278f673c622a5e0a38ed8d",
       "executable": false
     },
     "API.md": {
@@ -208,7 +208,7 @@
       "executable": false
     },
     "examples/harbour-and-vine/journey.test.mjs": {
-      "sha256": "34dbd93e40277d70cdf742933d3fe8c5e0b3e826f582efeb52e2458f5f899af7",
+      "sha256": "fc318ddb60f483b78469b2dce23086314c038d6e0ff5c585ae9328eb5639ae2c",
       "executable": false
     },
     "examples/harbour-and-vine/purchasing.json": {
@@ -216,7 +216,7 @@
       "executable": false
     },
     "examples/harbour-and-vine/README.md": {
-      "sha256": "4ccc5f2768ab00fc644893edc934b8f9ef16ddb0fa3d5f98f2c14d2bfbdd05b6",
+      "sha256": "c1afc57f67ab8b6fba8d433edad5292d33f5c1291923b826898d467eced27aa1",
       "executable": false
     },
     "IMPORTING.md": {
@@ -432,7 +432,7 @@
       "executable": false
     },
     "ONBOARDING.md": {
-      "sha256": "7b06894236f785ef404a2ab8593b89a74c912c08214f4555e5abb74083b03736",
+      "sha256": "8ee96b3905c43f56cd2fcac750b154954ec24e15699364398711fa45eccf0f7e",
       "executable": false
     },
     "OPERATIONS.json": {
@@ -444,7 +444,7 @@
       "executable": false
     },
     "package.json": {
-      "sha256": "41638986e0a84f91c40e0888727b14506dcf6802dc13f850b3635d75e491d4c5",
+      "sha256": "35ce49a3d698bb43b27fd63a2e7d9ea0168bb2c5dac6e5f892c21dbb3325ae23",
       "executable": false
     },
     "packaging.json": {
@@ -964,7 +964,7 @@
       "executable": false
     },
     "scripts/installer/branding.mjs": {
-      "sha256": "50677ae545b36968177130df9e3e8c5129ec329e4e6083ff4c4c6b646c457926",
+      "sha256": "65aaa75dd75aceb3d157d9b6860a34d37813023ba1b51c843cfdbd81de2397c5",
       "executable": false
     },
     "scripts/installer/local.mjs": {
@@ -1392,7 +1392,7 @@
       "executable": false
     },
     "src/branding.ts": {
-      "sha256": "0bb2324caaaae1968e182f80f7b3a2b11fc7fe06427eb03bf09e82a43131c296",
+      "sha256": "9098a54d88f11dc4ace5feee9873a78253a5cdfbc4e79b536214eeb641878cf9",
       "executable": false
     },
     "src/client.tsx": {
@@ -5471,6 +5471,10 @@
       "sha256": "08bd7bf8ca262b0f17a6531883bea9dd25767562218ef49bc03662984c26b9f3",
       "executable": false
     },
+    "tests/branding.test.mjs": {
+      "sha256": "9ba02e8296f803b49b3b525c8a76c411afc03178b2a77ea4777b74ef5c74c889",
+      "executable": false
+    },
     "tests/browser-access-flows.mjs": {
       "sha256": "b17ff33d7eee541e168084fa338ba98520c85c7e901afb29458e96bad51faabd",
       "executable": false
@@ -6160,7 +6164,7 @@
       "executable": false
     },
     "tests/runtime.mjs": {
-      "sha256": "0babc7864a75e3b6b5dfaceecfa728ab2f91812440b9832e1737df1d82c53213",
+      "sha256": "7fb14323a4050ad00048eac8c7c35dafe96b6dd89d7c1b6a0cf131a665432999",
       "executable": false
     },
     "tests/saml-fixture.mjs": {

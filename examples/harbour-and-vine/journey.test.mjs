@@ -7,7 +7,11 @@ import config from './purchasing.json' with { type: 'json' };
 test('Harbour & Vine restock defaults survive listing, search, approval and report export', async t => {
     const h = await harness();
     t.after(() => h.close());
-    await h.command('business', config.business);
+    const business = await h.command('business', config.business);
+    assert.equal(business.name, config.business.name);
+    assert.equal(business.timezone, config.business.timezone);
+    assert.deepEqual(business.currencies, ['AUD']);
+    assert.deepEqual(business.locations, config.business.locations);
     const people = {};
     for (const [role, { email, roles }] of Object.entries(config.members)) {
         people[role] = await h.member(email, roles);
@@ -17,23 +21,23 @@ test('Harbour & Vine restock defaults survive listing, search, approval and repo
     const supplier = await h.command('supplier', config.supplier);
     const category = config.form.defaults.category;
 
-    async function restock(title, unitAmount) {
+    async function restock(title, unitAmount, location) {
         const draft = await h.command('intake-draft', { fields: {
             intakeForm: form.id, title, supplier: supplier.id, needDate: '2027-01-08',
+            ...(location ? { location } : {}),
             freightAmount: '0', taxAmount: '0', terms: 'Net 14',
             lines: [{ description: 'Yarra Valley Pinot Noir, case of six', quantity: '1', unitAmount }],
         } }, people.requester);
         return h.command('intake-complete', { id: draft.id, version: draft.version, consent: true }, people.requester);
     }
     const routine = await restock('Friday stock top-up', '749.99');
-    const larger = await restock('Weekend stock top-up', '750.00');
+    const larger = await restock('Weekend stock top-up', '750.00', 'South Melbourne');
 
     const listed = (await h.state(people.requester)).data.request;
     assert.equal(listed.length, 2);
-    for (const request of listed) {
-        assert.equal(request.location, config.form.defaults.location);
-        assert.equal(request.lines[0].category, category);
-    }
+    assert.equal(listed.find(row => row.id === routine.id).location, config.form.defaults.location);
+    assert.equal(listed.find(row => row.id === larger.id).location, 'South Melbourne');
+    assert.ok(listed.every(row => row.lines[0].category === category));
     const query = new URLSearchParams({ kind: 'request', coding: category });
     const found = await h.send('/api/purse/search?' + query, undefined, people.requester);
     assert.equal(found.status, 200);

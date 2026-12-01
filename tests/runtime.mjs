@@ -47,7 +47,12 @@ try {
   assert.ok(themePath, 'The installed lobby links its brand stylesheet')
   const theme = await fetch(origin + themePath)
   assert.equal(theme.status, 200)
-  assert.ok((await theme.text()).toLowerCase().includes(branding.primaryColor.toLowerCase()))
+  assert.match(await theme.text(), new RegExp(`--rer-accent:\\s*${branding.primaryColor}\\s*;`, 'i'))
+  const signIn = await fetch(origin + '/signin')
+  assert.equal(signIn.status, 200)
+  const signInHtml = await signIn.text()
+  assert.ok(signInHtml.includes(`data-rer-name>${name}</span>`))
+  assert.ok(signInHtml.includes(`rel="stylesheet" href="${themePath}"`))
   for (const path of ['/missing', '/health/extra', '/api', '/api/missing']) {
     assert.equal((await fetch(`${origin}${path}`)).status, 404, path)
   }

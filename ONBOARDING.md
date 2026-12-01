@@ -20,16 +20,18 @@ The Purse edition owns:
 
 ## Installation branding
 
-Use `APP_NAME`, `PRIMARY_COLOR` (a six-digit hex colour) and optional
-`REQUEST_PROMPT` in the setup prompt or in a private JSON answers file.
+Set `APP_NAME`, `PRIMARY_COLOR` (a six-digit hex colour) and optional
+`REQUEST_PROMPT` with `rer setup --answers PATH` using a private JSON file.
+Use an empty string to reset the request wording to its default.
 See the [example answers](examples/harbour-and-vine/branding.json).
 The setup adapter saves just these public presentation values to the
-gitignored `.seed/branding.json` before the build. Vite uses them in dev and
+gitignored `.purse-branding.json` before the build. Vite uses them in dev and
 build output. An installation without those saved values uses the defaults
 in `src/branding.json`. The old tracked branding file remains a supported
-source of defaults for existing forks. An installation backup preserves
-purchasing data. Keep the branding answers separately and supply them on
-setup after a restore.
+source of defaults for existing forks. Reset retains this branding in the
+checkout. An installation backup preserves purchasing data and excludes
+checkout branding. Keep the branding answers separately and supply them on
+setup in the destination checkout.
 
 The name appears in the lobby, sign-in and workspace and in supplier
 web forms. The request wording applies to the Requests shortcut and composer.
