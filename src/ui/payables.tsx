@@ -14,12 +14,14 @@ function UseTaxReview({ data, mutate }: { data: D; mutate: (op: string, b: D) =>
                 return <section className="invoice" key={invoice.id}>
                     <h4>{invoice.reference} · {order?.number} · {money(invoice.totalMinor, invoice.currency)}</h4>
                     {invoice.allocations.map((allocation: D) => {
-                        const line = order?.lines.find((line: D) => line.id === allocation.line);
+                        const position = order?.lines.findIndex((line: D) => line.id === allocation.line) ?? -1;
+                        const line = order?.lines[position];
                         const shipTo = line?.shipTo || order?.documentProfile?.shipTo?.address;
                         const review = invoice.useTaxReviews?.find((review: D) => review.line === allocation.line);
                         const input = { invoice: invoice.id, line: allocation.line, version: invoice.useTaxVersion ?? 0 };
                         return <section key={allocation.line} aria-label={line?.description ?? allocation.line}>
                             <h5>{line?.description ?? allocation.line}</h5>
+                            <p>{position >= 0 && <>PO line {position + 1} · </>}Quantity {allocation.quantity} · {money(allocation.amountMinor, invoice.currency)}</p>
                             {shipTo && <p>PO ship-to · {shipTo}</p>}
                             {review?.accrue
                                 ? <p>Flagged for use-tax accrual · {review.jurisdiction} · {review.reason}</p>
@@ -28,7 +30,7 @@ function UseTaxReview({ data, mutate }: { data: D; mutate: (op: string, b: D) =>
                                 <Form key={review?.version ?? 0} label={review?.accrue ? 'Update use-tax flag' : 'Flag for use-tax accrual'}
                                     initial={{ ...input, accrue: true }} onSubmit={b => mutate('invoice-use-tax-review', b)}>
                                     <Field label="Ship-to jurisdiction" name="jurisdiction" defaultValue={review?.jurisdiction ?? ''}/>
-                                    <Field label="Use-tax review reason" name="reason" defaultValue={review?.reason ?? ''}/>
+                                    <Field label="Use-tax review reason" name="reason" defaultValue={review?.accrue ? review.reason : ''}/>
                                 </Form>
                                 {review?.accrue && <Form key={'clear-' + review.version} label="Clear use-tax flag"
                                     initial={{ ...input, accrue: false }} onSubmit={b => mutate('invoice-use-tax-review', b)}>

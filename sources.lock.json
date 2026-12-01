@@ -5076,7 +5076,7 @@
       "executable": false
     },
     "src/ui/payables.tsx": {
-      "sha256": "3cadc769a1c04782184532f91c8bf0e08cef9957e7b45e77d662cbabb357c7e4",
+      "sha256": "4ededcb03738fc96f927ca2aab6fe1612f3f05549687ff1c20bf273e7de0fbd7",
       "executable": false
     },
     "src/ui/pending-header-edit.tsx": {
@@ -5636,7 +5636,7 @@
       "executable": false
     },
     "tests/browser-payables.mjs": {
-      "sha256": "c5040229b34dbec257543eb431023b57b46d096e7c33249b515c724b1485040f",
+      "sha256": "8be2701812f83cb9a9da1f6e3237bbc4127379eba7be22233a62d2995d5953e9",
       "executable": false
     },
     "tests/browser-performance-report.mjs": {

@@ -45,6 +45,8 @@ export async function payablesJourney(browser,root,origin,width,evidence){
   const reviewedInvoice=taxPanel.getByRole('heading',{name:`${reference} · ${o.number} · $600.00`,exact:true}).locator('..');
   const taxable=reviewedInvoice.getByRole('region',{name:'Safety harness',exact:true});
   const exempt=reviewedInvoice.getByRole('region',{name:'Exempt training kit',exact:true});
+  await taxable.getByText('PO line 1 · Quantity 5 · $500.00',{exact:true}).waitFor();
+  await exempt.getByText('PO line 2 · Quantity 1 · $100.00',{exact:true}).waitFor();
   await taxable.getByText('PO ship-to · 42 Mesa Road, Denver CO 80202',{exact:true}).waitFor();
   await taxable.getByText('Review this line',{exact:true}).click();
   const jurisdiction='Denver, CO',reason='Taxable safety equipment shipped to Denver with zero supplier tax';
