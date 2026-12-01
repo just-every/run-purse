@@ -59,10 +59,20 @@ signed in as the owner. Local mail is silently suppressed. Stop `dev` with
 `rer dev --stop` or Ctrl-C, and stop `preview` with
 `rer preview --stop` before build or verification.
 
-Use `rer check --profile first-party` for a quick declaration check,
-`rer verify` for full verification and `rer describe` for available commands.
-Read `RUN-LOCALLY.md` for the backup-before-reset sequence, private state and
-the separate deployment procedure.
+Run `rer check --profile first-party` for a quick declaration check.
+Use these commands from the checkout root:
+
+```sh
+rer verify
+rer reset --yes
+rer export --output exports/installation.rer
+rer import --input exports/installation.rer --yes
+rer deploy
+rer describe
+```
+
+Read `RUN-LOCALLY.md` for the backup-before-reset sequence, import into an
+empty installation, private state and the separate deployment procedure.
 
 `pnpm typecheck` and `rer verify` use checkout-local, gitignored
 `.cache/typecheck.tsbuildinfo`; deleting it forces a full check, while

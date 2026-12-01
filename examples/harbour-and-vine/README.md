@@ -22,8 +22,8 @@ In a [Linux container without a child-reaping init](../../RUN-LOCALLY.md#linux-c
 prefix the setup command with `python3 scripts/run-with-child-reaper.py`.
 Open the private owner link on the machine running Purse and complete
 `/setup`. The lobby, sign-in and workspace show **Harbour & Vine**. The
-installation accent is shiraz `#732448`. In Requests, the shortcut and
-composer say **Request stock or venue supplies**.
+installation accent is shiraz `#732448`. After you save the business settings
+below, the Requests shortcut and composer say **Request stock or venue supplies**.
 
 ## Configure purchasing as owner
 
