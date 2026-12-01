@@ -16,14 +16,15 @@ export function Field({ label, name = label, defaultValue = '', type = 'text', r
     }[];
 }) { return <label className={type === 'textarea' ? 'field field-wide' : 'field'}>{label}{options ? <select aria-label={label} name={name} defaultValue={defaultValue} required={required}><option value="">Choose…</option>{options.map(x => <option key={x.value} value={x.value}>{x.label}</option>)}</select> : type === 'textarea' ? <textarea aria-label={label} name={name} defaultValue={defaultValue} required={required}/> : <input aria-label={label} name={name} type={type} defaultValue={defaultValue} required={required} step={type === 'number' ? '1' : undefined}/>}</label>; }
 /** A record form: quiet labels over thin fields, the blue primary action at its end, and its error beside the action. */
-export function Form({ children, onSubmit, label = 'Save', initial = {}, className = '', tooltip }: {
+export function Form({ children, onSubmit, onChange, label = 'Save', initial = {}, className = '', tooltip }: {
     children: ReactNode;
     onSubmit: (b: D) => Promise<any>;
+    onChange?: () => void;
     label?: string;
     tooltip?: string;
     initial?: D;
     className?: string;
-}) { const [busy, setBusy] = useState(false), [error, setError] = useState(''); return <form className={`record-form ${className}`.trim()} onSubmit={async (e) => { e.preventDefault(); const form = e.currentTarget; setBusy(true); setError(''); try {
+}) { const [busy, setBusy] = useState(false), [error, setError] = useState(''); return <form className={`record-form ${className}`.trim()} onChange={onChange} onSubmit={async (e) => { e.preventDefault(); const form = e.currentTarget; setBusy(true); setError(''); try {
     await onSubmit({ ...initial, ...Object.fromEntries(new FormData(form)) });
 }
 catch (error) {

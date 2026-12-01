@@ -4,6 +4,7 @@ import { targets } from './import-target';
 import { historicalReport } from './procurify-lines';
 import { coupaNamespace, coupaSupplierConflicts, coupaSupplierFormat, coupaSupplierSource } from './coupa-supplier-import';
 import { mappedSource } from './import-mapping';
+import { reviewVendorSources, vendorOriginalOnly } from './procurify-vendors';
 import { authority } from './store';
 import { ensureSearchStorage } from './search-storage';
 import { claimImport, importAuthorization, findImportJob } from './import-custody';
@@ -14,18 +15,22 @@ export async function imports(db: D1Database, s: State, a: Actor, op: string, b:
     if (['commit', 'resume', 'undo'].includes(op)) await ensureSearchStorage(db);
     const context = (version: string, namespace = 'procurify'): D1ImportContext => ({ destination: 'main', reversalPolicy:'preserve-conflicts', namespace, mappingVersion: version, storage: { database: db as any, targets }, authorization: { principalId: a.id, predicate: () => authority(a, true) }, batchSize: 20, maxBatches: 2 });
     if (op === 'preview' || op === 'commit') {
-        requireThat(b.format === undefined || b.format === coupaSupplierFormat, 'Unknown import format');
         const coupa = b.format === coupaSupplierFormat;
         const { source, mapping, report } = coupa ? coupaSupplierSource(s, b) : mappedSource(s, b);
-        const ctx = context(mapping.version, coupa ? coupaNamespace : 'procurify'), plan = await planD1Import(source, mapping, ctx);
+        const vendorReview = b.format === 'procurify-vendors' ? await reviewVendorSources(db, s, source, mapping) : null;
+        const ctx = context(mapping.version, coupa ? coupaNamespace : 'procurify');
+        const plan = await planD1Import(source, vendorReview?.mapping ?? mapping, ctx);
         if (coupa) report.unresolved.push(...await coupaSupplierConflicts(db, plan));
+        const reviewReport = vendorReview
+            ? { ...report, vendor: { previouslyImported: vendorReview.previouslyImported, originalOnly: vendorOriginalOnly } }
+            : report;
         if (op === 'preview')
-            return { plan: { ...plan, entries: plan.entries.map(entry => ({ ...entry, effects: entry.effects.map(effect => ({ ...effect, value: effect.targetKind === 'supplier' ? supplierPublicValue(effect.value as Data) : effect.value })) })) }, report };
+            return { plan: { ...plan, entries: plan.entries.map(entry => ({ ...entry, effects: entry.effects.map(effect => ({ ...effect, value: effect.targetKind === 'supplier' ? supplierPublicValue(effect.value as Data) : effect.value })) })) }, report: reviewReport };
         requireThat(report.unresolved.length === 0 && plan.counts.rejected === 0,
             coupa && report.unresolved.length ? report.unresolved[0] : 'Resolve import errors first', 409);
         requireThat(b.fingerprint === plan.fingerprint, 'Preview changed; review these exact bytes and mapping again', 409);
         const job = await createD1ImportJob(plan, { ...ctx, reviewedFingerprint: b.fingerprint, operationKey: b.operationKey || b.fingerprint });
-        return { job: await applyD1ImportBatches(job.id, ctx), report };
+        return { job: await applyD1ImportBatches(job.id, ctx), report: reviewReport };
     }
     requireThat(typeof b.id === 'string' && typeof b.mappingVersion === 'string', 'Job and mapping version required');
     if (op === 'claim') return claimImport(db, a, b);

@@ -1,6 +1,39 @@
 # Moving purchasing history into Purse
 
-This first kit accepts the documented CSV shape in `public/fixtures/procurify-shape.csv`. It is fixture-qualified, not a tested Procurify export adapter: the owner has not supplied an actual export. Preserve the original vendor archive outside Purse as well.
+Preserve the original vendor archive outside Purse as well.
+
+## Procurify Vendors CSV
+
+In Procurify, open **Procure → Vendors → Export CSV**. In Purse, sign in as
+the owner, open **Imports**, select **Procurify Vendors CSV** and upload the
+downloaded UTF-8 file. Click **Preview without writes**, check the supplier
+counts and potential matches, then click **Commit reviewed batch**. Suppliers
+appear in the register pending review. Use **Resume / refresh** if the batch
+has more rows to apply. To retrieve the uploaded file, open the batch under
+**Retained import batches** and use its download button. If the export exceeds
+300 rows or 1 MB, split it at CSV record boundaries, keep the header in each
+file, and review each file in turn.
+[Procurify Vendors export instructions](https://success.procurify.com/en/articles/9001642-how-to-access-the-list-of-all-existing-vendors)
+
+Purse maps Name and the six address columns, uses Phone 1 (or Phone 2 if empty)
+as the supplier phone, and creates a contact from Email and Contact, using Name
+when Contact is blank. Preview lists Fax, Comment, Url, Payment Terms, Shipping
+Terms and Ship Via as source-only fields. The original also keeps both phone
+numbers, any contact name without an email, and the exact values of all mapped
+columns. The Vendors export has no date or status columns.
+
+Exact External ID identifies a supplier across batches, with exact Name as the
+fallback for blank IDs. Identical repeated rows count once. Preview counts
+unchanged vendors already imported and flags changed source rows or suppliers
+edited in Purse. Remove those rows from this batch and reconcile changes in the
+supplier register. Check possible matches before importing a later export if an
+External ID was added or a vendor without an ID changed names. The test fixture
+uses Procurify's published layout and synthetic supplier data.
+
+## Mapped historical CSV
+
+The historical import accepts the synthetic layouts in
+`public/fixtures/procurify-shape.csv` and `public/fixtures/procurify-multiline.csv`.
 
 Before moving a department:
 
@@ -15,7 +48,7 @@ Before moving a department:
 
 The original documented shape keeps one line per historical request or order record. The multi-line extension below preserves that path. Source keys and reference fields are exact strings, including leading and trailing whitespace, scoped by source kind under `procurify`; duplicate records must agree. CSV quoting is strict: a closing quote must be followed by a delimiter, row end or end of file; malformed quotes are refused before a plan is created. A changed record under the same source key is a conflict, not a silent overwrite. Dates and original statuses remain in original custody and mapping decisions. `code` records retain their source identity and code type; owners review them before configuring native business codes. Attachments are reported missing and must be uploaded against the appropriate native record. No supplier messages, native approvals, invoice posting or payments occur on import.
 
-The complete owner-export checklist, supplier acceptance, actual Procurify export normalization and operating-cost comparison remain pilot evidence obligations. To move supplier profiles from Coupa, see [Bring suppliers from Coupa](docs/move-in.md#bring-suppliers-from-coupa). Precoro, ERPNext and Odoo kits are later work.
+The complete owner-export checklist, supplier acceptance, Procurify purchasing-history export normalization and operating-cost comparison remain pilot evidence obligations. To move supplier profiles from Coupa, see [Bring suppliers from Coupa](docs/move-in.md#bring-suppliers-from-coupa). Precoro, ERPNext and Odoo kits are later work.
 
 After restore, native accounts and sessions are new. In Imports, choose **Take
 custody of restored batch** for each batch you need to continue. Only a current
@@ -293,6 +326,6 @@ a current owner must explicitly claim batch custody before reading its originals
 resuming or undoing it. Custody grants no purchasing or member authority. Personal
 erasure removes matching source values, withdraws affected original custody and
 prevents replay of erased values; a sanitized resumed batch cannot restore them.
-Actual Procurify exports, API access, attachments, deposits, comments, travel,
+Other Procurify exports, API access, attachments, deposits, comments, travel,
 approval pools, split allocations, vendor routing, pending vendors, purchaser
 variance and item decisions retain the IMPORT-001 Gap.
