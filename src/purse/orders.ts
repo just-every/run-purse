@@ -158,7 +158,7 @@ export function discrepancies(s: State, invoiceId?: string, exact = false) {
                 priceMismatch: !service && priceMismatch,
                 closedBalance: position.closed > 0 && totalInvoiced > currentLine.q - position.closed,
                 quantityMismatch: !service && (totalInvoiced > currentLine.q && !withinQuantity(currentLine.q) ||
-                    Boolean(match && position.cancelled && totalInvoiced > currentLine.q - position.cancelled)),
+                    Boolean(match && (position.cancelled || position.closed) && totalInvoiced > currentLine.q - position.cancelled - position.closed)),
                 receiptShortfall: service ? !valueMatch : totalInvoiced > position.accepted && !withinQuantity(position.accepted),
             };
         });

@@ -11,7 +11,7 @@ function basisPoints(value: string) {
 export function InvoiceMatchSettings({ policy, mutate }: { policy: D; mutate: (op: string, b: D) => Promise<any> }) {
     return <section className="panel">
         <h3>Automatic PO invoice matching</h3>
-        <p>Applies to confirmed AP inbox invoices for issued goods POs without freight, taxes, or other charges. Price tolerance compares unit prices. Quantity tolerance applies to the ordered and received balances after earlier bills. Cash approval requires a receipt and clears only when the invoice has no unresolved holds.</p>
+        <p>Applies to confirmed AP inbox invoices for issued goods POs without freight, taxes, or other charges. Price tolerance compares unit prices. Quantity tolerance applies to the ordered and received balances after earlier bills. Purse approves a match for cash planning once a receipt is recorded and all holds have cleared.</p>
         <Form key={policy.version} label="Save invoice matching policy" onSubmit={form => mutate('invoice-match-policy', {
             version: policy.version, enabled: form.enabled === 'yes', priceBps: basisPoints(form.price),
             quantityBps: basisPoints(form.quantity), reason: form.reason,

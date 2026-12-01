@@ -284,7 +284,8 @@ test('MATCH-001 confirmed AP inbox goods bills enter cash planning once within c
         return cmd('issue', { id: order.id, revision: 1, reason: 'Issued approved PO' }, buyer);
     }
     async function capture(order, reference, options, sender = 'invoices@canyon.example.test') {
-        const mail = edge.addMail(reference, sender, [await pdf({ reference, po: order.number, tax: '0.00', ...options })]);
+        const document = await textInvoice({ reference, po: order.number, tax: '0.00', ...options });
+        const mail = edge.addMail(reference, sender, [{ ...document, bytes: Buffer.from(document.base64, 'base64') }]);
         const response = await h.mf.dispatchFetch(h.origin + '/api/purse/email-intake/inbound', signedInbound(mail.id));
         assert.equal(response.status, 202);
         let capture = (await state(buyer)).data.apInvoiceEmail.find(row => row.providerEmailId === mail.id);
@@ -297,7 +298,7 @@ test('MATCH-001 confirmed AP inbox goods bills enter cash planning once within c
         const input = { id: reading.id, version: reading.version, reviewed: true, reason: 'Checked the retained invoice against the PO',
             lines: [{ id: reading.lines[0].id, orderLine: order.lines[0].id }] };
         const confirmed = await cmd('invoice-reading-confirm', input, buyer);
-        return { invoice: confirmed.invoice, input };
+        return { invoice: confirmed.invoice, input, document };
     }
     const receive = (order, quantity, event = 'receive') => cmd('receipt', { order: order.id, line: order.lines[0].id, event, quantity, reason: 'Verified physical count' }, requester);
     const bills = async () => (await state(buyer)).data.cashRequirements.bills;
@@ -361,12 +362,7 @@ test('MATCH-001 confirmed AP inbox goods bills enter cash planning once within c
     assert.deepEqual(new Set((await bills()).map(row => row.invoice)), new Set([clean.invoice, quantity.invoice]),
         'Existing approvals retain their recorded tolerances');
 
-    const repeat = edge.inbound.get('MATCH-RISK').attachments[0];
-    const repeatOriginal = await h.mf.dispatchFetch(h.origin + '/api/purse/invoice-inbox/' +
-        (await state(buyer)).data.apInvoiceEmail.find(row => row.providerEmailId === 'MATCH-RISK').id + '/files/' + repeat.id, { headers: { cookie: buyer } });
-    assert.equal(repeatOriginal.status, 200);
-    await cmd('attachment', { kind: 'invoice', record: clean.invoice, name: repeat.filename, mediaType: repeat.content_type,
-        base64: Buffer.from(await repeatOriginal.arrayBuffer()).toString('base64') }, buyer);
+    await cmd('attachment', { kind: 'invoice', record: clean.invoice, ...risky.document }, buyer);
     assert.ok((await invoiceState(clean.invoice)).flags.some(flag => flag.code === 'duplicate-document'));
     assert.deepEqual((await bills()).map(row => row.invoice), [quantity.invoice]);
     assert.equal((await payables(clean.invoice))[0].version, 2, 'A later risk hold preserves approval provenance');

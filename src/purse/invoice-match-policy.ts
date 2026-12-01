@@ -29,7 +29,7 @@ export function invoiceMatchEvidence(s: State, invoice: Data, order: Data) {
         order.lines.some((line: Data) => line.service) || order.freightMinor || order.taxMinor || order.otherChargesMinor ||
         invoice.sourceConfirmation !== 'confirmed' || !invoice.document?.sha256) return;
     const reading = s.get('invoiceReading:' + invoice.confirmedReading)?.value;
-    if (!reading?.autoMatchAuthorized || reading.status !== 'confirmed' || reading.invoice !== invoice.id || reading.order !== order.id ||
+    if (reading?.autoMatchAuthorized !== true || reading.status !== 'confirmed' || reading.invoice !== invoice.id || reading.order !== order.id ||
         reading.erasure || reading.sourceDescriptor?.sha256 !== invoice.document.sha256 ||
         !reading.amounts || reading.amounts.freightMinor !== 0 || reading.amounts.taxMinor !== 0) return;
     const source = s.get('invoiceSource:' + reading.source)?.value;

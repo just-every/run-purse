@@ -17,24 +17,20 @@ export function approveMatchedPayables(s: State, a: Actor, op: string, result: D
     const received = op === 'receipt' && result.event === 'receive' || op === 'receipt-correction' && result.correctionDelta > 0;
     const invoices = received
         ? all(s, 'invoice').filter(invoice => invoice.order === result.order)
-        : ['invoice-reading-confirm', 'payable-terms'].includes(op) && result.invoice ? [get(s, 'invoice', result.invoice)] : [];
+        : op === 'invoice-reading-confirm' ? [get(s, 'invoice', result.invoice)] : [];
     for (const invoice of invoices) {
         const order = get(s, 'order', invoice.order), old = s.get('payable:' + invoice.id)?.value;
         if (old?.approvedAt || order.status !== 'issued' || !order.issuedAt || invoice.disputed || openInvoiceFlags(invoice).length) continue;
         const reading = invoiceMatchEvidence(s, invoice, order);
         if (!reading || receiptMatch(s, invoice) !== 'Ready for matching') continue;
+        const term = reading.terms.value ?? order.terms;
+        if (!paymentTerms.includes(term)) continue;
+        const dates = termDates(invoice.invoiceDate, term);
+        if (reading.dueDate.value !== null && reading.dueDate.value !== dates.dueDate) continue;
+        if (old && (old.invoiceDate !== dates.invoiceDate || old.term !== term)) continue;
         const at = new Date().toISOString();
-        let payable = old;
-        if (payable) {
-            if (payable.invoiceDate !== invoice.invoiceDate) continue;
-        } else {
-            const term = reading.terms.value ?? order.terms;
-            if (!paymentTerms.includes(term)) continue;
-            const dates = termDates(invoice.invoiceDate, term);
-            if (reading.dueDate.value !== null && reading.dueDate.value !== dates.dueDate) continue;
-            const terms = { ...dates, version: 1, at, actor: automaticApprover, reason: 'Terms from confirmed AP invoice or issued PO' };
-            payable = { invoice: invoice.id, ...terms, history: [terms] };
-        }
+        const terms = { ...dates, version: 1, at, actor: automaticApprover, reason: 'Terms from confirmed AP invoice or issued PO' };
+        const payable = old ?? { invoice: invoice.id, ...terms, history: [terms] };
         const automaticMatch = {
             version: policy.version, priceBps: policy.priceBps, quantityBps: policy.quantityBps,
             reading: reading.id, documentSha256: invoice.document.sha256,

@@ -23,6 +23,14 @@ export function validatePayables(all,get,check) {
    check(p.approvedAt && p.approvedBy==='automatic-po-match' && tolerances(m) &&
     i.confirmedReading===reading.id && i.id===reading.invoice && reading.autoMatchAuthorized===true &&
     m.documentSha256===reading.sourceDescriptor?.sha256 && source.apInvoiceEmail, 'payable_automatic_match');
+   const amounts=reading.amounts;
+   check(amounts?.freightMinor===0 && amounts.taxMinor===0 && Array.isArray(amounts.lines) &&
+    amounts.lines.length===i.allocations.length && i.allocations.every((allocation,index)=>{
+     const line=amounts.lines[index];
+     return line?.line===allocation.line && line.q===allocation.q && line.amountMinor===allocation.amountMinor &&
+      Number.isSafeInteger(line.unitMinor) && line.unitMinor>=0 &&
+      (BigInt(line.q)*BigInt(line.unitMinor)+500n)/1000n===BigInt(line.amountMinor);
+    }), 'payable_automatic_match_lines');
   }
  }
  for(const e of all('cashExpectation')) {

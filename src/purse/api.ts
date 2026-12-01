@@ -130,7 +130,7 @@ export async function command(s: State, a: Actor, op: string, b: Data, env?: Bin
     if (env && ['invoice-reading-confirm','invoice-risk-review','invoice-dispute','receipt','deposit-rule','deposit-evaluate'].includes(op)) await approveNativeDeposits(env,s,a);
     if (op === 'deposit-evaluate') requireThat(get(s,'invoice',b.invoice).paymentApproval,'Deposit or application is already consumed or outside the exact term',409);
     synchronizeInvoiceExceptions(s, new Date().toISOString());
-    return op === 'payable-terms' ? get(s, 'payable', result.invoice) : result;
+    return result;
 }
 api.route('/',notificationMailApi);
 api.route('/',accrualApi);
