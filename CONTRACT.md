@@ -516,7 +516,7 @@ part, "contract, not yet in code" is the target only.
 | 04 | One line split across two departments, each half checked and approved on its own budget | CODING-001, APPROVAL-001 | partly: four native request split methods and per-allocation dated budget reservations ship; per-allocation approver routing remains contract |
 | 02, 04 | POs created and sent after approval; lines from two requests combined on one PO | PO-008 | partly: `src/purse/po-generation.ts`; `tests/po-generation.test.mjs` (owner-authorized native generation, manual queue and activation resume); native manual line combination and standing-consented sending for eligible single requests |
 | 05 | A new supplier proposed in a request; the supplier fills in its own W-9, bank and insurance through a link | SUPPLIER-008, SUPPLIER-001 | partial — native proposals, sequential vendor approval, signed-out W-9 and insurance intake, and private review |
-| 05 | Bank details checked by call-back and a second approver; account name matched with Plaid | SUPPLIER-002 | contract, not yet in code |
+| 05 | Bank details checked by call-back and a second approver; account name matched with Plaid | SUPPLIER-002 | partly: `src/purse/supplier-protected.ts` and `src/ui/supplier-protected.tsx` record manual reviews for existing suppliers and hold scheduling pending account ownership verification |
 | 05 | OFAC screening and the duplicate-supplier check | SUPPLIER-007, SUPPLIER-003 | code: `src/purse/screening.ts`; `src/purse/supplier-matching.ts`; `tests/supplier-screening.test.mjs`; `tests/supplier-duplicates.test.mjs` |
 | 05 | Insurance certificate kept with its expiry | SUPPLIER-004 | code: `src/purse/supplier-documents.ts`; `tests/supplier-documents.test.mjs` |
 | 05 | EIN and bank details masked | SECURITY-001 | done |
@@ -559,8 +559,8 @@ STOCK-001, PO-010, SUPPLIER-007, SUPPLIER-005, CATALOG-001, SUPPLIER-003, SUPPLI
 | Clauses | Done | Partial | Missing | Total |
 | --- | ---: | ---: | ---: | ---: |
 | Published | 17 | 0 | 0 | 17 |
-| Target and push further | 37 | 56 | 17 | 110 |
-| All | 54 | 56 | 17 | 127 |
+| Target and push further | 37 | 57 | 16 | 110 |
+| All | 54 | 57 | 16 | 127 |
 
 | Clause | Title | Kind | Status | Evidence | Gap |
 | --- | --- | --- | --- | --- | --- |
@@ -595,7 +595,7 @@ STOCK-001, PO-010, SUPPLIER-007, SUPPLIER-005, CATALOG-001, SUPPLIER-003, SUPPLI
 | `MOBILE-001` | Responsive web requesting, approval and receiving | target | done | `src/ui/requests.tsx`; `src/ui/orders.tsx`; `tests/browser-journey.mjs`; `tests/browser.mjs` |  |
 | `MOBILE-002` | Native iOS and Android apps | target | partial | Web UPC/GTIN lookup, explicit quantity confirmation, partial balance and retained code at 1440 and 390 pixels: `tests/browser-barcode-receiving.mjs`. The browser journey sets a custom supplier part number from the request form and verifies an archive round trip keeps the complete receipts and audit events. Invalid or unmatched codes, mismatched lines, unauthorized receivers and stale confirmation create no receipt. | Native iOS and Android apps, device scanning, push and offline receiving remain open |
 | `SUPPLIER-001` | Self-service supplier onboarding | target | partial | `tests/browser-supplier-onboarding.mjs` — buyer-issued seven-day link, signed-out mobile business and signed W-9 intake, encrypted TIN, exact private COI, independent evidence review, stale duplicate evidence and replay refusals, document renewal, pending-approval holds, and archive round trip with installation-local links and encrypted TIN excluded | Automated invitation delivery, diversity certificates, repeat onboarding updates, supplier bank intake and verification, vendor approval chain and activation remain open |
-| `SUPPLIER-002` | Bank-detail change controls | target | missing |  | Bank-detail entry, call-back, second approver, Plaid verification and payment hold not built |
+| `SUPPLIER-002` | Bank-detail change controls | target | partial | `tests/supplier-invoice.test.mjs` covers the previously recorded phone and contact, independent sign-off, replacement invalidation, entity scope, audit, ordinary and encrypted archive restore, merged suppliers, and held scheduling and Pantry posting through native HTTP. `tests/browser-supplier-invoice.mjs` exercises the manual workflow and a held existing schedule at 1440 and 390 pixels. | Existing suppliers use owner-only protected bank entry with evidence and native AP review. Account ownership provider verification, activation, supplier-link intake, prior-contact email, and the verified baseline for INVOICE-003 remain open. |
 | `SUPPLIER-003` | Duplicate supplier detection | target | done | `src/purse/supplier-matching.ts`; `src/purse/supplier-identity.ts`; `src/purse/supplier-csv-custody.ts`; `src/purse/supplier-merge.ts`; `tests/supplier-duplicates.test.mjs`; `tests/browser-supplier-duplicates.mjs` |  |
 | `SUPPLIER-004` | Document expiry, compliance refresh and renewal reminders | target | done | `src/purse/supplier-documents.ts`; `src/purse/supplier-reminders.ts`; `src/purse/supplier-refresh.ts`; `tests/supplier-documents.test.mjs`; `tests/browser-supplier-documents.mjs` |  |
 | `SUPPLIER-005` | Supplier performance and issues | target | done | `tests/supplier-performance.test.mjs` SUPPLIER-005; `tests/browser-supplier-performance.mjs` at 1440/390 | Receipt-backed on-time/quality measures, distinct invoice exceptions, buyer-evidenced acknowledgment speed, currency-separated PO/invoice figures, PO-linked issues with reasoned resolution and source drill-through |

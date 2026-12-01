@@ -2,6 +2,7 @@ import type { Bindings } from '../auth.server';
 import { allowed, requirePermission } from './access';
 import { currentOrderSender } from './order-response';
 import { openInvoiceFlags } from './invoice-status';
+import { invoiceBankOwnershipHold } from './supplier-identity';
 import { requireSupplierInvoiceOrder } from './supplier-invoice';
 import { discrepancies } from './orders';
 import { all, audit, date, get, put, requireThat, text, type Actor, type Data, type State } from './types';
@@ -9,6 +10,7 @@ import { all, audit, date, get, put, requireThat, text, type Actor, type Data, t
 /** A native approval and date instruction never claims that a provider moved funds. */
 export function supplierInvoiceMatched(s: State, invoice: Data): boolean {
     if (!invoice.supplierSubmission || invoice.sourceConfirmation !== 'confirmed' || invoice.sourceValuesErased || invoice.erasure || invoice.exception || invoice.disputed || openInvoiceFlags(invoice).length) return false;
+    if (invoiceBankOwnershipHold(s, invoice)) return false;
     const source = get(s, 'supplierInvoiceSubmission', invoice.supplierSubmission);
     const attachment = all(s, 'attachment').find(file => file.record === source.source && file.sha256 === invoice.document?.sha256 && file.base64 && !file.erasure && !file.erased);
     const order = get(s, 'order', invoice.order), subtotal = order.lines.reduce((sum: number, line: Data) => sum + line.totalMinor, 0);
@@ -47,6 +49,8 @@ export async function supplierInvoiceApproval(s: State, a: Actor, op: string, b:
     }
     const invoice = get(s, 'invoice', b.invoice);
     requirePermission(s, a, 'payable.approve', invoice);
+    const bankHold = invoiceBankOwnershipHold(s, invoice);
+    requireThat(!bankHold, bankHold ?? '', 409);
     const approval = invoice.paymentApproval, source = get(s, 'supplierInvoiceSubmission', invoice.supplierSubmission), event = get(s, 'orderSend', source.send);
     requireThat(b.version === (invoice.paymentSchedule?.version ?? 0), 'Payment schedule changed; reload', 409);
     requireThat(approval && supplierInvoiceMatched(s, invoice) && await liveRule(env, s, event), 'Current matched payment approval without unresolved holds required', 409);

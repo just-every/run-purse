@@ -166,6 +166,28 @@ export function validatePurchasingArchive(rows) {
  for (const merge of all('supplierMerge')) { check(get('supplier',merge.source).mergedInto === merge.target,'supplier_merge_link');get('supplier',merge.target);check(typeof merge.reason === 'string' && merge.reason.trim() && typeof merge.actor === 'string' && Number.isFinite(Date.parse(merge.at)),'supplier_merge'); }
  for (const matchingKey of all('supplierMatchingKey')) check(matchingKey.id === 'main' && (/^[a-f0-9]{64}$/.test(matchingKey.secret) || matchingKey.secret === null && matchingKey.notRestored === true), 'supplier_matching_key');
  for (const supplier of all('supplier')) if (supplier.matching && Object.keys(supplier.matching).length) { get('supplierMatchingKey','main'); check(Object.entries(supplier.matching).every(([k,v]) => ['tin','bank'].includes(k) && typeof v === 'string' && /^[a-f0-9]{64}$/.test(v)), 'supplier_matching'); }
+ for (const supplier of all('supplier')) {
+  const change = supplier.bankChange;
+  if (change === undefined) continue;
+  check(change && /^[0-9a-f-]{36}$/.test(change.id) && Array.isArray(change.knownContacts)
+    && change.knownContacts.every(hash => typeof hash === 'string' && /^[0-9a-f]{64}$/.test(hash)), 'supplier_bank_change');
+  const events = all('audit').filter(event => event.record === supplier.id && event.change === change.id);
+  const hasEvent = (action, actor, contact) => typeof actor === 'string'
+    && events.some(event => event.action === action && event.actor === actor && event.contact === contact);
+  check(hasEvent('protected-store', change.submittedBy) && (change.at === undefined || Number.isFinite(Date.parse(change.at))), 'supplier_bank_submission');
+  if (change.callback !== undefined) {
+   const callback = change.callback;
+   check(callback && Number.isFinite(Date.parse(callback.at)) && Number.isSafeInteger(callback.contact)
+     && callback.contact >= 0 && callback.contact < change.knownContacts.length
+     && hasEvent('supplier-bank-callback', callback.actor, callback.contact), 'supplier_bank_callback');
+  }
+  if (change.signoff !== undefined) {
+   const signoff = change.signoff;
+   check(signoff && change.callback && Date.parse(signoff.at) >= Date.parse(change.callback.at)
+     && signoff.actor !== change.submittedBy && signoff.actor !== change.callback.actor
+     && hasEvent('supplier-bank-signoff', signoff.actor), 'supplier_bank_signoff');
+  }
+ }
  for (const grant of all('catalogueGrant')) check(get('member',grant.email).email === grant.email && grant.id === grant.email, 'catalogue_grant');
  for (const record of [...all('catalogue'),...all('catalogueBundle')]) if (record.access) for (const field of ['departments','locations','entities','roles']) check(Array.isArray(record.access[field]) && record.access[field].every(v => typeof v === 'string'), 'catalogue_access');
  for (const bundle of all('catalogueBundle')) {

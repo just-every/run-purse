@@ -1,5 +1,5 @@
 import { createHmac } from 'node:crypto';
-import { get, key, put, requireThat, type Data, type State } from './types';
+import { all, get, key, put, requireThat, type Data, type State } from './types';
 
 export function initializeSupplierMatching(s: State) {
     if (!s.has(key('supplierMatchingKey', 'main'))) {
@@ -33,7 +33,7 @@ export function matchingInputs(s: State, input: unknown, previous: Data = {}): D
     return result;
 }
 export function supplierPublicValue(supplier: Data, protectedView?: Data | number): Data {
-    const { matching, matchingNotRestored, sourceRedaction, protectedOnFile, ...value } = supplier;
+    const { matching, matchingNotRestored, sourceRedaction, protectedOnFile, bankChange, ...value } = supplier;
     return { ...value, ...(matchingNotRestored?{matchingStatus:'Not restored – re-enter'}:{}), ...(protectedView && typeof protectedView === 'object' && Object.keys(protectedView).length ? { protectedData: protectedView } : {}), ...(sourceRedaction ? { sourceRedaction: { redactedColumns: sourceRedaction.redactedColumns } } : {}), matchingOnly: { tin: Boolean(matching?.tin), bank: Boolean(matching?.bank) } };
 }
 export function canonicalSupplier(s: State, id: string) {
@@ -44,6 +44,19 @@ export function canonicalSupplier(s: State, id: string) {
         seen.add(supplier.id); supplier = get(s, 'supplier', supplier.mergedInto);
     }
     return supplier.id as string;
+}
+
+export function bankOwnershipHold(s: State, supplierId: string) {
+    if (!s.has(key('supplier', supplierId))) return;
+    const family = canonicalSupplier(s, supplierId);
+    if (all(s, 'supplier').some(supplier => (supplier.protectedOnFile?.bankAccount || supplier.protectedOnFile?.bankRouting)
+        && canonicalSupplier(s, supplier.id) === family)) {
+        return 'Payment on hold: account ownership verification is pending.';
+    }
+}
+
+export function invoiceBankOwnershipHold(s: State, invoice: Data) {
+    return bankOwnershipHold(s, s.get(key('order', invoice.order))?.value.supplier ?? invoice.supplier);
 }
 
 /** Purchasing stays on hold while a configured vendor chain has open steps. */

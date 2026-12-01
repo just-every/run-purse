@@ -21,6 +21,190 @@ async function original(f, reference = 'synthetic-purse-4501', quantity = '1', u
 const post = (h, url, body, origin = h.origin) => fetch(url, { method: 'POST', headers: { origin, accept: 'application/json', 'content-type': 'application/json' }, body: JSON.stringify(body) });
 const read = url => fetch(url, { headers: { accept: 'application/json' } });
 
+test('Manual supplier bank review binds a known callback and independent sign-off to the exact change and holds payment scheduling', async t => {
+    const bankKey = createHash('sha256').update('synthetic-purse-bank-review').digest('hex');
+    const pantryOrigin = 'https://synthetic-bank-review-pantry.test';
+    let pantryRequests = 0;
+    const h = await harness({ protectedKey: bankKey, mailRequest: request => {
+        if (new URL(request.url).origin !== pantryOrigin) return;
+        pantryRequests++;
+        return Response.json({});
+    } });
+    t.after(() => h.close());
+    const f = await orderSendFixture(h);
+    const callbackClerk = await h.member('synthetic-purse-callback@example.test', ['ap-clerk']);
+    const otherEntity = await h.command('entity', {
+        version: 0, legalName: 'Synthetic subsidiary', billTo: '1 Billing Road', shipTo: '2 Receiving Road',
+        prefix: 'SUB', country: 'US', currency: 'USD', active: true,
+    });
+    const scopedEmail = 'synthetic-subsidiary-ap@example.test';
+    const scopedClerk = await h.member(scopedEmail, ['ap-clerk']);
+    await h.command('member', { email: scopedEmail, name: 'Subsidiary AP', grants: [{ role: 'ap-clerk', scope: { entities: [otherEntity.id] } }] });
+    const known = { name: 'Known Accounts Contact', email: 'synthetic-known@example.test' };
+    const newContact = { name: 'New Accounts Contact', email: 'synthetic-new@example.test' };
+    const supplier = await h.command('supplier', { ...f.supplier, phone: '202-555-0148', contacts: [known] });
+    assert.equal((await f.send()).status, 200);
+    const link = orderLink(h), url = link.href + '/invoices';
+    assert.equal((await post(h, link, { decision: 'acknowledge', revision: f.order.revision, consent: true, name: 'Synthetic contact' })).status, 200);
+    await h.command('receipt', { order: f.order.id, line: f.order.lines[0].id, event: 'receive', quantity: '1', reason: 'Accepted first unit' });
+    const consent = { revision: f.order.revision, enabled: true, consent: true, reason: 'Synthetic exact consent' };
+    assert.equal((await h.send('/api/purse/order-send/' + f.order.id + '/invoice-consent', consent, h.owner)).status, 200);
+    await h.command('supplier-invoice-rule', { ...consent, order: f.order.id, version: 0 });
+    const pdf = await original(f, 'synthetic-bank-review-invoice');
+    const submitted = await post(h, url, {
+        revision: f.order.revision, consent: true, reference: pdf.values.reference, invoiceDate: pdf.values.invoiceDate,
+        freightAmount: '0.00', taxAmount: '0.00', document: pdf.document,
+        lines: [{ line: f.order.lines[0].id, quantity: '1', unitAmount: '100.00' }],
+    });
+    assert.equal(submitted.status, 200);
+    const invoice = (await h.state()).data.invoice.find(value => value.reference === pdf.values.reference);
+    const instructions = await h.command('invoice-reading-instructions', { source: invoice.supplierSource }, f.buyer);
+    const field = value => ({ value, confidence: value === null ? 0 : 1, page: value === null ? null : 1, excerpt: value });
+    const reading = await h.command('invoice-reading-propose', {
+        source: instructions.source,
+        reader: { provider: 'synthetic', model: 'synthetic', runReference: 'synthetic-bank-review-reading' },
+        fields: {
+            ...Object.fromEntries(Object.entries(pdf.values).map(([key, value]) => [key, field(value)])),
+            lines: [{ description: field(f.order.lines[0].description), quantity: field('1'), unitAmount: field('100.00'), amount: field('100.00') }],
+        },
+    }, f.buyer);
+    await h.command('invoice-reading-confirm', {
+        id: reading.id, version: 1, reviewed: true, reason: 'Confirm exact source',
+        lines: [{ id: reading.lines[0].id, orderLine: f.order.lines[0].id }],
+    }, f.buyer);
+    assert.equal((await (await read(url)).json()).invoices[0].status, 'approved');
+    const connection = await h.send('/api/purse/pantry/connection', { origin: pantryOrigin, token: 'synthetic-pantry-bank-review-token-12345', currency: 'USD', generation: 0, confirmed: true }, h.owner);
+    assert.equal(connection.status, 200, JSON.stringify(connection.value));
+    await h.command('payable-terms', { invoice: invoice.id, version: 0, invoiceDate: '2026-10-23', term: 'Net 30', reason: 'Synthetic source terms' });
+    await h.command('approve-payable', { invoice: invoice.id, version: 1, reason: 'Synthetic cash-planning approval' });
+    const posting = { invoice: invoice.id, payableVersion: 2, accountId: 'expense-account' };
+    const preview = await h.send('/api/purse/pantry/preview', posting, h.owner);
+    assert.equal(preview.status, 200, JSON.stringify(preview.value));
+
+    const base = '/api/purse/supplier-protected/' + supplier.id;
+    const metadata = async (cookie = h.owner) => {
+        const response = await h.send(base, undefined, cookie);
+        assert.equal(response.status, 200);
+        return response.value;
+    };
+    const store = async (values, path = base) => {
+        const { value: { revision } } = await h.send(path, undefined, h.owner);
+        const response = await h.send(path + '/store', { revision, values, reason: 'Synthetic change request', evidence: 'Synthetic source reference' }, h.owner);
+        assert.equal(response.status, 200, JSON.stringify(response.value));
+    };
+    const review = async (operation, cookie, input = {}, status = 200) => {
+        const { revision, bankChange } = await metadata();
+        const response = await h.send(base + '/' + operation, { revision, change: bankChange.id, confirmed: true, ...input }, cookie);
+        assert.equal(response.status, status, JSON.stringify(response.value));
+        assert.equal(response.headers.get('cache-control'), 'no-store');
+        return response.value;
+    };
+    const assertPaymentHeld = async () => {
+        const schedule = { invoice: invoice.id, version: 0, date: '2026-11-20', reason: 'Synthetic payment instruction' };
+        const refusal = await h.command('supplier-invoice-schedule', schedule, callbackClerk, 409);
+        const current = (await h.state(callbackClerk)).data.invoice.find(value => value.id === invoice.id);
+        assert.match(refusal.error, /account ownership verification is pending/);
+        assert.equal(current.bankPaymentHold, refusal.error);
+        assert.ok(current.paymentApproval, 'Historical approval remains visible');
+        assert.equal(current.paymentSchedule, undefined);
+        assert.equal((await (await read(url)).json()).invoices[0].status, 'received');
+    };
+    const firstValues = { bankAccount: '810234567890', bankRouting: '987654321' };
+    await store(firstValues);
+    const first = (await metadata()).bankChange.id;
+    await h.command('supplier', { ...supplier, contacts: [known, newContact] });
+    const view = await metadata(callbackClerk);
+    assert.deepEqual(view.bankChange.contacts, [{ ...known, phone: supplier.phone, index: 0 }]);
+    assert.equal(view.masks.bankRouting, undefined);
+    assert.equal((await metadata(f.outsider)).bankChange, undefined);
+    assert.equal((await h.send(base, undefined, scopedClerk)).status, 403);
+    await assertPaymentHeld();
+    const blockedSync = await h.send('/api/purse/pantry/sync', { ...posting, fingerprint: preview.value.plan.fingerprint, confirmed: true, reason: 'Attempt with earlier preview' }, h.owner);
+    assert.equal(blockedSync.status, 409);
+    assert.match(blockedSync.value.error, /account ownership verification is pending/);
+    assert.equal(pantryRequests, 0, 'The hold stops posting before contacting Pantry');
+
+    await review('record-callback', '', { contact: 0 }, 401);
+    await review('record-callback', f.outsider, { contact: 0 }, 403);
+    await review('record-callback', scopedClerk, { contact: 0 }, 403);
+    await review('record-callback', callbackClerk, { contact: 1 }, 409);
+    await review('sign-off-bank-change', f.buyer, {}, 409);
+    await h.command('supplier', { ...supplier, phone: '202-555-0171', contacts: [known, newContact] });
+    assert.deepEqual((await metadata(callbackClerk)).bankChange.contacts, []);
+    await review('record-callback', callbackClerk, { contact: 0 }, 409);
+    await h.command('supplier', { ...supplier, contacts: [known, newContact] });
+    await review('record-callback', callbackClerk, { contact: 0 });
+    assert.equal((await metadata()).bankChange.callback.name, known.name);
+    await review('sign-off-bank-change', callbackClerk, {}, 403);
+    await review('sign-off-bank-change', h.owner, {}, 403);
+    assert.equal((await metadata(f.buyer)).bankChange.maySignOff, true);
+    await review('sign-off-bank-change', f.buyer);
+    const signedOff = (await metadata()).bankChange;
+    assert.ok(signedOff.signoff.at);
+    await assertPaymentHeld();
+
+    const ordinary = join(h.dir, 'bank-review.rer');
+    const supplement = '/api/purse/protected-archive/';
+    const archiveConsent = { include: 'protected-values-and-matching', passphrase: crypto.randomUUID(), reason: 'Archive bank review', evidence: 'Synthetic archive evidence' };
+    await reauthenticateErasure(h);
+    const exported = await h.send(supplement + 'export', { ...archiveConsent, revision: (await metadata()).revision }, h.owner);
+    assert.equal(exported.status, 200);
+    await exportArchive(await createPortability({ db: h.db, buckets: { ORIGINALS: h.originals }, policy: portability }), ordinary, []);
+    const restored = await harness({ protectedKey: createHash('sha256').update('synthetic-restored-bank-review').digest('hex') });
+    t.after(() => restored.close());
+    await importArchive(await createPortability({ db: restored.db, buckets: { ORIGINALS: restored.originals }, policy: portability }), ordinary, []);
+    const restoredMeta = await restored.send(base, undefined, restored.owner);
+    assert.equal(restoredMeta.value.bankStatus, 'Not restored – re-enter');
+    assert.equal(restoredMeta.value.bankChange, undefined);
+    assert.match(restoredMeta.value.paymentHold, /account ownership verification is pending/);
+    assert.equal((await restored.send(base, undefined, callbackClerk)).status, 401, 'A session from the source installation cannot read the restored supplier');
+    const reviewRows = (await restored.db.prepare('SELECT * FROM p_records').all()).results;
+    const restoredSupplier = reviewRows.find(row => row.kind === 'supplier' && row.id === supplier.id);
+    const savedSupplier = JSON.parse(restoredSupplier.value);
+    assert.equal(savedSupplier.bankChange.signoff.at, signedOff.signoff.at, 'The ordinary archive retains inert review evidence');
+    savedSupplier.bankChange.signoff.actor = savedSupplier.bankChange.callback.actor;
+    restoredSupplier.value = JSON.stringify(savedSupplier);
+    assert.throws(() => validatePurchasingArchive(reviewRows), /supplier_bank_signoff/);
+    await reauthenticateErasure(restored);
+    const restoredInclude = await restored.send(supplement + 'restore', {
+        ...archiveConsent, revision: (await restored.send(base, undefined, restored.owner)).value.revision, archive: exported.value.archive,
+    }, restored.owner);
+    assert.equal(restoredInclude.status, 200);
+    const restoredReview = (await restored.send(base, undefined, restored.owner)).value;
+    assert.equal(restoredReview.bankStatus, 'Recorded, not verified – not active for payment');
+    assert.deepEqual(restoredReview.bankChange, signedOff, 'The protected include restores the exact previously signed review');
+    assert.match(restoredReview.paymentHold, /account ownership verification is pending/);
+
+    const replacement = { bankAccount: '820234567891', bankRouting: '876543219' };
+    await store(replacement);
+    const replaced = (await metadata()).bankChange;
+    assert.notEqual(replaced.id, first);
+    assert.equal(replaced.callback, undefined);
+    assert.equal(replaced.signoff, undefined);
+    await review('record-callback', callbackClerk, { change: first, contact: 0 }, 409);
+    await review('sign-off-bank-change', f.buyer, { change: first }, 409);
+    await assertPaymentHeld();
+    const audit = (await h.send('/api/purse/audit', undefined, h.owner)).value.events;
+    for (const action of ['supplier-bank-callback', 'supplier-bank-signoff']) {
+        assert.equal(audit.filter(event => event.action === action && event.record === supplier.id && event.change === first).length, 1);
+    }
+    const visible = JSON.stringify({ audit, view, state: await h.state() });
+    for (const value of [...Object.values(firstValues), ...Object.values(replacement)]) assert.ok(!visible.includes(value));
+
+    const other = await h.command('supplier', { name: 'Synthetic alternate supplier', status: 'active', reason: 'Supplier with no phone', contacts: [{ name: 'Accounts', email: 'accounts@alternate.test' }] });
+    const otherPath = '/api/purse/supplier-protected/' + other.id;
+    const merge = await h.command('preview-supplier-merge', { source: supplier.id, target: other.id });
+    assert.equal((await h.send(otherPath, undefined, h.owner)).value.paymentHold, undefined);
+    await h.command('merge-suppliers', { source: supplier.id, target: other.id, fingerprint: merge.fingerprint, reason: 'Same supplier confirmed by AP' });
+    assert.match((await h.send(otherPath, undefined, h.owner)).value.paymentHold, /account ownership verification is pending/);
+
+    await store(firstValues, otherPath);
+    const choose = (await h.send(otherPath, undefined, callbackClerk)).value;
+    assert.deepEqual(choose.bankChange.contacts, []);
+    const noPhone = await h.send(otherPath + '/record-callback', { revision: choose.revision, change: choose.bankChange.id, contact: 0, confirmed: true }, callbackClerk);
+    assert.equal(noPhone.status, 409);
+});
+
 test('Supplier invoice link captures exact private PDF and balance ancestry, holds source confirmation and duplicate/excess evidence, and exposes only its own authentic statuses', async t => {
     // Fake only the existing accounting transport to prove the supplier status projection.
     const edge={bill:null,paid:false},origin='https://synthetic-purse-4690.test';

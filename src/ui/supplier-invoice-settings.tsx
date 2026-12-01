@@ -6,6 +6,14 @@ export function SupplierInvoiceSettings({data,mutate}:{data:D;mutate:(op:string,
             <Field label="Automatic invoice approval" name="enabled" defaultValue={rule?.enabled?'yes':'no'} options={[{value:'no',label:'Off'},{value:'yes',label:'Approve exact matched invoices after AP source review'}]}/><Field label="Standing approval reason" name="reason"/>
             <label className="field"><span><input aria-label="I consent to this exact standing approval rule" type="checkbox" name="consent" value="yes" required/> I consent to this exact standing approval rule</span></label>
         </Form></div>;})}
-        {data.invoice.filter((invoice:D)=>invoice.paymentApproval).map((invoice:D)=><div key={invoice.id}><h4>{invoice.reference} · {money(invoice.totalMinor,invoice.currency)}</h4><p>Three-way matched · payment approved under owner rule {invoice.paymentApproval.ruleVersion}. {invoice.paymentSchedule?`Scheduled for ${invoice.paymentSchedule.date}.`:'Not scheduled.'} This is a native payment instruction; provider execution and settlement are not claimed.</p>{!invoice.paymentSchedule&&<Form label="Schedule approved supplier invoice" initial={{invoice:invoice.id,version:0}} onSubmit={b=>mutate('supplier-invoice-schedule',b)}><Field label="Scheduled payment date" name="date" type="date"/><Field label="Scheduling reason" name="reason"/></Form>}</div>)}
+        {data.invoice.filter((invoice: D) => invoice.paymentApproval || invoice.supplierSubmission && invoice.bankPaymentHold).map((invoice: D) => <div key={invoice.id}>
+            <h4>{invoice.reference} · {money(invoice.totalMinor, invoice.currency)}</h4>
+            {invoice.bankPaymentHold ? <p role="status">{invoice.bankPaymentHold}{invoice.paymentSchedule && ` Previous schedule: ${invoice.paymentSchedule.date}.`}</p> : <>
+                <p>Three-way matched · payment approved under owner rule {invoice.paymentApproval.ruleVersion}. {invoice.paymentSchedule ? `Scheduled for ${invoice.paymentSchedule.date}.` : 'Not scheduled.'} This is a native payment instruction; provider execution and settlement are not claimed.</p>
+                {!invoice.paymentSchedule && <Form label="Schedule approved supplier invoice" initial={{ invoice: invoice.id, version: 0 }} onSubmit={b => mutate('supplier-invoice-schedule', b)}>
+                    <Field label="Scheduled payment date" name="date" type="date"/><Field label="Scheduling reason" name="reason"/>
+                </Form>}
+            </>}
+        </div>)}
     </section>;
 }
