@@ -61,7 +61,8 @@
       "healthPath": "/health",
       "recovery": "Follow OPERATIONS.md: retain exact source, a private native export and installation secrets; restore only into empty resources at the release that made the archive, verify records and original attachment bytes, then upgrade source in place. Preserve applied migration names and bytes.",
       "providerEffects": [
-        "outbound-mail"
+        "outbound-mail",
+        "outbound-webhook"
       ],
       "mail": {
         "providers": [

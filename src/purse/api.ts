@@ -65,6 +65,8 @@ import { integrationRefusals } from './integration-audit';
 import { integrationTokensApi } from './integration-tokens';
 import { integrationPoApi } from './integration-po';
 import { integrationRequestsApi } from './integration-requests';
+import { purchasingWebhooksApi } from './webhook-api';
+import { runWebhookDeliveries } from './webhook-delivery';
 import { emailIntake, sendEmailIntakeLinks } from './email-intake';
 import { emailIntakeApi } from './email-intake-api';
 import { invoiceInbox } from './invoice-inbox';
@@ -139,6 +141,7 @@ api.route('/',scimSettingsApi);
 api.route('/',integrationTokensApi);
 api.route('/',integrationRequestsApi);
 api.route('/',integrationPoApi);
+api.route('/',purchasingWebhooksApi);
 api.route('/',rfqApi);
 api.route('/',emailIntakeApi);
 api.route('/',invoiceInboxApi);
@@ -162,7 +165,7 @@ api.post('/api/purse/approval-email/:id/:source', async c => {
     const input = approvalEmailDecision(state,a,c.req.param('id'),c.req.param('source'),await c.req.json());
     const result = await command(state,a,'decision',input,runtimeBindings(c.env));
     audit(state,a,'approval-email-confirmed',input.id,{notification:c.req.param('id'),revision:input.revision,approvalAttempt:input.approvalAttempt,step:input.chainStep,decision:input.decision});
-    await save(c.env.DB,a,before,state,revision);
+    if (await save(c.env.DB,a,before,state,revision)) c.executionCtx.waitUntil(runWebhookDeliveries(runtimeBindings(c.env)));
     await runNotificationDeliveries(runtimeBindings(c.env)).catch(()=>{});
     return c.json({decision:input.decision,status:result.status,revision:result.revision});
 });
@@ -171,7 +174,34 @@ api.post('/api/purse/notification-deliveries', async c => { const a=await actor(
 api.get('/api/purse/notifications', async c => { const a = await actor(c.req.raw,c.env), {state,revision} = await load(c.env.DB); const items = notificationList(state,a); await readFence(c.env.DB,a,revision); return c.json({items}); });
 api.get('/api/purse/state', async (c) => { const a = await actor(c.req.raw, c.env), { state, revision } = await load(c.env.DB); const capabilities=roles(state,a); requireThat(capabilities.length,'No active business membership',403); const masks = await protectedSupplierState(runtimeBindings(c.env),a,all(state,'supplier').filter(supplier=>mayReadProtectedSupplier(state,a,supplier)),state); const result = visible(state, a, masks); const businessName = await purseBusinessSettings(runtimeBindings(c.env)).resolve('display_name', result.data.business[0]?.name); if(result.data.business[0] && typeof businessName === 'string') result.data.business[0] = {...result.data.business[0],name:businessName};if(a.owner) result.data.importJobs = await importJobs(c.env.DB, a); await readFence(c.env.DB, a, revision); return c.json(result); });
 api.get('/api/purse/spend-report', async c => { const a = await actor(c.req.raw, c.env), { state, revision } = await load(c.env.DB); requirePermission(state,a,'report.read'); const result = spendReport(visible(state, a).data, c.req.query()); await readFence(c.env.DB, a, revision); return c.json(result); });
-api.post('/api/purse/command/:op', async (c) => { const a = await actor(c.req.raw, c.env), { state, revision } = await load(c.env.DB), before = structuredClone(state); const length = Number(c.req.header('content-length') ?? 0); requireThat(length <= (c.req.param('op') === 'po-profile' ? 4100000 : 1600000), 'Request too large', 413); const body = await c.req.json(); let result; try { result = await command(state, a, c.req.param('op'), body, runtimeBindings(c.env)); } catch (error) { if (error instanceof ErasureAgentFault) return erasureRefusal(runtimeBindings(c.env), 'agent-proposal', error, a); if (error instanceof ProtectedInputFault) { const refusal = structuredClone(before); audit(refusal, a, 'protected-input-refused', 'preparation', { operation: ['prepare','edit-preparation','propose-action','execute-action'].includes(c.req.param('op')) ? c.req.param('op') : 'command', reason: 'structured-protected-field' }); await save(c.env.DB, a, before, refusal, revision); } throw error; } if (['budget-import-commit','catalogue-import-commit'].includes(c.req.param('op')) && result.changes === 0) await readFence(c.env.DB,a,revision); else await save(c.env.DB, a, before, state, revision); if([...state.values()].some(r=>r.kind==='notification'&&!before.has('notification:'+r.id))) await runNotificationDeliveries(runtimeBindings(c.env)).catch(()=>{}); if(c.req.param('op').startsWith('email-intake-'))await sendEmailIntakeLinks(runtimeBindings(c.env)); return c.json(projectCommandResult(state, a, result)); });
+api.post('/api/purse/command/:op', async c => {
+    const env = runtimeBindings(c.env), op = c.req.param('op');
+    const a = await actor(c.req.raw, env), { state, revision } = await load(env.DB), before = structuredClone(state);
+    const length = Number(c.req.header('content-length') ?? 0);
+    requireThat(length <= (op === 'po-profile' ? 4100000 : 1600000), 'Request too large', 413);
+    const body = await c.req.json();
+    let result;
+    try { result = await command(state, a, op, body, env); }
+    catch (error) {
+        if (error instanceof ErasureAgentFault) return erasureRefusal(env, 'agent-proposal', error, a);
+        if (error instanceof ProtectedInputFault) {
+            const refusal = structuredClone(before);
+            const operation = ['prepare','edit-preparation','propose-action','execute-action'].includes(op) ? op : 'command';
+            audit(refusal, a, 'protected-input-refused', 'preparation', { operation, reason: 'structured-protected-field' });
+            await save(env.DB, a, before, refusal, revision);
+        }
+        throw error;
+    }
+    if (['budget-import-commit','catalogue-import-commit'].includes(op) && result.changes === 0) {
+        await readFence(env.DB, a, revision);
+    } else if (await save(env.DB, a, before, state, revision)) {
+        c.executionCtx.waitUntil(runWebhookDeliveries(env));
+    }
+    if ([...state.values()].some(row => row.kind === 'notification' && !before.has('notification:' + row.id)))
+        await runNotificationDeliveries(env).catch(() => {});
+    if (op.startsWith('email-intake-')) await sendEmailIntakeLinks(env);
+    return c.json(projectCommandResult(state, a, result));
+});
 api.post('/api/purse/supplier-reminders', async c => { const a = await actor(c.req.raw, c.env), { state, revision } = await load(c.env.DB); requireThat(unrestrictedPermission(state,a,'procurement.manage'),'Unrestricted procurement permission required',403); await readFence(c.env.DB, a, revision); return c.json(await runSupplierReminders(c.env)); });
 api.post('/api/purse/supplier-document-refresh', async c => { const a = await actor(c.req.raw, c.env), {state,revision}=await load(c.env.DB); requireThat(unrestrictedPermission(state,a,'procurement.manage'),'Unrestricted procurement permission required',403); await readFence(c.env.DB,a,revision); const body = await c.req.json(); return c.json(await runSupplierReminders(runtimeBindings(c.env), Date.now(), { document: body.id, actor: a })); });
 api.post('/api/purse/order-chases', async c => { const a = await actor(c.req.raw, c.env), { state, revision } = await load(c.env.DB); requireThat(unrestrictedPermission(state,a,'procurement.manage'),'Unrestricted procurement permission required',403); await readFence(c.env.DB, a, revision); return c.json(await runOrderChases(runtimeBindings(c.env))); });

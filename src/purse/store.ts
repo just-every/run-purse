@@ -3,6 +3,7 @@ import { requireReviews } from './cross-team-reviews';
 import { currentDecision } from './approval';
 import { ensureSearchStorage } from './search-storage';
 import { currentIdentitySession } from './identity-authority';
+import { purchasingWebhookOutbox } from './webhook-outbox';
 import { operatorAuth, runtimeBindings, type Bindings } from '../auth.server';
 import { key, requireThat, Fault, type Actor, type Row, type State } from './types';
 export async function actor(request: Request, original: Bindings): Promise<Actor> { const env = runtimeBindings(original); requireThat(new URL(request.url).origin === env.AUTH_ORIGIN, 'Invalid host', 403); if (!['GET', 'HEAD'].includes(request.method))
@@ -66,8 +67,12 @@ for (const [k, r] of after) {
     q.push(db.prepare('INSERT INTO p_records(business,kind,id,revision,value) VALUES(?,?,?,?,?) ON CONFLICT(business,kind,id) DO UPDATE SET revision=excluded.revision,value=excluded.value').bind(r.business, r.kind, r.id, r.revision, JSON.stringify(r.value)));
 } for (const [k, r] of before)
     if (!['nativeReviewAuthority','nativeTaxAuthority','nativeDepositAuthority','nativeBudgetAuthority'].includes(r.kind) && !after.has(k))
-        q.push(db.prepare('DELETE FROM p_records WHERE business=? AND kind=? AND id=?').bind(r.business, r.kind, r.id)); q.push(db.prepare(`INSERT INTO p_guard SELECT CASE WHEN (${auth.sql}) THEN 1 ELSE 0 END`).bind(...auth.params), db.prepare('DELETE FROM p_guard')); try {
-    await db.batch(q);
+        q.push(db.prepare('DELETE FROM p_records WHERE business=? AND kind=? AND id=?').bind(r.business, r.kind, r.id));
+const webhookStart = q.length, outbox = purchasingWebhookOutbox(db, before, after);
+q.push(...outbox, db.prepare(`INSERT INTO p_guard SELECT CASE WHEN (${auth.sql}) THEN 1 ELSE 0 END`).bind(...auth.params), db.prepare('DELETE FROM p_guard'));
+try {
+    const results = await db.batch(q);
+    return results.slice(webhookStart, webhookStart + outbox.length).some(result => result.meta.changes > 0);
 }
 catch (e) {
     if (String(e).includes('CHECK constraint'))

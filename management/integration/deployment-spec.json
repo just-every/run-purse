@@ -310,6 +310,12 @@
       "name": "0050_business_retired.sql",
       "sha256": "1bfc79bfe6432e03a4eba9843ab10fae6a501e7ac5b9fd98caf42054c9f36c0c",
       "sql": "-- Value-free tombstones of people erased from the installation: domain-separated SHA-256 digests of the roster\n-- address and the Business member id, with the invite number they had. Never a name, address or id.\nCREATE TABLE bs_retired (\n  digest TEXT PRIMARY KEY,\n  invite INTEGER NOT NULL CHECK(invite >= 0),\n  erasure_id TEXT NOT NULL\n);\n"
+    },
+    {
+      "binding": "DB",
+      "name": "0051_purchasing_webhooks.sql",
+      "sha256": "ab7122ce828f9e58cff00f6a0f8fa7e763da09537a51685ee41f365124989ee6",
+      "sql": "CREATE TABLE p_webhook_subscriptions (\n  id TEXT PRIMARY KEY,\n  name TEXT NOT NULL,\n  endpoint TEXT NOT NULL,\n  request_approved INTEGER NOT NULL CHECK(request_approved IN (0, 1)),\n  po_issued INTEGER NOT NULL CHECK(po_issued IN (0, 1)),\n  created_at INTEGER NOT NULL,\n  revoked_at INTEGER,\n  CHECK(request_approved + po_issued > 0)\n);\n\nCREATE TABLE p_webhook_deliveries (\n  sequence INTEGER PRIMARY KEY,\n  subscription_id TEXT NOT NULL REFERENCES p_webhook_subscriptions(id),\n  event_id TEXT NOT NULL,\n  event_type TEXT NOT NULL CHECK(event_type IN ('request.approved', 'po.issued')),\n  body TEXT NOT NULL,\n  status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending', 'sending', 'failed', 'delivered')),\n  due_at INTEGER,\n  claim TEXT,\n  attempts INTEGER NOT NULL DEFAULT 0,\n  cycle_attempts INTEGER NOT NULL DEFAULT 0,\n  last_attempt_at INTEGER,\n  last_failure TEXT,\n  UNIQUE(subscription_id, event_id)\n);\n\nCREATE INDEX p_webhook_due ON p_webhook_deliveries(due_at) WHERE due_at IS NOT NULL;\n"
     }
   ],
   "compatibilityDate": "2026-09-08",
@@ -347,7 +353,8 @@
   "healthPath": "/health",
   "recovery": "Follow OPERATIONS.md: retain exact source, a private native export and installation secrets; restore only into empty resources at the release that made the archive, verify records and original attachment bytes, then upgrade source in place. Preserve applied migration names and bytes.",
   "providerEffects": [
-    "outbound-mail"
+    "outbound-mail",
+    "outbound-webhook"
   ],
   "surfaces": {
     "app": {

@@ -11,6 +11,7 @@ import { identity } from './identity'
 import { seedDemo } from './demo'
 import { purseAgentDoor, purseBusinessSettings } from './agent-door/index.server'
 import { runPurchasingSchedule } from './purse/schedule'
+import { runWebhookDeliveries } from './purse/webhook-delivery'
 
 function noTransform(response: Response): Response {
   const headers = new Headers(response.headers), policy = headers.get('cache-control')
@@ -19,7 +20,10 @@ function noTransform(response: Response): Response {
 }
 
 const worker = {
-  async scheduled(event, env, ctx) { ctx.waitUntil(new Date(event.scheduledTime).getUTCMinutes()===0 ? runPurchasingSchedule(env, event.scheduledTime) : runNotificationDeliveries(env,event.scheduledTime)); },
+  async scheduled(event, env, ctx) {
+    ctx.waitUntil(runWebhookDeliveries(runtimeBindings(env), event.scheduledTime))
+    ctx.waitUntil(new Date(event.scheduledTime).getUTCMinutes()===0 ? runPurchasingSchedule(env, event.scheduledTime) : runNotificationDeliveries(env,event.scheduledTime))
+  },
   async fetch(request, env, execution) {
     const bindings = runtimeBindings(env)
     const business = await purseBusinessSettings(bindings).handle(request)
