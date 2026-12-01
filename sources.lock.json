@@ -92,7 +92,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "d4573740697a796303070480cf5f07d8b7fd59a363d2dcedfc381bc0fccbacd0",
+      "sha256": "ba266cb35b61990e9876733173b1c79df14e181e18409d4436bc0c42d440c929",
       "executable": false
     },
     "agent-surface.json": {
@@ -108,7 +108,7 @@
       "executable": false
     },
     "API.md": {
-      "sha256": "b98d999a495fe19319e43adcf7a70794737fe1be8a72a2b93198584e724b9f9c",
+      "sha256": "b850f904c47ce43a5f9ad8c25ebb6cd5681f3456103596272aac362cfab880f1",
       "executable": false
     },
     "base-copies.json": {
@@ -124,7 +124,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "40dc3eaaab421458e898eed94e94ac0a0994ed213dc50c609304532967d905b5",
+      "sha256": "41b8a12c1ec31f49b7925b9dffc79f22b690a24e724bfafa10b334fc33f64c4b",
       "executable": false
     },
     "DEMO.md": {
@@ -208,7 +208,7 @@
       "executable": false
     },
     "management/integration/deployment-spec.json": {
-      "sha256": "a52d596b7f9970baa96b1f4f652dae859c35e41e61747f9e62fa25089f469d51",
+      "sha256": "f3a499c1dbf0c7a578724d9820479fe1fa29de893025db724073a029bc326fbf",
       "executable": false
     },
     "migrations/core/0001_operator_auth.sql": {
@@ -409,6 +409,10 @@
     },
     "migrations/core/0050_business_retired.sql": {
       "sha256": "1bfc79bfe6432e03a4eba9843ab10fae6a501e7ac5b9fd98caf42054c9f36c0c",
+      "executable": false
+    },
+    "migrations/core/0051_saved_report_schedules.sql": {
+      "sha256": "4566bb4c18875feeb6c05f09b4002da255a4f4dfe99fa5ac4e31b4474cde5547",
       "executable": false
     },
     "ONBOARDING.md": {
@@ -948,7 +952,7 @@
       "executable": false
     },
     "scripts/installer/portability.mjs": {
-      "sha256": "2799148aafef76596528f4ae07af28ffd834a1902fe87eeaf0e88b4f63e50b12",
+      "sha256": "b680e4eea6952aa6001e3490f292f93a1fb340e8385c251daf9250a52d60f8da",
       "executable": false
     },
     "scripts/installer/restore-access.mjs": {
@@ -4356,7 +4360,7 @@
       "executable": false
     },
     "src/purse/saved-reports.ts": {
-      "sha256": "c32c2b242efa0ad1339b810cbdbe8123670d664fe93525578f611bc9f92561c9",
+      "sha256": "66fdc58df608172356278fdf18fb3225acbde9288407d58c7cf7054df8def29d",
       "executable": false
     },
     "src/purse/savings-report.ts": {
@@ -4364,7 +4368,7 @@
       "executable": false
     },
     "src/purse/schedule.ts": {
-      "sha256": "9fa4885b8bd6b92b1e0ef1e20a5076e5ec248a3bf2db24760e19e69ec16d1bc6",
+      "sha256": "e508b7cf97887a9583127ba46db758fd3466e2c9cf489d586ec73eec7b049526",
       "executable": false
     },
     "src/purse/scim-approvals.ts": {
@@ -5212,7 +5216,7 @@
       "executable": false
     },
     "src/ui/spend-report.tsx": {
-      "sha256": "6429f205904b69018b41a00b4dfe0096aa689cf1f04fe29fac074b1dacf58cca",
+      "sha256": "692a9c3ca138a833b9d2759760dfcaf74de218738fbaec74401a2d3fb1f65ecd",
       "executable": false
     },
     "src/ui/stockroom.tsx": {
@@ -5700,7 +5704,7 @@
       "executable": false
     },
     "tests/browser-saved-reports.mjs": {
-      "sha256": "6a591c3b8a4f42d12cc14cd2a4e49153a426f5d07a7d25424a462a13da454942",
+      "sha256": "06982263a08eba1e15955a0924e28d168aa31c978876a238fddb6417d987df46",
       "executable": false
     },
     "tests/browser-scim.mjs": {
@@ -6140,7 +6144,7 @@
       "executable": false
     },
     "tests/saved-report-fixture.mjs": {
-      "sha256": "b4d7d61155eb1b4bb22c304d5280b45e3714cf45cd2b59eaf87dfa65f9778745",
+      "sha256": "5da2651459a9fb4fae185e5d940cc0612865639f3ec0ccae5de373aeb020ca71",
       "executable": false
     },
     "tests/saved-report-proof.mjs": {
@@ -6148,7 +6152,7 @@
       "executable": false
     },
     "tests/saved-reports.test.mjs": {
-      "sha256": "ac80e56d9f3f9fffe59eed132fc457e5b73f0c40e6aaddd59bec4da846c7351c",
+      "sha256": "87bbe507a3a0f57d2f51fe6271046d114f3361a461861611d3c16d868078ec20",
       "executable": false
     },
     "tests/scim.test.mjs": {
@@ -6184,7 +6188,7 @@
       "executable": false
     },
     "tests/spend-report.test.mjs": {
-      "sha256": "6b513c160f34dafa0d16de2d3ff944112a438e1f272eb9a66ec004986e34ef99",
+      "sha256": "a7c300c38b579bf82e3d4d4166eebb16011582ec2f14bd8e3fcefc5cd2c75e59",
       "executable": false
     },
     "tests/stockroom.test.mjs": {

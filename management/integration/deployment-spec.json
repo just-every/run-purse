@@ -310,6 +310,12 @@
       "name": "0050_business_retired.sql",
       "sha256": "1bfc79bfe6432e03a4eba9843ab10fae6a501e7ac5b9fd98caf42054c9f36c0c",
       "sql": "-- Value-free tombstones of people erased from the installation: domain-separated SHA-256 digests of the roster\n-- address and the Business member id, with the invite number they had. Never a name, address or id.\nCREATE TABLE bs_retired (\n  digest TEXT PRIMARY KEY,\n  invite INTEGER NOT NULL CHECK(invite >= 0),\n  erasure_id TEXT NOT NULL\n);\n"
+    },
+    {
+      "binding": "DB",
+      "name": "0051_saved_report_schedules.sql",
+      "sha256": "4566bb4c18875feeb6c05f09b4002da255a4f4dfe99fa5ac4e31b4474cde5547",
+      "sql": "CREATE TABLE p_saved_report_schedules (\n    business TEXT NOT NULL,\n    report_id TEXT NOT NULL,\n    version INTEGER NOT NULL,\n    cadence TEXT NOT NULL CHECK(cadence IN ('off','weekly','monthly')),\n    next_at INTEGER,\n    CHECK((cadence='off') = (next_at IS NULL)),\n    PRIMARY KEY(business, report_id)\n);\n\nCREATE INDEX p_saved_report_schedules_due ON p_saved_report_schedules(business, next_at);\n\nCREATE TRIGGER p_saved_report_schedule_delete AFTER DELETE ON p_records\nWHEN OLD.kind='savedReport'\nBEGIN\n    DELETE FROM p_saved_report_schedules WHERE business=OLD.business AND report_id=OLD.id;\nEND;\n\nCREATE TRIGGER p_saved_report_schedule_actor_change AFTER UPDATE OF value ON p_records\nWHEN OLD.kind='savedReport' AND json_extract(OLD.value,'$.actor') IS NOT json_extract(NEW.value,'$.actor')\nBEGIN\n    DELETE FROM p_saved_report_schedules WHERE business=OLD.business AND report_id=OLD.id;\nEND;\n"
     }
   ],
   "compatibilityDate": "2026-09-08",

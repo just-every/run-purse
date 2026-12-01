@@ -1,15 +1,16 @@
 import { SpendQuestions } from './spend-questions';
 import { BudgetScope } from './budget-scope';
 import { useEffect, useState } from 'react';
-import { call, Form, Field, Table, money, type D } from './shared';
+import { call, Form, Field, Table, money, when, type D } from './shared';
 const dimensions = [['department', 'Department'], ['project', 'Project'], ['location', 'Location'], ['supplier', 'Supplier'], ['category', 'Category'], ['glAccount', 'GL account'], ['entity', 'Legal entity']];
+const reportCadences = [{ value: 'off', label: 'Off' }, { value: 'weekly', label: 'Weekly' }, { value: 'monthly', label: 'Monthly' }];
 export function SpendReport({ data }: { data: D }) {
     const [report, setReport] = useState<D>(), [error, setError] = useState(''), [detail, setDetail] = useState<D>();
     const [filters, setFilters] = useState<D>({}), [saved, setSaved] = useState<D[]>([]), [selected, setSelected] = useState<D>(), [maySave, setMaySave] = useState(false), [formVersion, setFormVersion] = useState(0);
     async function savedList() { const result = await call('saved-reports'); setSaved(result.definitions); setMaySave(result.maySave); }
     async function openSaved(id: string) {
         const result = await call('saved-reports/' + id + '/view');
-        setReport(result.report); setFilters(result.definition.filters); setSelected(result.definition); setDetail(undefined); setError(''); setFormVersion(value => value + 1);
+        setReport(result.report); setFilters(result.definition.filters); setSelected({ ...result.definition, schedule: result.schedule, mailAvailable: result.mailAvailable }); setDetail(undefined); setError(''); setFormVersion(value => value + 1);
     }
     async function load(filters: D = {}) {
         const params = new URLSearchParams(Object.entries(filters).filter(([, v]) => v !== ''));
@@ -34,6 +35,20 @@ export function SpendReport({ data }: { data: D }) {
             {saved.length > 0 && <Form label="Open saved view" onSubmit={async b => openSaved(b.view)}><Field label="Saved view" name="view" options={saved.map(view => ({value:view.id,label:view.name}))}/></Form>}
             {maySave && <Form label="Save current view" onSubmit={async b => { const definition = await call('saved-reports', {name:b.name,filters}); await savedList(); await openSaved(definition.id); }}><Field label="View name" name="name"/></Form>}
             {selected && <div className="record"><h3>{selected.name}</h3><p><a href={'/api/purse/saved-reports/' + selected.id + '/csv'}>Download CSV</a> · <a href={'/api/purse/saved-reports/' + selected.id + '/xlsx'}>Download XLSX</a></p>
+                {maySave && <section aria-label="Scheduled CSV email">
+                    <h4>Scheduled CSV email</h4>
+                    {selected.mailAvailable
+                        ? <p className="quiet">CSV reports go to your sign-in email. Weekly runs are on Mondays, and monthly runs are on the first of each month, at 9:00 am UTC.</p>
+                        : <p className="quiet">CSV delivery requires an attachment-capable mail sender.</p>}
+                    <p role="status">{selected.schedule.nextAt ? <>Next scheduled run {when(selected.schedule.nextAt, 'UTC')} UTC</> : 'Email delivery is off.'}</p>
+                    {(selected.mailAvailable || selected.schedule.cadence !== 'off') &&
+                        <Form key={selected.id + ':' + selected.schedule.version} label="Save email schedule" onSubmit={async b => {
+                            const schedule = await call('saved-reports/' + selected.id + '/schedule', { version: selected.version, scheduleVersion: selected.schedule.version, cadence: b.cadence });
+                            setSelected(current => current && current.id === selected.id && current.version === selected.version ? { ...current, schedule } : current);
+                        }}>
+                            <Field label="Email cadence" name="cadence" defaultValue={selected.schedule.cadence} options={selected.mailAvailable ? reportCadences : reportCadences.slice(0, 1)}/>
+                        </Form>}
+                </section>}
                 {maySave && <Form label="Remove saved view" onSubmit={async () => { await call('saved-reports', {id:selected.id,version:selected.version,remove:true}); setSelected(undefined); await savedList(); }}><span>Remove this private definition.</span></Form>}
             </div>}
         </section>
