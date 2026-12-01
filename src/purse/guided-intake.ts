@@ -53,7 +53,14 @@ export async function guidedIntake(s: State, a: Actor, op: string, b: Data, env?
             const policy = policies(trial, request)[0];
             if (policy) steps.push({ kind: 'approval', label: policy.name, approver: policy.approver, policy: policy.id });
             for (const file of all(trial,'attachment').filter(file=>file.kind==='intakeDraft'&&file.record===old.id)) put(trial,'attachment',file.id,{...file,kind:'request',record:request.id});
-            requests(trial,a,'submit',{id:request.id,revision:request.revision});
+            const submitted = requests(trial,a,'submit',{id:request.id,revision:request.revision})!;
+            if (submitted.approvalRoute?.some((step: Data) => step.share)) {
+                steps.pop();
+                for (const step of submitted.approvalRoute) {
+                    steps.push({ kind:'approval', label:step.reason ?? policy.name, approver:step.emails?.join(', ') ?? step.email,
+                        policy:step.share?.policy ?? policy.id, ...(step.share ? {share:step.share, currency:submitted.currency} : {}) });
+                }
+            }
             return { steps, ready: true, message: 'Predicted from current policy; submission checks it again.' };
         } catch (error) { return { steps, ready: false, message: (error as Error).message }; }
     }

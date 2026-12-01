@@ -290,3 +290,85 @@ test('Conditional native approval pools serialize a first decision, withdraw que
  const restored=await harness();t.after(()=>restored.close());await importArchive(await createPortability({db:restored.db,buckets:{ORIGINALS:restored.originals},policy:portability}),archive,[]);
  for(const kind of ['request','revision','decision','policy','audit'])assert.deepEqual((await restored.db.prepare('SELECT * FROM p_records WHERE kind=? ORDER BY id').bind(kind).all()).results,(await h.db.prepare('SELECT * FROM p_records WHERE kind=? ORDER BY id').bind(kind).all()).results);
 });
+
+test('Each department approves only its exact $1,648 share of a $3,296 desk request', async t => {
+    const h = await harness();
+    t.after(() => h.close());
+    const { splitDepartmentApprovalsFixture } = await import('./split-department-approvals-fixture.mjs');
+    const { requester, marketing, engineering, email, policies, input } = await splitDepartmentApprovalsFixture(h);
+    const { command, state, send } = h;
+    const request = await command('request', input, requester);
+    const read = async (cookie = h.owner) => (await state(cookie)).data.request.find(row => row.id === request.id);
+    const shares = route => route.map(step => [step.share.department, step.share.amountMinor, step.emails[0]]);
+    const expected = [['Marketing', 164800, email.Marketing], ['Engineering', 164800, email.Engineering]];
+    assert.equal(request.totalMinor, 329600);
+    assert.deepEqual(shares((await read(requester)).approvalPreview), expected);
+
+    const submitted = await command('submit', { id: request.id, revision: request.revision }, requester);
+    const [marketingStep, engineeringStep] = submitted.approvalRoute;
+    assert.equal(marketingStep.parallelGroup, engineeringStep.parallelGroup);
+    const view = async cookie => (await read(cookie)).approvalPreview.filter(step => step.mayDecide).map(step => step.id);
+    assert.deepEqual(await view(marketing), [marketingStep.id]);
+    assert.deepEqual(await view(engineering), [engineeringStep.id]);
+    for (const policy of Object.values(policies)) {
+        const position = (await state()).data.periodBudgets.find(budget => budget.id === policy.id);
+        assert.equal(position.reservedMinor, 164800);
+        assert.equal(position.availableMinor, policy.budgetMinor - 164800);
+    }
+
+    const decision = { id: request.id, revision: request.revision, approvalAttempt: submitted.approvalAttempt,
+        decision: 'approved', reason: 'Reviewed department desk allocation' };
+    await command('decision', { ...decision, chainStep: engineeringStep.id }, marketing, 403);
+    await command('decision', { ...decision, chainStep: marketingStep.id }, engineering, 403);
+    await command('decision', { ...decision, chainStep: marketingStep.id }, '', 401);
+    await command('decision', { ...decision, chainStep: marketingStep.id }, requester, 403);
+    await command('decision', decision, marketing, 409);
+    await command('decision', { ...decision, chainStep: marketingStep.id, approvalAttempt: 'stale' }, marketing, 409);
+    assert.equal((await state()).data.decision.filter(row => row.request === request.id).length, 0);
+
+    await command('decision', { ...decision, chainStep: marketingStep.id }, marketing);
+    const pending = await read(requester);
+    assert.equal(pending.status, 'pending');
+    assert.deepEqual(shares(pending.approvalPreview), expected);
+    assert.deepEqual(pending.approvalPreview.map(step => step.decision), ['approved', undefined]);
+    assert.deepEqual(await view(marketing), []);
+    assert.deepEqual(await view(engineering), [engineeringStep.id]);
+    await command('convert', { id: request.id, revision: request.revision }, h.owner, 409);
+    await command('decision', { ...decision, chainStep: marketingStep.id }, marketing, 409);
+
+    await command('decision', { ...decision, chainStep: engineeringStep.id }, engineering);
+    const approved = await read(requester);
+    assert.equal(approved.status, 'approved');
+    assert.deepEqual(approved.approvalPreview.map(step => [step.decision, step.decidedBy]), [
+        ['approved', email.Marketing], ['approved', email.Engineering]
+    ]);
+    const order = await command('convert', { id: request.id, revision: request.revision });
+    const query = '?subject=' + request.id + '&action=decision';
+    const log = await send('/api/purse/audit' + query, undefined, h.owner);
+    assert.equal(log.status, 200);
+    assert.deepEqual(log.value.events.map(event => [event.share.department, event.share.amountMinor, event.email]).sort(), expected.toSorted());
+    assert.ok(log.value.events.every(event => event.share.policyVersion && event.route.length === 2));
+    const csv = await send('/api/purse/audit.csv' + query, undefined, h.owner);
+    assert.equal(csv.status, 200);
+    for (const value of ['164800', email.Marketing, email.Engineering]) assert.ok(csv.value.includes(value), value);
+
+    const second = await command('request', input, requester);
+    const queued = await command('submit', { id: second.id, revision: second.revision }, requester);
+    await command('policy', { ...policies.Engineering, approver: email.Marketing });
+    await command('decision', { ...decision, id: queued.id, revision: queued.revision,
+        approvalAttempt: queued.approvalAttempt, chainStep: queued.approvalRoute[0].id }, marketing, 409);
+    await command('issue', { id: order.id, revision: request.revision, reason: 'Changed policy cannot authorize issue' }, h.owner, 409);
+
+    const { createPortability } = await import('@runeditrun/rer/modules/portability');
+    const { exportArchive, importArchive } = await import('@runeditrun/rer/modules/portability/files');
+    const { default: policy } = await import('../scripts/installer/portability.mjs');
+    const portable = instance => createPortability({ db: instance.db, buckets: { ORIGINALS: instance.originals }, policy });
+    const archive = h.dir + '/split-department-approvals.rer';
+    await exportArchive(await portable(h), archive, []);
+    const restored = await harness();
+    t.after(() => restored.close());
+    await importArchive(await portable(restored), archive, []);
+    const restoredRequest = (await restored.state()).data.request.find(row => row.id === request.id);
+    assert.deepEqual(restoredRequest.approvalRoute, approved.approvalRoute);
+    assert.deepEqual(restoredRequest.approvalPreview, approved.approvalPreview);
+});

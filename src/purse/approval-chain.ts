@@ -3,6 +3,7 @@ import { openReviews, requireReviews } from './cross-team-reviews';
 import { currentScimAssignment } from './scim-approvals';
 import { budgetDimensionInput } from './budget-dimensions';
 import { budgetOwnerSteps } from './budget-position';
+import { departmentBudgetShares } from './budget-allocations';
 import { correctApprovalFields, correctionFields, defaultMaterialFields } from './approver-corrections';
 import { stepAuthority, stepHolderEmail, validateStepDecision, carryApprovalDecisions } from './approval-chain-authority';
 export { carryApprovalDecisions } from './approval-chain-authority';
@@ -16,6 +17,9 @@ export const headerFields = correctionFields;
 export const materialDefaults = defaultMaterialFields;
 export function policyWorkflow(input: Data, previous?: Data) {
     const result: Data = budgetDimensionInput(input, previous);
+    const splitDepartmentApprovals = input.splitDepartmentApprovals === undefined ? previous?.splitDepartmentApprovals : input.splitDepartmentApprovals;
+    requireThat(splitDepartmentApprovals === undefined || typeof splitDepartmentApprovals === 'boolean', 'Choose whether to require separate department approvals');
+    if (splitDepartmentApprovals) result.splitDepartmentApprovals = true;
     const reviewer = input.internationalTravelReviewer === undefined ? previous?.internationalTravelReviewer : input.internationalTravelReviewer;
     if (reviewer !== undefined) {
         requireThat(typeof reviewer === 'string', 'Use an international travel reviewer email');
@@ -64,8 +68,27 @@ export function policyWorkflow(input: Data, previous?: Data) {
 function internationalTravelReview(policy: Data, request: Data) {
     return policy.internationalTravelReviewer && request.purchaseType === 'travel' && request.travel?.destinations?.some((destination: Data) => destination.country !== 'US');
 }
-export function routeFor(policy: Data, request: Data) {
-    const steps: Data[] = [{ id: 'primary', email: policy.approver, dependsOn: headerFields }];
+function usesDepartmentApprovals(policy: Data, request: Data) {
+    if (!policy.splitDepartmentApprovals || !request.lines.some((line: Data) => line.allocations?.length)) return false;
+    return new Set(request.lines.flatMap((line: Data) => line.allocations?.length
+        ? line.allocations.map((allocation: Data) => allocation.costCentre)
+        : [line.costCentre ?? request.costCentre])).size > 1;
+}
+function splitDepartmentSteps(s: State, policy: Data, request: Data): Data[] {
+    if (!usesDepartmentApprovals(policy, request)) return [];
+    const shares = departmentBudgetShares(s, request, policy);
+    return shares.map((share, index) => {
+        const budget = get(s, 'policy', share.policy);
+        requireThat(budget.costCentre === share.department, 'Separate department approvals require a dated policy for each funded department', 409);
+        requireThat(budget.limitMinor >= share.amountMinor, 'A department share exceeds its policy approval limit', 409);
+        requireThat(budget.approver !== request.requesterEmail, 'A department share needs a non-requester approver', 409);
+        return { id: 'department-share:' + index, email: budget.approver, dependsOn: headerFields, parallelGroup: 'department-shares',
+            reason: budget.name, share: { ...share, policyVersion: s.get('policy:' + share.policy)!.revision } };
+    });
+}
+export function routeFor(s: State, policy: Data, request: Data) {
+    const steps = splitDepartmentSteps(s, policy, request);
+    if (!steps.length) steps.push({ id: 'primary', email: policy.approver, dependsOn: headerFields });
     for (const rule of policy.approvalSteps ?? []) {
         if (request.totalMinor < rule.minMinor || rule.costCentre !== '*' && rule.costCentre !== request.costCentre
             || rule.purchaseType && rule.purchaseType !== (request.purchaseType ?? request.lines[0]?.category?.toLowerCase())) continue;
@@ -84,7 +107,11 @@ export function routeFor(policy: Data, request: Data) {
     return steps;
 }
 export function stepDecision(s: State, request: Data, step: Data) {
-    return all(s,'decision').find(decision => decision.request === request.id && decision.revision === request.revision && decision.chainStep === step.id && decision.approvalAttempt === request.approvalAttempt && decision.decision === 'approved');
+    const decision = recordedStepDecision(s, request, step);
+    return decision?.decision === 'approved' ? decision : undefined;
+}
+function recordedStepDecision(s: State, request: Data, step: Data) {
+    return all(s,'decision').find(decision => decision.request === request.id && decision.revision === request.revision && decision.chainStep === step.id && decision.approvalAttempt === request.approvalAttempt);
 }
 export function currentSteps(s: State, request: Data): Data[] {
     const step = request.approvalRoute?.find((step: Data) => !stepDecision(s,request,step));
@@ -99,25 +126,30 @@ export function chainHolder(s: State, a: Actor, request: Data) { return Boolean(
 export function chainHolderEmail(s:State, request:Data) { return currentSteps(s,request).map(step => step.emails && !currentScimAssignment(s,request,step.id) ? step.emails.join(', ') : stepHolderEmail(s,request,step)).join(', '); }
 export function approvalRouteView(s: State, a: Actor, request: Data) {
     let route = request.approvalRoute;
+    let approvalRoutingError: string | undefined;
     if (!route) {
         try {
             const candidates = policies(s,request);
             const policy = candidates.find(policy => policy.id === request.policy) ?? candidates[0];
-            route = policy ? routeFor(policy,request) : [];
+            route = policy ? routeFor(s,policy,request) : [];
         } catch (error) {
-            // An ambiguous budget blocks submission, while the draft remains readable.
-            if (!(error instanceof Fault && error.status === 409 && error.message.includes('unambiguous policy'))) throw error;
+            if (!(error instanceof Fault && error.status === 409)) throw error;
+            approvalRoutingError = error.message;
             route = [];
         }
     }
-    return {approvalStep: request.status === 'pending' ? actorStep(s,a,request)?.id : undefined,
-        approvalPreview: route.map((step: Data) => ({id:step.id, emails:step.emails ?? [step.email], mode:step.mode ?? (step.parallelGroup ? 'all' : 'sequential'),
-            reason:step.reason ?? (step.id === 'primary' ? 'Matching amount, category and project policy' : 'Matching policy threshold and department'),
-            decidedBy: stepDecision(s,request,step)?.email}))};
+    const available = request.status === 'pending' ? currentSteps(s,request).filter(step => stepAuthority(s,a,request,step)) : [];
+    return {approvalStep: available[0]?.id, approvalRoutingError,
+        approvalPreview: route.map((step: Data) => {
+            const decided = recordedStepDecision(s,request,step);
+            return {id:step.id, emails:step.emails ?? [step.share && !decided ? stepHolderEmail(s,request,step) : step.email], mode:step.mode ?? (step.parallelGroup ? 'all' : 'sequential'),
+                reason:step.reason ?? (step.id === 'primary' ? 'Matching amount, category and project policy' : 'Matching policy threshold and department'),
+                decidedBy: decided?.email, ...(step.share ? {share:step.share, decision:decided?.decision, mayDecide:available.includes(step)} : {})};
+        })};
 }
 function currentRoute(s: State, request: Data) {
     const policy = policies(s,request).find(policy => policy.id === request.policy);
-    requireThat(policy && request.approvalPolicyVersion === s.get('policy:'+policy.id)?.revision && JSON.stringify(routeFor(policy,request)) === JSON.stringify(request.approvalRoute), 'Approval route or policy changed; renew approval',409);
+    requireThat(policy && request.approvalPolicyVersion === s.get('policy:'+policy.id)?.revision && JSON.stringify(routeFor(s,policy,request)) === JSON.stringify(request.approvalRoute), 'Approval route or policy changed; renew approval',409);
     return policy;
 }
 function reserve(s: State, a: Actor, request: Data, policy: Data) {
@@ -130,14 +162,14 @@ function reserve(s: State, a: Actor, request: Data, policy: Data) {
     requireThat(reservationAvailable(s,request,delta), 'Budget exhausted by existing commitments',409);
     if (delta) ledger(s,a,request,delta,'pending-chain-reservation');
 }
-function orderedPolicy(policy:Data, request:Data) { return Boolean(request.budgetDisposition||internationalTravelReview(policy,request)||policy.approvalSteps||policy.overBudget==='owner'||Object.values(policy.editRules??{}).some((rule:any)=>rule.allowed?.length)); }
+function orderedPolicy(policy:Data, request:Data) { return Boolean(request.budgetDisposition||internationalTravelReview(policy,request)||usesDepartmentApprovals(policy,request)||policy.approvalSteps||policy.overBudget==='owner'||Object.values(policy.editRules??{}).some((rule:any)=>rule.allowed?.length)); }
 export function startChain(s: State, a: Actor, request: Data, policy: Data) {
     if (!orderedPolicy(policy,request)) return;
     const revision = request.approvalRoute && ['returned','rejected'].includes(request.status) ? request.revision + 1 : request.revision;
     const next:Data = {...request,revision,approvalAttempt:uid(),status:'pending',policy:policy.id,approvalPolicyVersion:s.get('policy:'+policy.id)!.revision};
     next.budgetOwnerSteps=budgetOwnerSteps(s,next,approvalAmount(next,s));
     next.budgetOwnerReview=next.budgetOwnerSteps.length>0||!reservationAvailable(s,next,approvalAmount(next,s))&&policy.overBudget==='owner';
-    next.approvalRoute=routeFor(policy,next);
+    next.approvalRoute=routeFor(s,policy,next);
     requireThat(!next.approvalRoute.some((step:Data)=>all(s,'scimUser').some(user=>user.userName===step.email&&user.active===false)),'A chain approver was deactivated; select a current approval policy before submission',409);
     reserve(s,a,next,policy);
     put(s,'request',request.id,next);
@@ -162,11 +194,12 @@ export function chainDecision(s: State, a: Actor, request: Data, input: Data) {
         for(const event of all(s,'commitment').filter(event=>event.request===request.id))balances.set(event.policy,(balances.get(event.policy)??0)+event.amountMinor);
         for(const [id,balance]of balances){const retained=prior?.policy===id ? Math.min(balance,remainingValue(s,prior)) : 0;if(balance!==retained)ledger(s,a,{...request,policy:id},retained-balance,'chain-decision-release');}
     }
-    put(s,'decision',id,{request:request.id,revision:request.revision,decision:input.decision,chainStep:step!.id,approvalAttempt:request.approvalAttempt,reason,actor:a.id,email:a.email,owner:a.owner,operatorVersion:a.version,at:new Date().toISOString(),policy:policy.id,policyVersion:request.approvalPolicyVersion,policySnapshot:structuredClone(policy),...stepAuthority(s,a,request,step!)});
+    const shareEvidence = step.share ? {share:step.share} : {};
+    put(s,'decision',id,{request:request.id,revision:request.revision,decision:input.decision,chainStep:step.id,approvalAttempt:request.approvalAttempt,reason,actor:a.id,email:a.email,owner:a.owner,operatorVersion:a.version,at:new Date().toISOString(),policy:policy.id,policyVersion:request.approvalPolicyVersion,policySnapshot:structuredClone(policy),...shareEvidence,...stepAuthority(s,a,request,step)});
     if(input.decision==='approved')reserve(s,a,request,policy);
     const status = input.decision === 'approved' && currentStep(s,request) ? 'pending' : input.decision;
     put(s,'request',request.id,{...request,status});
-    audit(s,a,'decision',request.id,{revision:request.revision,decision:input.decision,reason,decisionId:id,chainStep:step!.id,approvalAttempt:request.approvalAttempt,status,route:structuredClone(request.approvalRoute),policyVersion:request.approvalPolicyVersion});
+    audit(s,a,'decision',request.id,{revision:request.revision,decision:input.decision,reason,decisionId:id,chainStep:step.id,approvalAttempt:request.approvalAttempt,status,route:structuredClone(request.approvalRoute),policyVersion:request.approvalPolicyVersion,...shareEvidence});
     return get(s,'request',request.id);
 }
 export function chainApproval(s: State, request: Data) {
@@ -192,7 +225,7 @@ export function approverEdits(s: State, a: Actor, op: string, input: Data): Data
     const {next,differences}=correctApprovalFields(s,a,request,input.changes,rule);
     const destination=policies(s,next)[0];requireThat(destination&&orderedPolicy(destination,next),'No chain policy covers the edited request',409);
     next.revision++;
-    next.policy=destination.id;next.budgetOwnerSteps=budgetOwnerSteps(s,next,approvalAmount(next,s));next.budgetOwnerReview=next.budgetOwnerSteps.length>0||destination.overBudget==='owner'&&!reservationAvailable(s,next,approvalAmount(next,s));next.approvalRoute=routeFor(destination,next);next.approvalPolicyVersion=s.get('policy:'+destination.id)!.revision;
+    next.policy=destination.id;next.budgetOwnerSteps=budgetOwnerSteps(s,next,approvalAmount(next,s));next.budgetOwnerReview=next.budgetOwnerSteps.length>0||destination.overBudget==='owner'&&!reservationAvailable(s,next,approvalAmount(next,s));next.approvalRoute=routeFor(s,destination,next);next.approvalPolicyVersion=s.get('policy:'+destination.id)!.revision;
     requireThat(next.approvalRoute.some((step:Data)=>step.id===editing.id&&step.email===editing.email),'Edit would remove your current step; return the request instead',409);
     const material=differences.filter(difference=>rule.material.includes(difference.codingField??difference.field)).map(difference=>difference.codingField??difference.field), selected:Data[]=[],renewed:string[]=[];
     const sameRoute=JSON.stringify(request.approvalRoute)===JSON.stringify(next.approvalRoute)&&request.policy===next.policy;

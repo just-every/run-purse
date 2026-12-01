@@ -1,3 +1,4 @@
+import {splitDepartmentApprovalsJourney} from './browser-split-department-approvals.mjs';
 import {approvalPoolsJourney} from './browser-approval-pools.mjs';
 import {budgetDimensionsJourney} from './browser-budget-dimensions.mjs';
 import {pendingApprovalJourney,conversionChargeJourney,periodBudgetJourney} from './browser-approver-edits.mjs';
@@ -21,6 +22,7 @@ const bundle=await build({stdin:{contents:"import React from 'react';import{crea
 const browser=await chromium.launch({headless:true,args:['--use-mock-keychain','--password-store=basic',...(process.env.PURSE_CHROMIUM_EXECUTABLE_PATH?['--no-sandbox']:[])],...(process.env.PURSE_CHROMIUM_EXECUTABLE_PATH?{executablePath:process.env.PURSE_CHROMIUM_EXECUTABLE_PATH}:{})});
 try {
  for(const width of widths) {
+  if(process.argv.includes('--journey=split-department-approvals')) {await splitDepartmentApprovalsJourney({browser,bundle:bundle.outputFiles[0].text,width});continue;}
   if(process.argv.includes('--journey=approval-pools')) {await approvalPoolsJourney({browser,bundle:bundle.outputFiles[0].text,width,evidence});continue;}
   const edge=await createEmailIntakeEdge(),h=await harness({mailRequest:edge.mailRequest}),contexts=[];let restored;
   try {
@@ -36,6 +38,7 @@ try {
    await periodBudgetJourney({h,context,width,evidence});
    await budgetDimensionsJourney({h,context,width,evidence});
    await approvalPoolsJourney({browser,bundle:bundle.outputFiles[0].text,width,evidence});
+   await splitDepartmentApprovalsJourney({browser,bundle:bundle.outputFiles[0].text,width});
    const source=await createPortability({db:h.db,buckets:{ORIGINALS:h.originals},policy:portability});
    const archive=join(evidence,`INTAKE-001-${width}.rer`);await exportArchive(source,archive,[]);
    restored=await harness();const target=await createPortability({db:restored.db,buckets:{ORIGINALS:restored.originals},policy:portability});

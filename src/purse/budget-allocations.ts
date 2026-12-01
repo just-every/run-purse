@@ -39,19 +39,31 @@ function budgetReview(request: Data, policies: Data[]) {
 export function requestBudgetShares(s: State, request: Data, amount: number, historicalIds?: Set<string>): Data[] {
     const policies=all(s,'policy').filter(policy=>historicalIds ? !historicalIds.size || historicalIds.has(policy.id) : policy.active===true),primary = s.get('policy:' + request.policy)?.value;
     if (!primary?.budgetPeriod) return [{ policy: request.policy, amountMinor: amount }];
+    return datedBudgetShares(request, amount, primary, policies);
+}
+
+export function departmentBudgetShares(s: State, request: Data, primary: Data) {
+    return datedBudgetShares(request, request.totalMinor, primary, all(s, 'policy').filter(policy => policy.active === true), true);
+}
+
+function datedBudgetShares(request: Data, amount: number, primary: Data, policies: Data[], byDepartment = false) {
     const exposure=hasSupplierGroups(request)||request.supplierGroup?supplierLineExposure(request):undefined;
     const lineAmounts = exposure && amount===request.totalMinor?exposure:budgetApportion(amount,exposure??request.lines.map((line: Data) => line.totalMinor));
-    const result = new Map<string, number>();
+    const result = new Map<string, Data>();
     request.lines.forEach((line: Data, index: number) => {
         const codes = line.allocations?.length ? line.allocations : [{ costCentre: line.costCentre ?? request.costCentre, project: line.project, amountMinor: line.totalMinor }];
         const parts = budgetApportion(lineAmounts[index], codes.map((code: Data) => code.amountMinor));
         codes.forEach((code: Data, at: number) => {
             const policy=allocationPolicy(request,line,code,primary,policies);
             requireThat(policy, 'No dated budget covers an allocation', 409);
-            result.set(policy.id, (result.get(policy.id) ?? 0) + parts[at]);
+            const department = code.costCentre;
+            const key = byDepartment ? JSON.stringify([department, policy.id]) : policy.id;
+            const share = result.get(key) ?? { policy: policy.id, amountMinor: 0, ...(byDepartment ? { department } : {}) };
+            share.amountMinor += parts[at];
+            result.set(key, share);
         });
     });
-    return [...result].map(([policy, amountMinor]) => ({ policy, amountMinor }));
+    return [...result.values()];
 }
 export function budgetPortion(s: State, request: Data, amount: number, policy: string) {
     if(request.budgetDisposition) {const shares=request.budgetDisposition.destination;return budgetApportion(amount,shares.map((share:Data)=>share.amountMinor))[shares.findIndex((share:Data)=>share.policy===policy)]??0;}

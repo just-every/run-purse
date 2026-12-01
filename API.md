@@ -619,7 +619,22 @@ are optional; a bare email retains the existing additional threshold behavior. `
 `{allowed:[field],material:[field]}`. Allowed fields are `glAccount`, `costCentre`,
 `location`, `class`, `project`, `needDate`, `shipTo`, `supplier` and `notes`.
 The default material fields are GL account, department, project and supplier.
-APPROVAL-001 retains manager hierarchy, remaining conditional dimensions, per-allocation rules, scheduled escalation and channel qualification.
+APPROVAL-001 retains manager hierarchy, remaining conditional dimensions,
+per-allocation conditions beyond the dated department step, scheduled escalation
+and channel qualification.
+
+For purchases split across departments, enable **Separate approvals for split
+purchases** on the dated policy matching the request header
+(`splitDepartmentApprovals: true` on the `policy` command). Configure a matching
+dated budget with an approver for every funded department in the same entity.
+The approver needs current approval permission covering the purchase. Each
+department and budget combination gets its own exact-cent step, and all open
+together before any additional approval stages. The view returns each
+`approvalPreview[].share` with department, amount in minor units, policy and
+policy version, plus the current approver and decision. Each decision uses the
+same exact step and attempt fields as other parallel approvals. Decision records
+and the audit read and CSV retain the share. A changed department policy
+requires renewed approval. The setting is off by default.
 
 `approver-edit` takes `{id,revision,changes:{field:value,lines?:[{id,field:value}]},reason}`
 from the current non-self step holder. It creates an attributed exact revision,

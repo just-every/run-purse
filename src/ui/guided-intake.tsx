@@ -1,6 +1,6 @@
 import { ProposalMatches } from './supplier-proposals';
 import { useEffect, useRef, useState } from 'react';
-import { call, amountText, type D } from './shared';
+import { call, amountText, money, type D } from './shared';
 import { activeChoices } from '../purse/custom-fields';
 import { shown } from '../purse/intake-fields';
 import { SplitEditor } from './intake-settings';
@@ -62,7 +62,7 @@ function GuidedForm({data,form,initial,intake,mutate}:{data:D;form:D;initial?:D;
         </fieldset>)}<button type="button" onClick={()=>edit('lines',[...fields.lines,blankLine()])}>Add item</button>
         {field('terms','Supplier-supplied terms')}<details className="wide"><summary>Freight and supplied tax</summary>{field('freightAmount','Freight')}{field('taxAmount','Supplied tax')}</details>
         <section className="wide"><h4>Files</h4>{form.requiredFiles.length>0&&<p>Required before submission: {form.requiredFiles.join(', ')}</p>}{files.map(file=><p key={file.id}><a href={'/api/purse/download/attachment/'+file.id}>{file.name}</a></p>)}<label>Attach a file (up to 1 MB)<input type="file" onChange={e=>{const file=e.target.files?.[0];if(!file)return;void run(async()=>{await save(latest.current);await enqueue(async()=>{let raw='';for(const byte of new Uint8Array(await file.arrayBuffer()))raw+=String.fromCharCode(byte);const next=await call('command/intake-draft-file',{id:saved.current!.id,version:saved.current!.version,name:file.name,mediaType:file.type||'application/octet-stream',base64:btoa(raw)});saved.current=next;setFiles(values=>[...values,next.file]);setStatus('Saved draft');});});}}/></label></section>
-        <button type="button" onClick={preview}>Preview approval route</button>{route&&<section className="wide" aria-label="Predicted approval route"><h4>Predicted approval route</h4><ol>{route.steps.map((step:D,i:number)=><li key={i}>{step.label} · {step.approver??step.authority}</li>)}</ol><p>{route.message}</p></section>}
+        <button type="button" onClick={preview}>Preview approval route</button>{route&&<section className="wide" aria-label="Predicted approval route"><h4>Predicted approval route</h4><ol>{route.steps.map((step:D,i:number)=><li key={i}>{step.share && <>{step.share.department} · {money(step.share.amountMinor, step.currency)} · </>}{step.label} · {step.approver??step.authority}</li>)}</ol><p>{route.message}</p></section>}
         <div className="form-end"><button type="button" onClick={()=>run(()=>save(latest.current))}>Save unfinished draft</button><button className="btn-primary">Create purchase request draft</button>{error&&<p role="alert">{error}</p>}</div>
     </form>;
 }

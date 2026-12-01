@@ -27,6 +27,7 @@ export function ThreadItem({ r, at, data, actor, mutate, decided, together, open
     const run = async (op: string, body: D) => { setBusy(true); setError(''); try { await mutate(op, body); setAsking(false); } catch (e) { setError((e as Error).message); } finally { setBusy(false); } };
     const chips = checks(data, actor, r).map(c => together && c.label === 'in budget ✓' ? { label: 'together over budget', tone: 'warn' as const } : c);
     const reason = 'Approved in the request thread: ' + (chips.filter(c => c.tone === 'ok').map(c => c.label.replace(' ✓', '')).join(', ') || 'reviewed');
+    const share = r.approvalPreview?.find((step: D) => step.id === r.approvalStep)?.share;
     const decision = decisionOf(data, r), order = orderOf(data, r), step = nextStep(data, actor, r);
     return <Separated><article className={`thread-item${verb ? ' is-waiting' : ''}`} id={'request-' + r.id} aria-labelledby={'ask-' + r.id} data-waiting={verb ? 'yes' : undefined}>
         <header className="ask-head">
@@ -50,7 +51,7 @@ export function ThreadItem({ r, at, data, actor, mutate, decided, together, open
                 </ul>
             </div>
             <div className="card-verbs">
-                {verb === 'approve' && <>{!chips.some(c => c.label === 'over budget') && <button type="button" className="btn-primary" disabled={busy} onClick={() => run('decision', { id: r.id, revision: r.revision, chainStep:r.approvalStep, approvalAttempt:r.approvalAttempt, decision: 'approved', reason })}>Approve</button>}<button type="button" disabled={busy} aria-expanded={asking} onClick={() => setAsking(!asking)}>Ask</button></>}
+                {verb === 'approve' && <>{!chips.some(c => c.label === 'over budget') && <button type="button" className="btn-primary" disabled={busy} onClick={() => run('decision', { id: r.id, revision: r.revision, chainStep:r.approvalStep, approvalAttempt:r.approvalAttempt, decision: 'approved', reason })}>{share ? `Approve ${share.department} · ${money(share.amountMinor, r.currency)}` : 'Approve'}</button>}<button type="button" disabled={busy} aria-expanded={asking} onClick={() => setAsking(!asking)}>{share ? `Ask about ${share.department} share` : 'Ask'}</button></>}
                 {verb === 'submit' && <button type="button" className="btn-primary" disabled={busy} onClick={() => run('submit', { id: r.id, revision: r.revision })}>Submit</button>}
                 {verb === 'convert' && <button type="button" className="btn-primary" disabled={busy} onClick={() => run('convert', { id: r.id, revision: r.revision })}>Raise PO</button>}
                 {!opened && <button type="button" className="btn-quiet" onClick={e => onOpen(e.currentTarget)}>Open request</button>}

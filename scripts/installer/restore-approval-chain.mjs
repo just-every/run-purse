@@ -3,6 +3,7 @@ export function validateApprovalChains(all,get,check,same) {
  for(const policy of all('policy'))if(policy.budgetPeriod){const {from,through}=policy.budgetPeriod;check([from,through].every(value=>typeof value==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(value)&&Number.isFinite(Date.parse(value))&&new Date(value).toISOString().slice(0,10)===value)&&from<=through&&Date.parse(through)-Date.parse(from)<367*86400000,'budget_period');}
  for(const policy of [...all('policy'),...all('decision').map(decision=>decision.policySnapshot).filter(Boolean)])if(policy.internationalTravelReviewer!==undefined)check(typeof policy.internationalTravelReviewer==='string'&&policy.internationalTravelReviewer.length<=254&&policy.internationalTravelReviewer===policy.internationalTravelReviewer.trim().toLowerCase()&&/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(policy.internationalTravelReviewer),'international_travel_reviewer');
  for(const policy of [...all('policy'),...all('decision').map(decision=>decision.policySnapshot).filter(Boolean)]) {
+  if(policy.splitDepartmentApprovals!==undefined)check(policy.splitDepartmentApprovals===true&&policy.budgetPeriod,'department_approval_policy');
   for(const field of ['location','glAccount'])if(policy[field]!==undefined)check(typeof policy[field]==='string'&&policy[field].trim()===policy[field]&&policy[field].length>0&&policy[field].length<=200,'budget_dimension');
   if(policy.budgetFields){
    const fields=policy.budgetFields;get('intakeForm',fields.form);
@@ -18,7 +19,16 @@ export function validateApprovalChains(all,get,check,same) {
  }
  for(const policy of [...all('policy'),...all('decision').map(decision=>decision.policySnapshot).filter(Boolean)])for(const step of policy.approvalSteps??[])if(step.emails)check(Array.isArray(step.emails)&&step.emails.length>0&&step.emails.length<=30&&new Set(step.emails).size===step.emails.length&&step.emails.every(email=>typeof email==='string'&&/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))&&['all','any'].includes(step.mode),'approval_pool_shape');
  for(const request of [...all('request'),...all('revision')])if(request.approvalRoute) {
-  check(Array.isArray(request.approvalRoute)&&request.approvalRoute.length>0&&request.approvalRoute.length<=702&&new Set(request.approvalRoute.map(step=>step.id)).size===request.approvalRoute.length&&typeof request.approvalPolicyVersion==='string','approval_route');
+  check(Array.isArray(request.approvalRoute)&&request.approvalRoute.length>0&&new Set(request.approvalRoute.map(step=>step.id)).size===request.approvalRoute.length&&typeof request.approvalPolicyVersion==='string','approval_route');
+  const shares=request.approvalRoute.filter(step=>step.share);
+  check(request.approvalRoute.length<=(shares.length ? 4602 : 702),'approval_route_size');
+  if(shares.length){
+   check(shares.length<=2000&&new Set(shares.map(step=>step.share.department)).size>=2&&shares.reduce((sum,step)=>sum+step.share.amountMinor,0)===request.totalMinor,'department_approval_shares');
+   for(const [index,step] of shares.entries()){
+    const {department,policy,policyVersion,amountMinor}=step.share,budget=get('policy',policy);
+    check(request.approvalRoute[index]===step&&step.id==='department-share:'+index&&step.parallelGroup==='department-shares'&&!step.emails&&budget.costCentre===department&&budget.currency===request.currency&&(budget.entity??'main')===(request.entity??'main')&&typeof policyVersion==='string'&&Number.isSafeInteger(amountMinor)&&amountMinor>=0,'department_approval_step');
+   }
+  }
   for(const step of request.approvalRoute)check(typeof step.email==='string'&&step.email.includes('@')&&Array.isArray(step.dependsOn)&&step.dependsOn.every(field=>fields.includes(field)),'approval_route_step');
   for(const step of request.approvalRoute)if(step.emails)check(step.mode==='any'&&Array.isArray(step.emails)&&new Set(step.emails).size===step.emails.length&&step.emails.every(email=>typeof email==='string'&&email.includes('@')&&email!==request.requesterEmail),'approval_pool_route');
   const risk=request.approvalRoute.find(step=>step.id==='international-travel-risk');
@@ -35,11 +45,12 @@ export function validateApprovalChains(all,get,check,same) {
  for(const decision of all('decision'))if(decision.chainStep) {
   const request=get('revision',decision.request+':'+decision.revision),step=request.approvalRoute?.find(step=>step.id===decision.chainStep);
   check(step&&(step.email===decision.email||step.emails?.includes(decision.email)&&decision.authorityEmail===decision.email||decision.delegation||decision.scimTransfer)&&decision.actor!==request.requester&&decision.email!==request.requesterEmail&&decision.policyVersion===request.approvalPolicyVersion,'chain_decision');
+  if(step.share||decision.share)check(same(step.share,decision.share),'department_approval_decision');
   if(decision.policySnapshot?.internationalTravelReviewer!==undefined){
    const risk=request.approvalRoute?.find(step=>step.id==='international-travel-risk'),international=request.purchaseType==='travel'&&request.travel?.destinations?.some(destination=>destination.country!=='US');
    check(international?risk?.email===decision.policySnapshot.internationalTravelReviewer:!risk,'international_travel_policy_snapshot');
   }
-  if(decision.delegation){const delegation=get('delegation',decision.delegation);check(delegation.policy===decision.policy&&delegation.from===(decision.authorityEmail??step.email)&&delegation.delegate===decision.email&&Date.parse(decision.carriedAt??decision.at)<Date.parse(delegation.expires),'chain_delegation');}
+  if(decision.delegation){const delegation=get('delegation',decision.delegation);check(delegation.policy===(step.share?.policy??decision.policy)&&delegation.from===(decision.authorityEmail??step.email)&&delegation.delegate===decision.email&&Date.parse(decision.carriedAt??decision.at)<Date.parse(delegation.expires),'chain_delegation');}
   if(decision.carriedFrom){const original=get('decision',decision.carriedFrom);check(original.request===decision.request&&original.revision<decision.revision&&original.decision==='approved'&&decision.decision==='approved'&&['actor','email','at','chainStep','reason'].every(field=>same(original[field],decision[field]))&&[request.approverEdit,request.needDateEdit,request.buyerConversion].some(edit=>edit?.carried?.includes(decision.id)),'carried_decision');}
  }
  for(const order of all('order'))if(order.approvalProofs) {

@@ -19,7 +19,7 @@ export function reviseForConversion(s: State, a: Actor, previous: Data, edit: Da
     const balance = all(s,'commitment').filter(event => event.request === previous.id && event.policy === next.policy && event.currency === next.currency).reduce((sum,event)=>sum+event.amountMinor,0);
     const grouped=hasSupplierGroups(next);
     const inBudget = reservationAvailable(s,next,Math.max(0,approvalAmount(next,s)-balance)) && (!grouped || !budgetOwnerSteps(s,next,approvalAmount(next,s)).length);
-    const sameRoute=!previous.approvalRoute||JSON.stringify(routeFor(candidate,next))===JSON.stringify(previous.approvalRoute);
+    const sameRoute=!previous.approvalRoute||JSON.stringify(routeFor(s,candidate,next))===JSON.stringify(previous.approvalRoute);
     const carry = edit.variance.withinLimit && candidate.id === previous.policy && sameRoute && inBudget;
     next.buyerConversion = { ...structuredClone(edit.variance), carried: [], renewed: [], routing: carry ? 'carried' : !inBudget ? 'budget-owner' : 'renewal' };
     if (carry) {

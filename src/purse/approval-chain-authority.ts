@@ -9,11 +9,11 @@ export function stepAuthority(s:State,a:Actor,request:Data,step:Data): Data | un
     if(!allowed(s,a,'request.approve',request)||a.id===request.requester||a.email===request.requesterEmail)return;
     const assignment=currentScimAssignment(s,request,step.id);
     if(assignment)return scimAssignmentAllows(s,a,request,step.id)?{scimTransfer:assignment.id,delegation:null}:undefined;
-    const delegation=all(s,'delegation').find(d=>d.policy===request.policy&&d.from===step.email&&d.delegate===a.email&&d.active&&Date.parse(d.expires)>Date.now());
+    const delegation=all(s,'delegation').find(d=>d.policy===(step.share?.policy??request.policy)&&d.from===step.email&&d.delegate===a.email&&d.active&&Date.parse(d.expires)>Date.now());
     if(a.email===step.email||delegation)return {delegation:delegation?.id??null};
 }
 export function stepHolderEmail(s:State,request:Data,step:Data) {
-    return currentScimAssignment(s,request,step.id)?.to ?? all(s,'delegation').find(d=>d.policy===request.policy&&d.from===step.email&&d.active&&Date.parse(d.expires)>Date.now())?.delegate ?? step.email;
+    return currentScimAssignment(s,request,step.id)?.to ?? all(s,'delegation').find(d=>d.policy===(step.share?.policy??request.policy)&&d.from===step.email&&d.active&&Date.parse(d.expires)>Date.now())?.delegate ?? step.email;
 }
 export function validateStepDecision(s:State,request:Data,step:Data,decision:Data) {
     requireThat(decision.policyVersion===request.approvalPolicyVersion&&decision.email!==request.requesterEmail&&decision.actor!==request.requester,'Every exact approval step must be approved',409);
@@ -24,7 +24,7 @@ export function validateStepDecision(s:State,request:Data,step:Data,decision:Dat
     if(decision.scimTransfer)requireThat(currentScimAssignment(s,request,step.id)?.id===decision.scimTransfer,'Approval transfer changed; renew approval',409);
     else if(decision.delegation) {
         const delegation=get(s,'delegation',decision.delegation);
-        requireThat(delegation.active&&delegation.from===authorityStep.email&&delegation.delegate===decision.email&&Date.parse(delegation.expires)>Date.now(),'Delegation expired or revoked; renew authority',409);
+        requireThat(delegation.active&&delegation.policy===(step.share?.policy??request.policy)&&delegation.from===authorityStep.email&&delegation.delegate===decision.email&&Date.parse(delegation.expires)>Date.now(),'Delegation expired or revoked; renew authority',409);
     } else requireThat(decision.email===authorityStep.email,'Designated approver changed; renew authority',409);
 }
 /** Exact-revision carry is shared by corrections and non-material PO changes. */
