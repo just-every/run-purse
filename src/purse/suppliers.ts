@@ -7,7 +7,7 @@ import { all, audit, can, date, get, put, requireThat, text, uid, type Actor, ty
 export async function suppliers(s: State, a: Actor, op: string, b: Data, list?: ScreeningList): Promise<Data | undefined> {
     if (!['supplier', 'screen-supplier', 'review-screening', 'supplier-duplicates', 'supplier-matching-setup'].includes(op)) return;
     can(s, a, 'buyer');
-    if (b.id) requireThat(!hasSupplierReviewHold(s,b.id),'Supplier pending vendor approval',409);
+    if (b.id) requireThat(!hasSupplierReviewHold(s,b.id),'Supplier pending vendor approval; activation needs onboarding and verified-bank prerequisites',409);
     initializeSupplierMatching(s);
     if (op === 'supplier-matching-setup') return { initialized: true };
     const previousForMatch = b.id ? get(s, 'supplier', b.id) : undefined;

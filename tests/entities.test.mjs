@@ -29,6 +29,12 @@ test('Native entity purchasing reconciles two independent budgets and frozen PDF
     for(const request of requests)await f.approve(request);
     const selection = request => ({ request:request.id, revision:request.revision, lines:[request.lines[0].id] });
     await refused(f, 'po-generation-combine', { selections: requests.map(selection) }, f.buyer, 409);
+    await h.command('agent-policy',{agent:'AGENT-001',purchaseType:'*',version:0,enabled:true,cadenceDays:1,maxChases:1,reason:'Enable main entity drafting'});
+    const assisted=await h.command('intake-assist',{description:'Equipment',quantity:'1'},f.requester);
+    assert.deepEqual(assisted.draft.assistance.sources,[],'Additional-entity purchase history stays outside main entity drafting');
+    await f.grant(entityAddress(7401),'requester',[first.id]);
+    await refused(f,'intake-assist',{description:'Equipment',quantity:'1'},f.requester,403);
+    await h.command('member',{email:entityAddress(7401),name:entityAddress(7401),roles:['requester'],active:true});
     await refused(f,'prepare',{workflow:'negotiation',draft:'Review this equipment purchase',references:[{kind:'request',id:requests[0].id}]},h.owner,409);
     const referencedFile=await h.command('attachment',{kind:'request',record:requests[0].id,name:'synthetic-purse-7461.txt',mediaType:'text/plain',base64:Buffer.from('synthetic-purse-7461').toString('base64')});
     await refused(f,'prepare',{workflow:'negotiation',draft:'Review linked evidence',references:[{kind:'attachment',id:referencedFile.id}]},h.owner,409);
