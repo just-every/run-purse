@@ -104,11 +104,11 @@
       "executable": false
     },
     "AGENTS.md": {
-      "sha256": "ce3277c71cb80fda96335143f2aa1597ff8eccfd3b1f9ffd213149ef3b450b05",
+      "sha256": "6b342328e75c1cb71ab958ce60a8ac392efaddafb445c48a1e7ab0a43f71390b",
       "executable": false
     },
     "API.md": {
-      "sha256": "b98d999a495fe19319e43adcf7a70794737fe1be8a72a2b93198584e724b9f9c",
+      "sha256": "eb4db8d17c2bd29e88cfddf32d71602756a281257fe459e728d102e0dbacc5dd",
       "executable": false
     },
     "base-copies.json": {
@@ -148,7 +148,7 @@
       "executable": false
     },
     "docs/backup-and-restore.md": {
-      "sha256": "279a41120f9e563a8250f08c5ea0e13e828e419a879f8004c562e96561fb5449",
+      "sha256": "1bcb72a3c8a3e44bd5a3466e9fcaaf38c7ac5c414453278fa88066d2b8cc8b22",
       "executable": false
     },
     "docs/CLAIMS.md": {
@@ -184,11 +184,11 @@
       "executable": false
     },
     "docs/set-up.md": {
-      "sha256": "8eec3b1f33023ac18a907b97e9f0011d9c24bbb273cd9e6a80f583c6b7b6185e",
+      "sha256": "d6cf59ed0e826481962551b822a4ae87bce5072a0db8f747f84de8cc04efea88",
       "executable": false
     },
     "docs/site.json": {
-      "sha256": "c3d6dcc2736f1e0e0e3d494f7fc06c770170c575da35f1e27458edb5da7ab802",
+      "sha256": "d7523d9cdbaeccce3490f54560d89aa2b3bc4d2029804932a48a5245a97d36ff",
       "executable": false
     },
     "docs/suppliers.md": {
@@ -420,7 +420,7 @@
       "executable": false
     },
     "OPERATIONS.md": {
-      "sha256": "965835f10635e0263102628fdf18f2d7d7c8eadfe9e8242e95d1a35649082db3",
+      "sha256": "8bcc142559b1d1d5a54a466a00c374ae577c5f41e8172e36967256e555675fe9",
       "executable": false
     },
     "package.json": {
@@ -724,7 +724,7 @@
       "executable": false
     },
     "README.md": {
-      "sha256": "c35f5099769e9bef0b8419b2379bdc122f3711a5037d9d9a71b8219c3aff308f",
+      "sha256": "435dbc180ed8b9b0c636fae8bb5a43c4a85b3f6310d642fe738402ca1ba70604",
       "executable": false
     },
     "release-history/0.1.0.json": {
@@ -748,7 +748,7 @@
       "executable": false
     },
     "RUN-LOCALLY.md": {
-      "sha256": "066867288639795560febaaa645c0eb3346d44b2730b527c0591a74b2e29048a",
+      "sha256": "dbff1175509a5748ccbb9770637f5aadbbe339394da246368b6f1d4e4e3a8ae8",
       "executable": false
     },
     "scripts/build-deployment-spec.mjs": {
@@ -3488,7 +3488,7 @@
       "executable": false
     },
     "src/purse/access-admin.ts": {
-      "sha256": "a70867cb247ff9637d2b8b491e1faab542ae3562fbc0771a313dde7c807b23b6",
+      "sha256": "aa4edebf07bd50d0c582882e1274734b09cc92fceb101b5300979636139bf107",
       "executable": false
     },
     "src/purse/access-agreement-sources.ts": {
@@ -5083,6 +5083,10 @@
       "sha256": "46bb3de08c73852b6f16bf3e10a5a734df6c11a2159f30e5be014e9a3fccaabe",
       "executable": false
     },
+    "src/ui/people-settings.tsx": {
+      "sha256": "272a871f4fece362528452b7947da8f6fdb127057d691e2851cc8dbf7345e67b",
+      "executable": false
+    },
     "src/ui/performance-report.tsx": {
       "sha256": "952ff40146773158153e581b8e4d9e0e9adddc8c831613007930655824d49091",
       "executable": false
@@ -5196,7 +5200,7 @@
       "executable": false
     },
     "src/ui/settings.tsx": {
-      "sha256": "4677a2f6d824e63e9791e98f04764a0f3bb5972464942b37e0ddc3672d1fbd77",
+      "sha256": "689d0f3f8edf3efecddd903f58869e51e3a8558821e897ab9ce8c4e25fb80050",
       "executable": false
     },
     "src/ui/shared.tsx": {
@@ -5324,7 +5328,7 @@
       "executable": false
     },
     "tests/access.test.mjs": {
-      "sha256": "8f1ef1fed467dd8f2fe58fb3c3d262f86e9aea96a022f5a8a2dff08597b04561",
+      "sha256": "13ae8086dd2785421c44444cca2a0b107c8e18a50b5b6565d32b894a5e62846d",
       "executable": false
     },
     "tests/accrual-fixture.mjs": {
@@ -5568,7 +5572,7 @@
       "executable": false
     },
     "tests/browser-identity.mjs": {
-      "sha256": "1ddac4a8a74e82ab895514bf3f0b22ff03274041a6a0166ae29543cb5b03bea1",
+      "sha256": "373cbaaedbfef6655e39080e0926cb7f9c3621854b3b823ad277efb3cf60f0a5",
       "executable": false
     },
     "tests/browser-import-adoption.mjs": {
@@ -6284,7 +6288,7 @@
       "executable": false
     },
     "UPGRADING.md": {
-      "sha256": "02d92a14a7fc81de4ef1c3e6a6cf4b83be602713250fdb7fa9dc1fd709d2d813",
+      "sha256": "1dc6ac4a919252404b0455fc8a76bf058d3c799a2740d4ec15dc8dbb537caa48",
       "executable": false
     },
     "vite.config.ts": {

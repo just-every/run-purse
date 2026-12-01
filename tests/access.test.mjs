@@ -56,6 +56,12 @@ test('Scoped procurement roles, native custom receiving, report sources, audit g
  assert.equal(result.grants,undefined);assert.deepEqual(result.limits,zero);
  const retained=(await h.state()).data.member.find(row=>row.email===subject.email);
  assert.deepEqual(retained,{...subject,grants:subject.grants.map((grant,index)=>index===0?{...grant,limits:zero}:grant)});
+ const profile={email:subject.email,name:'Renamed inactive buyer',active:false};
+ await cmd('member',{...profile,active:true,roles:['buyer'],createOnly:true},h.owner,409);
+ await cmd('member-profile',profile,limitAdmin,403);
+ await cmd('member-profile',{...profile,roles:['buyer']},h.owner,400);
+ const renamed=await cmd('member-profile',profile);
+ assert.deepEqual(renamed,{...retained,name:profile.name},'Profile changes preserve every scoped role and buyer limit');
  await cmd('buyer-zero-limit',{email:subject.email,grantIndex:4},limitAdmin);
  await cmd('buyer-zero-limit',{email:'buyer@example.test',grantIndex:0},c.admin);
  const conversion=await cmd('request',f.draft(0,'Admin zero conversion boundary'),c.requester);await cmd('submit',{id:conversion.id,revision:1},c.requester);await cmd('decision',{id:conversion.id,revision:1,decision:'approved',reason:'Reviewed buyer zero boundary'},c.approver);

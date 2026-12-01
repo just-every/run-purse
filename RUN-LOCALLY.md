@@ -169,23 +169,11 @@ in place, run `rer install` and `rer setup`, then export again. Keep the origina
 and private export until recovery is verified. Never import an older release’s
 archive directly into the current release.
 
-For a local save, reset and restore on the same release, run these in order
-from the same checkout:
-
-```sh
-rer dev --stop
-rer export --output exports/x.rer
-rer reset --yes
-rer import --input exports/x.rer --yes
-rer setup --owner-email you@example.com
-rer dev
-```
-
-Stop the running app so no operation can write during the backup. Export saves
-its domain data before reset removes the local installation. Reset makes the
-destination empty, as import requires. Import restores the saved domain data;
-setup then establishes the owner and private local configuration excluded from
-the archive. Start development to use the restored installation.
+For backup and recovery, follow [Backup and restore](docs/backup-and-restore.md).
+Rehearse in a fresh checkout of the exact adapted source commit. Run setup first
+with a destination owner, then restore into its empty business tables with the
+latest archive as the erasure journal. Keep the working installation available
+until the recovered data is verified.
 
 Other supported operations are `rer verify`, `rer deploy` and `rer describe`.
 
@@ -198,7 +186,7 @@ operations and ambiguous or linked state.
 
 Local export creates a private archive with an integrity receipt and explicit
 exclusions. Import validates the archive and restores into an empty destination.
-After import, run setup to establish the owner and local configuration. Auth,
+Set up the destination owner and private local configuration before import. Auth,
 outbox, private settings and transient runtime state are excluded. Remote
 transfer is unsupported by the maintained references and fails visibly.
 

@@ -67,6 +67,15 @@ For `prepare`, provide `workflow` (`intake`, `rfq`, `renewal`, `exception`, `neg
 
 Downloads: `/api/purse/download/attachment/:id`, `/api/purse/download/order/:id`, `/api/purse/download/agentRun/:id`, and `/api/purse/accounting`. Every download checks the current session and record scope. PO downloads are actual printable HTML documents; attachments are returned as downloads with their original bytes. Accounting CSV is evidence handoff, not posting.
 
+## Purchasing membership
+
+The native owner uses `member` to set a member's grants. Set
+`createOnly: true` to add a member without replacing an existing grant set.
+An existing email then returns 409. Use `member-profile` with
+`{email,name,active}` to change an existing purchasing profile while keeping its
+grants. Both commands require the current native owner. Native sign-in accounts
+are managed through operator-auth separately.
+
 ## Stockroom replenishment (STOCK-001)
 
 A buyer configures `stockroom-item` with `{name,catalogue,location,costCentre,project,reorderPoint,replenishTo,needDate,terms}`; the catalog item must be approved and its supplier preferred. `stockroom-count` takes `{id,count,needDate?}`. Counts and reorder quantities use decimal strings with up to three places; counts may be zero. Below the reorder point, the command creates a normal request draft for `replenishTo - count` at the current catalog price. Repeated counts reuse the outstanding request until fulfillment or cancellation. The native owner reviews and submits it through the ordinary `submit` door; no count submits or approves a request.

@@ -1,42 +1,91 @@
-One archive file holds your whole installation: every request, decision, order, receipt, invoice, supplier, uploaded file and import history. Keep a copy before any big change, and restore it into an empty Purse.
+Keep the exact adapted source commit with every backup. The ordinary Purse
+archive preserves purchasing records and evidence, including requests and
+revisions, decisions, orders, receipts, invoices, original upload bytes, import
+history, business configuration and purchasing grants. Download reports or
+accounting CSVs separately when you need flat files for another system.
 
 ## Back up
 
-Stop Purse first if it's running, then export from the checkout:
+Pause activity and stop the running local server before exporting.
 
 ```sh
+# Stop whichever local server is running.
 rer dev --stop
+# For preview, use rer preview --stop instead.
 rer export --output exports/installation.rer
+git rev-parse HEAD
 ```
 
-The archive goes in the checkout's `exports/` folder, which Purse never serves, or anywhere outside the checkout. Copy it somewhere safe.
+Copy the archive and record the adapted commit in private backup storage.
+Purse accepts output paths under the checkout's `exports/` directory or
+absolute paths outside the checkout. Private settings, sign-in accounts and
+sessions, local mail, provider credentials, integration tokens and live
+supplier links stay with the installation. Retain the stopped `.wrangler/state`
+and private `.dev.vars` separately when you need to recover that same local
+installation with its credentials. Keep those copies private.
 
-The archive leaves out sign-in sessions, private settings and the local outbox. A restored Purse has its own owner.
+### Protected supplier data
+
+Tax IDs, bank values and sensitive supplier matching data are excluded from the
+ordinary archive. If you use them, also download the **Encrypted protected
+archive** supplement as the current owner in Settings. Keep purchasing and
+supplier edits paused between the two exports. Keep the encrypted supplement
+with the ordinary archive and its passphrase separately.
+
+The supplement needs fresh native owner proof. In a mail-enabled installation,
+use the panel's reauthentication button and confirm the email in the same browser.
+Local dev suppresses mail. For a disposable local rehearsal, owner-side tools can
+use the existing loopback CLI proof flow described in the repository's
+`src/modules/operator-auth/README.md`. A dev persona session by itself lacks
+that proof. Use a separate installation key at the destination. The supplement
+retains encrypted values and matching data without carrying the source key or
+its reveal authority.
 
 ## Restore
 
-Restore only into an empty installation: a new checkout, set up with its own owner and no purchasing records yet.
+Use an empty checkout of **the exact adapted source commit** that made the
+archive. Install dependencies and run setup first with the new installation
+owner. Keep its business tables empty and its runtime stopped. Place the
+private archive under its `exports/` directory. If the original is also on
+this computer, choose an unused port for the destination.
 
 ```sh
-npx -y @runeditrun/rer install just-every/run-purse --dir purse-restored
-cd purse-restored
-rer setup --owner-email you@example.com
-rer import --input exports/installation.rer --yes
+rer install
+rer setup --owner-email you@example.com --port 8792
+rer import --input exports/installation.rer --journal exports/installation.rer --yes
 rer dev
 ```
 
-Copy the archive into the new checkout's `exports/` folder before `rer import`.
+The command above assumes this is the latest completed source backup. If
+restoring an older file, set `--journal` to the newest archive **from the same
+installation** so a later erasure can block the restore. When no journal is
+available, the empty destination's owner can acknowledge unverified erasure
+history in Settings with fresh native proof. Stop the server and retry the same
+import after acknowledgment. The restore report records that limitation.
 
-When this archive is the newest one, add `--journal exports/installation.rer` so Purse can refuse anything erased after it. Without a journal the restore is held until the current owner acknowledges, in Settings of the empty installation, that erasure history is unverified: supply your latest archive as the journal. The restored Purse then shows that label.
+Purse stages the archive and validates integrity, purchasing links, amounts and
+originals before applying it. A failed validation leaves business records
+untouched. The import refuses a destination that already has business records.
 
-Purse checks the whole archive before it writes anything: the file's integrity, every link between records, every amount and every uploaded file. If anything is wrong it changes nothing and says why. A Purse that already has records refuses the import.
+If you made a protected supplement, restore it now from **Encrypted protected
+archive** in Settings, using the new owner's fresh native proof. Do this before
+changing suppliers, entering protected values or initializing the supplier
+matching key. Reconcile the protected supplement separately from ordinary
+archive counts.
 
-## Across upgrades
+## Verify the recovered installation
 
-An archive restores only with the Purse release that made it. To bring an older archive to a newer Purse, restore it into an empty installation of the release that made it, upgrade that installation's source in place, run `rer install` and `rer setup`, then export again. Keep the original release and its archive until the new export restores. Never import an older release's archive straight into a newer Purse.
+- Compare record counts and current revisions, open representative requests and
+  orders, and compare the bytes of a known original download. Check your
+  configured forms, policies and saved views. Re-export from the destination.
+- Review retained purchasing grants by email before inviting or reprovisioning
+  native accounts. See [Set up your business](/docs/set-up). Test a narrow
+  member's allowed and refused actions in a separate session.
+- Amend and approve any prepared order again under current identities before
+  issuing it. Earlier decisions remain evidence.
+- To continue an imported batch, the destination owner chooses **Take custody
+  of restored batch** in Imports. See [Move in from CSV](/docs/move-in).
 
-## After restoring
-
-- Compare the counts of requests, decisions, orders, receipts and files with the original before you switch over.
-- People sign in again with new accounts. A decision made in the original installation doesn't give anyone authority in the new one: an order prepared under an old approval is amended and approved again before it's issued.
-- To continue an import batch from the original, choose **Take custody of restored batch** in Imports. See [Move in from CSV](/docs/move-in).
+After the restore checks pass, you can update the recovered checkout in place
+and export it again. The repository's `UPGRADING.md` walks through merging a
+seed release into adapted source.

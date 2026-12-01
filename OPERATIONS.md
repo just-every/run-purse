@@ -40,15 +40,12 @@ development outbox is available only on loopback. Any process with access to
 the machine can read that outbox and sign in as the owner. Private settings are
 kept in `.dev.vars` with mode 0600 and are not copied into build output.
 
-Local export creates a private archive with an integrity receipt and explicit
-exclusions. The foundation has no product-domain tables or background jobs; an
-edition's archive contains the supported domain tables and resources that its
-adapter declares. Owner/auth, outbox, bookkeeping, private settings and
-transient runtime state are excluded. Import validates and restores atomically
-into an empty destination; confirmed reset preserves export archives. Run setup
-after restore to establish a fresh owner. Each first-party seed verifies local
-export/import/export equivalence across its supported resources. Remote transfer
-is available only when the adapter declares complete resource coverage.
+Follow [Backup and restore](docs/backup-and-restore.md) for the Purse archive,
+erasure journal, protected supplier supplement and exact-source recovery.
+Setup establishes the destination owner before import into empty business
+resources. Native accounts, local outbox and private settings stay with the
+source installation. Purse verifies local export/import/export equivalence
+across its portable resources.
 
 Preserve ambiguous state and applied migration history. Never place a remote
 credential, owner secret or local resource ID in source. A schema change needs

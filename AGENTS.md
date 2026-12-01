@@ -117,6 +117,10 @@ Worker. No private donor checkout is required to run or maintain this source.
 
 ## Backup and upgrade
 
+See [Backup and restore](docs/backup-and-restore.md) for the archive inventory,
+erasure journal and recovery steps. Use [UPGRADING.md](UPGRADING.md) to rehearse
+a seed update with an adapted checkout.
+
 A pre-upgrade export restores only with the Purse release that made it. Restore it
 into an empty installation of that release, upgrade that installation’s source
 in place, run `rer install` and `rer setup`, then export again. Keep the original release

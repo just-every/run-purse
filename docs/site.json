@@ -22,7 +22,7 @@
       "title": "Move in and keep it safe",
       "pages": [
         { "slug": "move-in", "title": "Move in from CSV", "file": "move-in.md", "summary": "Preview every row before it's written, commit the reviewed batch, resume it, and undo what you haven't touched." },
-        { "slug": "backup-and-restore", "title": "Backup and restore", "file": "backup-and-restore.md", "summary": "Export the whole installation to one archive and restore it into an empty Purse." }
+        { "slug": "backup-and-restore", "title": "Backup and restore", "file": "backup-and-restore.md", "summary": "Back up purchasing records and protected data, then verify a restore into an empty Purse." }
       ]
     }
   ]

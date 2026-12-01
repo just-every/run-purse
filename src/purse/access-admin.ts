@@ -61,11 +61,21 @@ export function accessAdministration(s: State, a: Actor, op: string, b: Data): D
         audit(s, a, 'member', email, { operation: op, grantIndex: b.grantIndex, before, after });
         return { ...subject, limits: { ...zeroBuyerLimits } };
     }
-    if (op === 'member') {
+    if (op === 'member' || op === 'member-profile') {
         requireThat(a.owner, 'Current native owner required to change grants', 403);
         const email = text(b.email, 'Email').toLowerCase(); requireThat(/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email), 'Valid email required');
-        const grants = normalizeGrants(s, b), before = s.get('member:' + email)?.value ?? null;
-        const after = { email, name: text(b.name, 'Name'), roles: [...new Set(grants.map(grant => grant.role))], grants, active: b.active !== false };
+        const before = s.get('member:' + email)?.value ?? null;
+        const profile = { email, name: text(b.name, 'Name'), active: b.active !== false };
+        let after;
+        if (op === 'member-profile') {
+            requireThat(Object.keys(b).every(field => ['email', 'name', 'active'].includes(field)) && typeof b.active === 'boolean', 'Supply only email, name and active status');
+            requireThat(before, 'member not found', 404);
+            after = { ...before, ...profile };
+        } else {
+            requireThat(b.createOnly !== true || !before, 'Member already exists. Edit their profile or use Assign member roles.', 409);
+            const grants = normalizeGrants(s, b);
+            after = { ...profile, roles: [...new Set(grants.map(grant => grant.role))], grants };
+        }
         put(s, 'member', email, after);
         audit(s, a, 'member', email, { roles: after.roles, active: after.active, before, after });
         return get(s, 'member', email);
