@@ -1,3 +1,4 @@
+import { openInvoiceFlags } from './invoice-status';
 import type { Data } from './types';
 
 const revisionKey = (request: string, revision: number) => JSON.stringify([request, revision]);
@@ -97,6 +98,15 @@ export function performanceMetrics(data: Data) {
     }
     const invoiceRows: Data[] = [];
     for (const invoice of data.invoice) {
+        if (invoice.nonPo) {
+            const supplier = invoice.nonPoSupplierSnapshot;
+            invoiceRows.push({ ...invoice, invoiceId: invoice.id, orderId: null, orderNumber: null,
+                supplierId: invoice.supplier, supplierName: supplier?.name ?? invoice.supplier,
+                amountMinor: invoice.totalMinor, underPo: false, contractRef: supplier?.contractRef ?? null,
+                offContract: supplier ? !supplier.contractRef : null, unapproved: !invoice.cashApprovedAt,
+                exception: Boolean(invoice.disputed || openInvoiceFlags(invoice).length), discrepancies: [] });
+            continue;
+        }
         const order = orderById.get(invoice.order);
         if (invoice.imported || !order?.issuedAt) continue;
         const matches = discrepancies.get(invoice.id) ?? [], decision = approved.get(revisionKey(order.request, order.revision));
@@ -119,12 +129,11 @@ export function performanceMetrics(data: Data) {
         onTimeDelivery: { basis: 'Accepted receipt events against the current recorded supplier promise, using the UTC receipt date; unknown promises excluded.',
             numerator: onTime, denominator: measuredDelivery, rate: rate(onTime, measuredDelivery),
             late: measuredDelivery - onTime, unknownPromise: deliveryRows.length - measuredDelivery, rows: deliveryRows },
-        invoiceExceptionRate: { basis: 'Distinct native invoice evidence with a recorded exception or price, quantity, receipt or closed-balance discrepancy; each invoice counts once.',
+        invoiceExceptionRate: { basis: 'Distinct native invoice evidence with a recorded PO discrepancy or an open non-PO risk or dispute hold.',
             numerator: exceptionCount, denominator: invoiceRows.length, rate: rate(exceptionCount, invoiceRows.length), rows: invoiceRows },
-        poCoverage: spendMetric('Native invoice evidence linked to issued POs, by invoice currency. This is evidence coverage, not paid or approved spend.', invoiceRows, 'underPo'),
-        offContract: spendMetric('Native invoice evidence whose immutable PO supplier snapshot has no contract reference. A missing snapshot is unknown; this does not verify contract compliance.', invoiceRows, 'offContract'),
-        unapprovedSpend: spendMetric('Native invoice evidence without an approved decision for its PO request revision before issuance. This measures purchase approval evidence, not bill approval.', invoiceRows, 'unapproved'),
-        limitations: ['PO coverage, off-contract and unapproved figures currently cover PO-backed native invoice evidence. Non-PO and synced ledger bills are excluded.',
-            'Invoice evidence does not establish bill approval or payment. Savings are reported separately.'],
+        poCoverage: spendMetric('Share of native invoice value linked to issued POs, by invoice currency.', invoiceRows, 'underPo'),
+        offContract: spendMetric('Native invoice value without a recorded contract reference at PO issuance or non-PO confirmation. Missing supplier snapshots are unknown.', invoiceRows, 'offContract'),
+        unapprovedSpend: spendMetric('Native invoice value without pre-issue purchase approval for a PO or recorded cash-planning approval for a non-PO bill.', invoiceRows, 'unapproved'),
+        limitations: ['Measures use native invoice evidence. Synced bills and payment records are outside the measured source.', 'Savings are reported separately.'],
     };
 }

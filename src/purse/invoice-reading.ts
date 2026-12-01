@@ -15,6 +15,7 @@ import { readQuoteSource } from './quote-reading-source';
 import { normalizedSupplierText } from './supplier-matching';
 import { all, audit, date, get, put, requireThat, text, uid, type Actor, type Data, type State } from './types';
 import { allowed, requirePermission } from './access';
+import { mayChooseSupplier } from './supplier-proposals';
 
 function event(s: State, a: Actor, reading: Data, action: string, detail: Data = {}) {
     const id = uid(); put(s,'invoiceReadingEvent',id,{ reading:reading.id, source:reading.source, order:reading.order, ...(reading.nonPo ? { nonPo: true } : {}), version:reading.version, action, actor:a.id, at:new Date().toISOString(), ...detail });
@@ -38,7 +39,9 @@ export async function invoiceReading(s: State, a: Actor, op: string, b: Data, en
                 'Choose a configured department, location and project');
             requirePermission(s, a, 'invoice.capture', scope);
             requirePermission(s, a, 'invoice.read', scope);
-            const vendor = supplier(s, text(b.supplier, 'Supplier'));
+            const vendor = get(s, 'supplier', text(b.supplier, 'Supplier'));
+            requireThat(mayChooseSupplier(s, a, vendor), 'Supplier outside your scope', 403);
+            supplier(s, vendor.id);
             return stageOriginal(s, a, { ...scope, nonPo: true, order: null, supplier: vendor.id }, b.document);
         }
         const order = get(s,'order',b.order); requirePermission(s, a, permission, order); requireThat(operationalOrder(s, order) && ['issued','adopted','closed','cancelled'].includes(order.status),'Use a current issued native PO',409);
@@ -62,6 +65,7 @@ export async function invoiceReading(s: State, a: Actor, op: string, b: Data, en
     const source = get(s,'invoiceSource',prior?.source ?? (typeof b.source==='string'?b.source:b.source?.id));
     const order = source.nonPo ? null : get(s,'order',source.order);
     requirePermission(s, a, permission, order ?? source);
+    if (source.nonPo) requirePermission(s, a, 'invoice.read', source);
     if (order) requireThat(operationalOrder(s, order) && order.revision===source.orderRevision && ['issued','adopted','closed','cancelled'].includes(order.status),'Invoice source belongs to a superseded or unavailable PO',409);
     const attachment = get(s,'attachment',source.attachment), descriptor: Data = { id:source.id, ...await quoteSourceDescriptor(attachment,s.get('attachment:'+attachment.id)!.revision) };
     requireThat(attachment.kind==='invoiceSource'&&attachment.record===source.id,'Invoice original is outside this source',409);
@@ -111,11 +115,12 @@ export async function invoiceReading(s: State, a: Actor, op: string, b: Data, en
         requireThat(reading.poNumber.value === null && !b.order && !b.invoiceKind && b.depositAppliedAmount === undefined,
             'A non-PO bill cannot reference a PO or a deposit');
         const vendor = supplier(s, source.supplier);
+        requireThat(mayChooseSupplier(s, a, vendor), 'Supplier outside your scope', 403);
         requireThat([vendor.name, vendor.dba].some(name => normalizedSupplierText(name) === named), 'Invoice supplier must match the selected supplier');
         const business = get(s, 'business', 'main');
         requireThat(business.currencies.includes(value('currency')), 'Invoice currency must be enabled for this business');
         const route = await routeNonPoBill(s, a, source, value('currency'), amounts.totalMinor, env);
-        result = confirmNonPoInvoice(s, a, source, reading, amounts, b, evidence, route);
+        result = confirmNonPoInvoice(s, a, source, vendor, reading, amounts, b, evidence, route);
         recordNonPoTerms(s, a, result, reading, reason);
     } else {
         requireThat(value('currency')===order.currency,'Invoice currency must match the selected PO');

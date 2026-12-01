@@ -3596,7 +3596,7 @@
       "executable": false
     },
     "src/purse/api.ts": {
-      "sha256": "8ca6b5fdb2c97ffd8a23492692cfff0a8ac9934ec12b865a8e6fc5685745405c",
+      "sha256": "b561a702704787a8105474df793b39c29ce1f6f311a5e7b85fdcd7985201fb01",
       "executable": false
     },
     "src/purse/approval-chain-authority.ts": {
@@ -3948,7 +3948,7 @@
       "executable": false
     },
     "src/purse/invoice-reading.ts": {
-      "sha256": "23585085d38dbb174a0b458a0cdba2f4e83e06ad2892a2dd524d7f6527ca3d3d",
+      "sha256": "293e036d29b45141e10755d373eca0c392108d01e3729075430e8db8c52341b4",
       "executable": false
     },
     "src/purse/invoice-review.ts": {
@@ -3968,7 +3968,7 @@
       "executable": false
     },
     "src/purse/invoices.ts": {
-      "sha256": "64848faefe1298c2e4581432d07dc133f8acd230a2c395e0775447f386290e9d",
+      "sha256": "4631fbe79f3a1ecdfb55daf4c6053854d9c61c9f5ca9037dfb925397b6225c21",
       "executable": false
     },
     "src/purse/late-order-resolution.ts": {
@@ -4100,7 +4100,7 @@
       "executable": false
     },
     "src/purse/performance-metrics.ts": {
-      "sha256": "96dca9d8a819b617c4ebba94d988684c223253f838dfb6593cf277cf95882365",
+      "sha256": "01d951c684e2c4e04c586344fea2f47925ed63b4922b305d8bc63e82164c255d",
       "executable": false
     },
     "src/purse/po-content.ts": {
@@ -5084,7 +5084,7 @@
       "executable": false
     },
     "src/ui/performance-report.tsx": {
-      "sha256": "952ff40146773158153e581b8e4d9e0e9adddc8c831613007930655824d49091",
+      "sha256": "5ec140642e16b4d829d37c887c0ffd0dbe6b1baaa49fa5cf3abe267418c02604",
       "executable": false
     },
     "src/ui/po-generation.tsx": {
@@ -5592,7 +5592,7 @@
       "executable": false
     },
     "tests/browser-invoice-inbox.mjs": {
-      "sha256": "87369edeef1d55d35c5e1011101b26dbe06a893687b39f83d35aa72138f42b1d",
+      "sha256": "fe001433ed4574df7cf16b8d85e5ab67ab9dff5759fd1db6013eb0c248dff315",
       "executable": false
     },
     "tests/browser-invoice-reading.mjs": {
@@ -5984,7 +5984,7 @@
       "executable": false
     },
     "tests/non-po-bill-flow.mjs": {
-      "sha256": "3a867d547747edeb03b290ef60688b2a80c5f77a83cc305ff86731087f100293",
+      "sha256": "e40927d7d2192ab44f12b27114c296a92dba3ae3c6799b0790133e2e753ac196",
       "executable": false
     },
     "tests/notifications.test.mjs": {

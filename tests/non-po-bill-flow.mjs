@@ -36,6 +36,7 @@ export async function nonPoBillJourney(t) {
     await command('invoice-source', stage, '', 401);
     await command('invoice-source', stage, outsideAP, 403);
     await command('invoice-source', { ...stage, costCentre: 'IT' }, ap, 403);
+    await command('invoice-source', { ...stage, entity: 'subsidiary' }, ap, 409);
     const source = await command('invoice-source', stage, ap);
     assert.equal(source.order, null);
     const originalUrl = '/api/purse/download/attachment/' + source.attachment;
@@ -68,7 +69,19 @@ export async function nonPoBillJourney(t) {
     assert.ok(flag);
 
     const cash = async () => (await state(finance)).data.cashRequirements;
+    const performance = async actor => {
+        const response = await send('/api/purse/performance-report', undefined, actor);
+        assert.equal(response.status, 200);
+        return response.value;
+    };
     assert.deepEqual(await cash(), { bills: [], commitments: [], weeks: [] });
+    const pendingReport = await performance(finance);
+    assert.deepEqual(pendingReport.poCoverage.totals.map(({ currency, numeratorMinor, denominatorMinor, rate }) =>
+        [currency, numeratorMinor, denominatorMinor, rate]), [['USD', 0, 250000, 0]]);
+    assert.equal(pendingReport.offContract.rows.find(row => row.invoiceId === bill.id).offContract, true);
+    assert.equal(pendingReport.unapprovedSpend.rows.find(row => row.invoiceId === bill.id).unapproved, true);
+    assert.deepEqual((await performance(outsideAP)).poCoverage.rows, []);
+    assert.equal((await send('/api/purse/performance-report', undefined, director)).status, 403);
     const taskView = (await state(director)).data;
     assert.deepEqual(taskView.nonPoApprovalTasks.map(task => [task.id, task.dueDate, task.held]), [[bill.id, '2026-12-02', true]]);
     assert.deepEqual(taskView.invoiceSource, []);
@@ -101,6 +114,9 @@ export async function nonPoBillJourney(t) {
     [{ invoice: bill.id, order: null, amount: 250000, term: '2/10 Net 30', due: '2026-12-02', discountDate: '2026-11-12', discount: 5000 }]);
     assert.deepEqual(planned.weeks, [{ week: '2026-11-30', currency: 'USD', billsMinor: 250000, commitmentsMinor: 0, totalMinor: 250000 }]);
     assert.deepEqual(planned.commitments, []);
+    const approvedReport = await performance(finance);
+    assert.equal(approvedReport.unapprovedSpend.rows.find(row => row.invoiceId === bill.id).unapproved, false);
+    assert.equal(approvedReport.unapprovedSpend.totals[0].numeratorMinor, 0);
     assert.equal((await state()).data.audit.filter(event => event.action === 'approve-non-po' && event.record === bill.id).length, 1);
 
     const boundarySource = await command('invoice-source', { ...stage, document: document('UTILITY-THRESHOLD', '1000.00').file }, ap);

@@ -137,7 +137,7 @@ export function captureInvoice(s: State, authority: InvoiceCaptureAuthority, b: 
 }
 
 /** Only the exact private reading confirmation can create a native non-PO bill. */
-export function confirmNonPoInvoice(s: State, a: Actor, source: Data, reading: Data, amounts: Data, input: Data, evidence: Data, route: Data) {
+export function confirmNonPoInvoice(s: State, a: Actor, source: Data, vendor: Data, reading: Data, amounts: Data, input: Data, evidence: Data, route: Data) {
     requirePermission(s, a, 'invoice.capture', source);
     requireThat(amounts.totalMinor > 0, 'Non-PO bill total must be positive');
     requireThat(Array.isArray(input.lines) && input.lines.length === amounts.lines.length
@@ -148,13 +148,14 @@ export function confirmNonPoInvoice(s: State, a: Actor, source: Data, reading: D
         return { ...line, line: line.id, description: reading.lines.find((item: Data) => item.id === line.id).description.value,
             glAccount: invoiceReadingText(coding.glAccount, 'GL account'), ...(coding.class ? { class: invoiceReadingText(coding.class, 'Class') } : {}) };
     });
-    const supplier = canonicalSupplier(s, source.supplier);
+    const supplier = vendor.id;
     requireThat(!all(s, 'invoice').some(i => canonicalSupplier(s, invoiceSupplier(s, i)) === supplier && i.reference === evidence.reference),
         'Invoice reference already exists for this supplier; review the existing invoice', 409);
     requireThat(!all(s, 'invoice').some(i => i.nonPo && s.get('invoiceReading:' + i.confirmedReading)?.value.source === source.id),
         'This original already produced a non-PO bill', 409);
     const id = uid(), at = new Date().toISOString();
     const candidate = { nonPo: true, order: null, supplier, reference: evidence.reference, source: 'Confirmed invoice reading ' + reading.id,
+        nonPoSupplierSnapshot: { name: vendor.name, contractRef: vendor.contractRef ?? null },
         costCentre: source.costCentre, location: source.location, project: source.project, entity: 'main', currency: reading.currency.value,
         allocations, totalMinor: amounts.totalMinor, sourceConfirmation: 'confirmed', confirmedReading: reading.id, confirmedAt: at,
         confirmedBy: a.id, nonPoApproval: route, actor: a.id, at };

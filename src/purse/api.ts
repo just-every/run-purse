@@ -48,7 +48,7 @@ import { recurringOrders } from './recurring-orders';
 import { blanketReleases } from './blanket-releases';
 import { scimApi, scimSettingsApi } from './scim';
 import { authorizeAccessCommand } from './access-commands';
-import { requirePermission } from './access';
+import { allowed, requirePermission } from './access';
 import { mayReadProtectedSupplier, unrestrictedPermission } from './access-records';
 import { protectedArchiveApi } from './protected-archive';
 import { protectedKeysApi } from './protected-keys';
@@ -184,6 +184,18 @@ api.get('/api/purse/accounting', async (c) => { const a = await actor(c.req.raw,
 api.get('/api/purse/audit', async c => { const a = await actor(c.req.raw, c.env), { state, revision } = await load(c.env.DB); const events = auditLog(state, a, c.req.query()); await readFence(c.env.DB, a, revision); return c.json({ events }); });
 api.get('/api/purse/audit.csv', async c => { const a = await actor(c.req.raw, c.env), { state, revision } = await load(c.env.DB); const response = auditCsv(auditLog(state, a, c.req.query(),'audit.export')); await readFence(c.env.DB, a, revision); return response; });
 
-api.get('/api/purse/performance-report', async c => { const a = await actor(c.req.raw, c.env), { state, revision } = await load(c.env.DB); requirePermission(state,a,'performance.read'); const data = visible(state, a).data; const result = { ...performanceMetrics(data), savings: savingsReport(data) }; await readFence(c.env.DB, a, revision); return c.json(result); });
+api.get('/api/purse/performance-report', async c => {
+    const a = await actor(c.req.raw, c.env), { state, revision } = await load(c.env.DB);
+    requirePermission(state, a, 'performance.read');
+    const data = visible(state, a).data;
+    data.invoice = data.invoice.flatMap((invoice: Data) => {
+        if (!invoice.nonPo) return [invoice];
+        if (!allowed(state, a, 'performance.read', invoice)) return [];
+        return [{ ...invoice, cashApprovedAt: state.get('payable:' + invoice.id)?.value.approvedAt ?? null }];
+    });
+    const result = { ...performanceMetrics(data), savings: savingsReport(data) };
+    await readFence(c.env.DB, a, revision);
+    return c.json(result);
+});
 
 api.post('/api/purse/receipt-prompts', async c => { const a=await actor(c.req.raw,c.env), {state,revision}=await load(c.env.DB); requireThat(unrestrictedPermission(state,a,'procurement.manage'),'Unrestricted procurement permission required',403); await readFence(c.env.DB,a,revision); return c.json(await runReceiptPrompts(runtimeBindings(c.env))); });

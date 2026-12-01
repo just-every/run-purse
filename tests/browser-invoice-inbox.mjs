@@ -87,5 +87,13 @@ export async function nonPoJourney(owner, buyer, approver, origin, supplier, bus
  await cashRow.getByText('Non-PO',{exact:true}).waitFor();
  assert.equal(await buyer.page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
  await buyer.page.screenshot({path:join(evidence,`INVOICE-004-cash-${width}.png`),fullPage:true});
+ await buyer.page.getByRole('navigation').getByRole('button',{name:'Reports',exact:true}).click();
+ await buyer.page.getByRole('button',{name:'Procurement performance',exact:true}).click();
+ await buyer.page.getByRole('button',{name:'PO coverage USD',exact:true}).click();
+ const reportRow=buyer.page.getByRole('region',{name:'Performance source records'}).getByRole('row').filter({hasText:reference});
+ await reportRow.getByText('Source evidence',{exact:true}).click();
+ assert.equal(await reportRow.getByRole('link',{name,exact:true}).getAttribute('href'),href);
+ await reportRow.getByText(/Non-PO bill.*Cash-planning approval recorded/).waitFor();
+ assert.equal(await buyer.page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
  return confirmation.invoice;
 }
