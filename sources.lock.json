@@ -3704,7 +3704,7 @@
       "executable": false
     },
     "src/purse/coupa-supplier-import.ts": {
-      "sha256": "39416ca8c48da2e3ae885a35e968521c5041b6fbcec46fc16c6035cf0dba097f",
+      "sha256": "d2ad5750d1f3e2267ee70cb09cc83f3481f37079862bec1cfc0a0c0860d2ff7d",
       "executable": false
     },
     "src/purse/cross-team-reviews.ts": {
@@ -5828,7 +5828,7 @@
       "executable": false
     },
     "tests/coupa-supplier-import.test.mjs": {
-      "sha256": "063a770f0c7e3ace97e8388282778de040a65448d50b7ecaaedf6e6d498eae86",
+      "sha256": "161cdda73b8c7af0814f02e5f57643e3477e4d24640292d5491aaf04ceaeb100",
       "executable": false
     },
     "tests/cross-team-reviews-fixture.mjs": {

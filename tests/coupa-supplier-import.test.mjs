@@ -102,6 +102,38 @@ test('Coupa Supplier Information CSV is reviewed, retained, idempotent and isola
     assert.equal((await h.state()).data.supplier.length, 14);
 });
 
+test('Coupa reuses unchanged SIM profiles in overlapping exports after a fresh match review', async t => {
+    const h = await harness();
+    t.after(() => h.close());
+    const [header, first, second, third] = fixture.split('\n');
+    const input = (...rows) => ({ format, filename, csv: [header, ...rows, ''].join('\n') });
+    const commit = async source => {
+        const { plan } = await importCall(h, 'preview', source);
+        return importCall(h, 'commit', { ...source, fingerprint: plan.fingerprint });
+    };
+
+    const beginning = await commit(input(first));
+    const overlap = input(first, second);
+    const next = await commit(overlap);
+    assert.equal(next.job.state, 'completed');
+    assert.deepEqual((await h.state()).data.supplier.map(row => row.sourceId).sort(), ['21041', '21042']);
+
+    const source = input(second, third);
+    const { plan } = await importCall(h, 'preview', source);
+    const native = await h.command('supplier', { name: 'Mori Sato & Co.', status: 'active', reason: 'Reviewed supplier' });
+    const { report } = await importCall(h, 'preview', source);
+    assert.equal(report.suppliers[1].matches[0].id, native.id);
+    assert.match((await importCall(h, 'commit', { ...source, fingerprint: plan.fingerprint }, 409)).error, /Preview changed/);
+    assert.equal((await commit(source)).job.state, 'completed');
+    assert.deepEqual((await h.state()).data.supplier.filter(row => row.imported).map(row => row.sourceId).sort(), ['21041', '21042', '21043']);
+
+    await importCall(h, 'undo', { id: next.job.id, mappingVersion: next.job.mappingVersion });
+    const retained = (await h.state()).data.supplier;
+    assert.ok(retained.some(supplier => supplier.sourceId === '21041'));
+    assert.ok(retained.some(supplier => supplier.id === native.id));
+    assert.equal((await importCall(h, 'status', { id: beginning.job.id, mappingVersion: beginning.job.mappingVersion })).job.state, 'completed');
+});
+
 test('Coupa CSV refuses malformed rows, conflicting SIM IDs and out-of-profile columns', async t => {
     const h = await harness();
     t.after(() => h.close());

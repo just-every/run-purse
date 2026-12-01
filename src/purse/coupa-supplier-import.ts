@@ -61,20 +61,27 @@ export function coupaSupplierSource(state: State, input: Data) {
     }
 
     const batch = [...suppliers.values()];
-    const batchHashes = new Map(batch.map(value => [value.id, previous.get(value.sourceId)!.hash]));
-    const candidates = [...all(state, 'supplier').filter(value => !batchHashes.has(value.id)), ...batch];
+    const batchIds = new Set(batch.map(value => value.id));
+    const candidates = [...all(state, 'supplier').filter(value => !batchIds.has(value.id)), ...batch];
     const erased = all(state, 'erasureReceipt').flatMap(receipt => receipt.fields);
     const reviewedSuppliers = batch.map(supplier => {
         requireThat(!erased.some(field => field.kind === 'supplier' && field.id === supplier.id &&
             pathValue(supplier, field.path) !== undefined && erasureDigest(pathValue(supplier, field.path)) === field.before),
         'Import source contains erased personal data; supply corrected history', 409);
-        const matches = supplierMatches(state, supplier, candidates);
-        const versions = matches.map(match => [match.id, batchHashes.get(match.id) ?? state.get('supplier:' + match.id)?.revision]);
+        const matches = supplierMatches(state, supplier, candidates).sort((a, b) => a.id.localeCompare(b.id));
+        const versions = matches.map(match => [match.id, batchIds.has(match.id) ? null : state.get('supplier:' + match.id)?.revision ?? null]);
         return { supplier, matches, versions };
     });
-    // Bind duplicate advice to review without making possible matches supplier dependencies.
+    const matchEvidence = reviewedSuppliers.filter(row => row.versions.length).map(row => [row.supplier.sourceId, row.versions]);
+    if (matchEvidence.length) {
+        // The review changes with the register, while unchanged source rows keep the same mapping version.
+        source.diagnostics.push({
+            severity: 'warning', code: 'COUPA_SUPPLIER_MATCH_REVIEW',
+            message: 'Possible supplier match evidence SHA-256: ' + sha256(canonicalJson(matchEvidence)),
+        });
+    }
     const mapping: ImportMapping = {
-        version: coupaSupplierFormat + '/v1:' + sha256(canonicalJson(reviewedSuppliers.map(row => row.versions))),
+        version: coupaSupplierFormat + '/v1',
         map: record => {
             const value = suppliers.get(record.sourceId)!;
             return { effects: [{ targetKind: 'supplier', targetId: value.id, value }] };
