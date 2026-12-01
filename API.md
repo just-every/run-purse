@@ -130,8 +130,9 @@ Unrestricted buyers and the native owner can create a private link from
 `/api/purse/supplier-onboarding-invite` with `{id}` returns the contact for
 manual sharing, the URL and its expiry. A replacement revokes the previous link.
 Issuing a link records an audit event and keeps the supplier pending.
-Issuing a link requires the installation's protected-data key and, after a
-default restore, the protected supplier data archive for duplicate matching.
+Issuing a link requires the installation's protected-data key. If a default
+restore excluded an existing matching key, restore the protected supplier data
+archive before issuing links.
 
 The separate signed-out `GET/POST /api/purse/supplier-onboarding/:token` accepts
 one same-origin multipart form with business details, a signed W-9 and an

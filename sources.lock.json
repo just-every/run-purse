@@ -108,7 +108,7 @@
       "executable": false
     },
     "API.md": {
-      "sha256": "09d3350d311f580da0269b3b03767448c4ee025f38c3eff33f27b2efec26f4f1",
+      "sha256": "11fdc2fcf0c06b761bece74d5d3018d19b16a2b49d103f55e9c54828ccbabd56",
       "executable": false
     },
     "base-copies.json": {
@@ -3500,7 +3500,7 @@
       "executable": false
     },
     "src/purse/access-audit.ts": {
-      "sha256": "a0e248efa946e12b7428e6fc9680fcca56756082db670c1a83e8189ad73981be",
+      "sha256": "ec4f0fa377d95f3736498a773b84b7228ede83f7c9dccb8e206e2077dcf2e2d3",
       "executable": false
     },
     "src/purse/access-commands.ts": {
@@ -5772,7 +5772,7 @@
       "executable": false
     },
     "tests/browser-supplier-onboarding.mjs": {
-      "sha256": "052d6513d47171c1a0104f93f2e045ba2dbcf30f92468dda1efacf4edc3d283f",
+      "sha256": "626fb71200437388dfd86e5b2d4eb86ae37ecb3f81445e1a88cb310fb4ee9d64",
       "executable": false
     },
     "tests/browser-supplier-performance.mjs": {

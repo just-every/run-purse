@@ -136,6 +136,7 @@ try {
     const track = { supplier: entry.id, version: 0, type: 'w9', required: false, expires: '',
         attachment: entry.onboarding.w9, reminderDays: [] };
     await h.command('supplier-document', track, f.buyer, 409);
+    await h.command('supplier-onboarding-review', reviewInput, '', 401);
     await h.command('supplier-onboarding-review', reviewInput, f.requester, 403);
     await h.command('supplier-onboarding-review', { ...reviewInput, basis: 'stale' }, f.buyer, 409);
     await h.command('supplier', { name: legalName, status: 'active', reason: 'Existing supplier entered during onboarding review' });
@@ -169,6 +170,15 @@ try {
     const audits = (await h.state()).data.audit.filter(row => row.action === 'supplier-onboarding-refused' && row.record === proposal.id);
     assert.deepEqual(audits.map(row => row.status).sort(), [400, 400, 403, 410]);
     assert.ok(!JSON.stringify(audits).includes(tin));
+    const auditorEmail = proposalEmail(6878);
+    const scopedAuditor = await h.member(auditorEmail, ['buyer']);
+    await h.command('member', { email: auditorEmail, name: 'Buyer with scoped audit access',
+        grants: [{ role: 'buyer', scope: {} }, { role: 'auditor', scope: { locations: ['Denver'] } }] });
+    const onboardingAudit = '/api/purse/audit?subject=' + proposal.id + '&action=attachment';
+    const scopedAudit = await h.send(onboardingAudit, undefined, scopedAuditor);
+    assert.equal(scopedAudit.status, 200);
+    assert.deepEqual(scopedAudit.value.events, [], 'Unrestricted buyer access cannot widen a separate scoped audit grant');
+    assert.ok((await h.send(onboardingAudit, undefined, h.owner)).value.events.some(row => row.attachment === entry.onboarding.w9));
     const stillLive = (await h.send(invitePath, { id: expiring.id }, f.buyer)).value;
     const livePath = new URL(stillLive.url).pathname;
     assert.equal((await h.send(livePath)).status, 200);
