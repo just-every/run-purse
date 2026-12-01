@@ -1,6 +1,6 @@
 # Purse clause status
 
-Generated from `CONTRACT.md` by `node scripts/contract-docs.mjs write <clause IDs>`. Current candidate counts: 54 done, 52 partial, 21 missing; 127 total.
+Generated from `CONTRACT.md` by `node scripts/contract-docs.mjs write <clause IDs>`. Current candidate counts: 54 done, 53 partial, 20 missing; 127 total.
 
 | Clause | Title | Status |
 | --- | --- | --- |
@@ -88,7 +88,7 @@ Generated from `CONTRACT.md` by `node scripts/contract-docs.mjs write <clause ID
 | `SYNC-002` | Xero | missing |
 | `SYNC-003` | NetSuite | missing |
 | `SYNC-004` | Pantry | partial |
-| `SYNC-005` | Sync status, errors and tie-out | missing |
+| `SYNC-005` | Sync status, errors and tie-out | partial |
 | `SYNC-006` | Sage Intacct | missing |
 | `SYNC-007` | Microsoft Dynamics 365 Business Central | missing |
 | `SYNC-008` | QuickBooks Desktop | missing |

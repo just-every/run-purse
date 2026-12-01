@@ -1,13 +1,14 @@
 import { Hono } from 'hono';
 import { runtimeBindings, type Bindings } from '../auth.server';
 import { actor, load, readFence, save } from './store';
-import { all, audit, get, put, requireThat, text, type Data } from './types';
+import { all, audit, date, get, put, requireThat, text, type Data } from './types';
 import { encryptPantry, loadPantry, pantryCall, pantryMetadata, validatePantryOrigin } from './pantry-client';
 import { matchesPantryBill, pantryPlan } from './pantry-plan';
 import { protectedBody } from './protected-controls';
 import { insertRfqRecord } from './rfq-links';
 import { retainPantryReturn } from './pantry-records';
 import { readPantryReturn } from './pantry-return';
+import { pantryTieOut } from './pantry-tie-out';
 
 export const pantryApi = new Hono<{Bindings:Bindings}>();
 pantryApi.use('/api/purse/pantry/*',async(c,next)=>{await next();if(c.res.status>=400)await insertRfqRecord(c.env.DB,'audit',{id:crypto.randomUUID(),actor:'pantry-door',action:'pantry-use-refused',record:'pantry',status:c.res.status,method:c.req.method,at:new Date().toISOString()}).run();});
@@ -41,6 +42,18 @@ pantryApi.get('/api/purse/pantry/options', async c => {
     const env=runtimeBindings(c.env),a=await actor(c.req.raw,env),{revision}=await load(env.DB),credential=await loadPantry(env);
     const mappings=await pantryCall(env,credential,'/state');await readFence(env.DB,a,revision);
     return c.json({accounts:(mappings.accounts??[]).filter((account:Data)=>account.active&&['expense','asset','cost-of-goods-sold'].includes(account.type)).map((account:Data)=>({id:account.id,code:account.code,name:account.name})),vendors:(mappings.contacts??[]).filter((contact:Data)=>contact.kind==='vendor'&&contact.active).map((contact:Data)=>({id:contact.id,name:contact.name})),moreVendors:!!mappings.nextCursor});
+});
+pantryApi.get('/api/purse/pantry/tie-out', async c => {
+    const env = runtimeBindings(c.env), a = await actor(c.req.raw, env);
+    requireThat(a.owner, 'Current native owner required', 403);
+    const from = date(c.req.query('from'), 'Period start'), through = date(c.req.query('through'), 'Period end');
+    requireThat(from <= through, 'Period start must be on or before period end');
+    const { state, revision } = await load(env.DB), credential = await loadPantry(env);
+    const config = get(state, 'pantryConfig', 'main');
+    requireThat(config.origin === credential.origin, 'Pantry connection changed; reload', 409);
+    const report = await pantryTieOut(env, state, credential, config.currency, from, through);
+    await readFence(env.DB, a, revision, true);
+    return c.json(report);
 });
 pantryApi.post('/api/purse/pantry/preview',async c=>{
     const env=runtimeBindings(c.env),a=await actor(c.req.raw,env),{state,revision}=await load(env.DB),credential=await loadPantry(env),config=get(state,'pantryConfig','main');
