@@ -20,22 +20,43 @@ export function validateAgentGovernance(all,get,check) {
   check(same(current,history.at(-1)),'agent_policy_current');
  }
  for(const run of all('agentRun').filter(row=>row.agent==='AGENT-009'||row.workflow==='price-benchmark')) {
-  const revision=get('revision',run.request+':'+run.revision);
+  const revisionId = run.request + ':' + run.revision;
+  const request = get('request', run.request), revision = get('revision', revisionId);
   check(run.agent==='AGENT-009' && run.workflow==='price-benchmark' && run.mode==='deterministic v1'
    && run.model==='none' && run.provider==='none' && run.version===1 && text(run.draft)
    && same(run.messages,[]) && same(run.proposals,[]) && run.brief?.binding===false
-   && revision.lines.filter(line=>line.id===run.inputs?.line).length===1,'price_benchmark_record');
-  check(Array.isArray(run.sources) && run.sources.length>0,'price_benchmark_sources');
+   && (request.entity ?? 'main') === 'main' && (revision.entity ?? 'main') === 'main'
+   && revision.lines.some(line=>line.id===run.inputs?.line && !line.service),'price_benchmark_record');
+  const governance = run.inputs.governance;
+  check(Array.isArray(governance) && governance.length > 0,'price_benchmark_governance');
+  for (const snapshot of governance) {
+   const policy = get('agentPolicy', snapshot.id), entry = policy.history.find(row => row.version === snapshot.version);
+   check(policy.agent === run.agent && policy.purchaseType === snapshot.purchaseType && entry?.enabled,'price_benchmark_governance');
+  }
+  check(Array.isArray(run.sources) && run.sources.length>0 && run.sources.every(Boolean),'price_benchmark_sources');
   const [baseline,...comparables]=run.sources;
   check(baseline.kind==='quote' && baseline.id===run.inputs.quote && baseline.line===run.inputs.quoteLine
    && baseline.request===run.request && baseline.revision===run.revision && baseline.unitMinor===run.brief.quotedUnitMinor,'price_benchmark_baseline');
+  const expected = new Set(['request:' + request.id, 'revision:' + revisionId, ...governance.map(snapshot => 'agentPolicy:' + snapshot.id),
+   ...run.sources.map(source => source.kind + ':' + source.id)]);
+  for (const ref of run.references) {
+   check(text(ref.version) && expected.delete(ref.kind + ':' + ref.id),'price_benchmark_reference');
+  }
+  check(expected.size === 0,'price_benchmark_reference');
+  const citedLines = new Set();
   for(const source of run.sources) {
-   check(['order','quote'].includes(source.kind) && source.currency===run.brief.currency
+   const key = JSON.stringify([source.kind, source.id, source.line]);
+   check(!citedLines.has(key) && ['order','quote'].includes(source.kind) && source.currency===run.brief.currency
     && run.references.some(ref=>ref.kind===source.kind && ref.id===source.id && ref.version===source.version),'price_benchmark_reference');
+   citedLines.add(key);
    const record=get(source.kind,source.id), lines=record.lines.filter(line=>line.id===source.line);
+   const sourceRevision = get('revision', source.request + ':' + source.revision);
    check(record.request===source.request && record.revision===source.revision && record.currency===source.currency
-    && (source.kind==='quote' ? source.at===record.at : source.at===record.issuedAt && source.number===record.number)
-    && lines.length===1 && lines[0].unitMinor===source.unitMinor && lines[0].quantity===source.quantity,'price_benchmark_price');
+    && (record.entity ?? 'main') === 'main' && (sourceRevision.entity ?? 'main') === 'main'
+    && (source.kind==='quote' ? source.at===record.at && (source === baseline || source.id !== baseline.id)
+     : record.request !== request.id && !record.imported && !record.cancellation && !record.poDetails?.blanket
+       && record.issuedAt && source.at===record.issuedAt && source.number===record.number)
+    && lines.length===1 && !lines[0].service && lines[0].unitMinor===source.unitMinor && lines[0].quantity===source.quantity,'price_benchmark_price');
   }
   const target=run.brief.targetSource, cited=target&&comparables.find(source=>source.kind===target.kind && source.id===target.id && source.line===target.line);
   const lowest=comparables.reduce((price,source)=>Math.min(price,source.unitMinor),baseline.unitMinor);

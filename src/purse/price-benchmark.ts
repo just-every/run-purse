@@ -14,6 +14,14 @@ export function comparablePriceLine(item: Data, candidate: Data, sameSupplier: b
 }
 
 export function quoteMatchesRequestLine(request: Data, line: Data, quote: Data, quoted: Data) {
-    return !line.service && (!quoted.sourceLine || quoted.sourceLine === line.id)
-        && comparablePriceLine(line, quoted, request.supplier === quote.supplier);
+    if (line.service || quoted.service || typeof quoted.id !== 'string' || !quoted.id
+        || quote.lines.filter((row: Data) => row.id === quoted.id).length !== 1) return false;
+    const matches = (candidate: Data) => !candidate.service && comparablePriceLine(candidate, quoted, request.supplier === quote.supplier);
+    if (!matches(line)) return false;
+
+    // RFQ responses carry sourceLine. The supplied-quote form preserves the
+    // request line's ID. Only fall back to item matching for an unlinked quote.
+    const explicitlyLinked = quoted.sourceLine ?? request.lines.find((row: Data) => row.id === quoted.id)?.id;
+    return explicitlyLinked ? explicitlyLinked === line.id
+        : request.lines.filter(matches).length === 1;
 }

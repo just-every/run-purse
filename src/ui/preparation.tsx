@@ -10,9 +10,9 @@ function PriceBenchmark({ data, mutate }: { data: D; mutate: (op: string, b: D) 
         const quotes: D[] = data.quote.filter((quote: D) => quote.request === request.id && quote.revision === request.revision);
         const options = quotes.flatMap(quote => {
             const supplier = data.supplier.find((row: D) => row.id === quote.supplier)?.name ?? 'Supplier';
-            return quote.lines.flatMap((quoted: D) => request.lines.filter((line: D) => quoteMatchesRequestLine(request, line, quote, quoted))
-                .map((line: D) => ({ value: JSON.stringify([line.id, quote.id, quoted.id]),
-                    label: `${line.description} · ${supplier} · quote ${quote.sequence} · ${money(quoted.unitMinor, quote.currency)} per unit` })));
+            return quote.lines.flatMap((quoted: D) => request.lines.flatMap((line: D, index: number) =>
+                quoteMatchesRequestLine(request, line, quote, quoted) ? [{ value: JSON.stringify([line.id, quote.id, quoted.id]),
+                    label: `Line ${index + 1}: ${line.description} · ${supplier} · quote ${quote.sequence} · ${money(quoted.unitMinor, quote.currency)} per unit` }] : []));
         });
         return { request, options };
     }).filter(choice => choice.options.length);
@@ -41,7 +41,7 @@ function PriceBenchmark({ data, mutate }: { data: D; mutate: (op: string, b: D) 
                 {run.sources.map((source: D, index: number) => <tr key={source.kind + ':' + source.id + ':' + source.line}>
                     <td>{source.kind === 'order'
                         ? <a href={'/api/purse/download/order/' + encodeURIComponent(source.id)}>PO {source.number}</a>
-                        : <a href={'/app?request=' + encodeURIComponent(source.request)}>{index === 0 ? 'Selected quote' : 'Comparable quote'} {source.id.slice(0, 8)}</a>}
+                        : <a href={'/app?' + new URLSearchParams({ tab: 'Requests', request: source.request, quote: source.id, quoteLine: source.line })}>{index === 0 ? 'Selected quote' : 'Comparable quote'} {source.id.slice(0, 8)}</a>}
                     </td>
                     <td>{when(source.at)}</td><td>{source.quantity}</td><td>{money(source.unitMinor, source.currency)}</td>
                 </tr>)}

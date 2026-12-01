@@ -89,6 +89,13 @@ test('Native entity purchasing reconciles two independent budgets and frozen PDF
     const mainPolicy=await h.command('policy',{name:'synthetic-purse-7455 main budget',currency:'USD',category:'*',project:'*',approver:entityAddress(7402),limitMinor:100000,budgetMinor:100000});
     const {entity:omitted,...legacy}=f.requestInput(first,10000);const main=await h.command('request',legacy,f.requester);await h.command('submit',{id:main.id,revision:1},f.requester);
     await h.command('member',{email:entityAddress(7402),name:'Main and entity approver',roles:['approver'],active:true});await f.approve(main);
+    const quote=await h.command('quote',{request:main.id,revision:1,supplier:f.supplier.id,currency:'USD',source:'Main-company quote',freightMinor:0,taxMinor:0,lines:[{...main.lines[0],unitMinor:90000}]});
+    await h.command('agent-policy',{agent:'AGENT-009',purchaseType:'Goods',version:0,enabled:true,cadenceDays:1,maxChases:2,reason:'Enable main-company comparisons'});
+    const benchmark={request:main.id,revision:1,line:main.lines[0].id,quote:quote.id,quoteLine:quote.lines[0].id};
+    const brief=await h.command('price-benchmark-run',benchmark);
+    assert.equal(brief.brief.targetUnitMinor,null,'Even the owner cannot use cheaper orders from other legal entities');
+    assert.deepEqual(brief.sources.map(source=>source.id),[quote.id]);
+    await refused(f,'price-benchmark-run',{...benchmark,request:requests[0].id},h.owner,409);
     const mainOrder=await h.command('convert',{id:main.id,revision:1});assert.match(mainOrder.number,/^PO-/);assert.equal(mainOrder.policy,mainPolicy.id);
     await h.command('issue',{id:mainOrder.id,revision:1,reason:'Unchanged main purchasing'});
     const captured={id:requests[0].id,revision:1},buyerId=(await h.state(f.buyer)).actor.id;

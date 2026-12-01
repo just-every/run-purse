@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { createPortability } from '@runeditrun/rer/modules/portability';
+import { exportArchive, importArchive } from '@runeditrun/rer/modules/portability/files';
+import portability from '../scripts/installer/portability.mjs';
 import { validatePurchasingArchive } from '../scripts/installer/restore-validation.mjs';
 import { harness } from './purse-harness.mjs';
 
@@ -108,4 +111,34 @@ test('AGENT-009 drafts a buyer-scoped, same-currency negotiation target from cit
     altered.brief.targetUnitMinor = 1000;
     row.value = JSON.stringify(altered);
     assert.throws(() => validatePurchasingArchive(archive), /price_benchmark_target/);
+    altered.brief = run.brief;
+    altered.references = run.references.filter(ref => ref.kind !== 'revision');
+    row.value = JSON.stringify(altered);
+    assert.throws(() => validatePurchasingArchive(archive), /price_benchmark_reference/);
+
+    const archivePath = h.dir + '/benchmark.rer';
+    const adapter = installation => createPortability({ db: installation.db, buckets: { ORIGINALS: installation.originals }, policy: portability });
+    await exportArchive(await adapter(h), archivePath, []);
+    const restored = await harness();
+    t.after(() => restored.close());
+    await importArchive(await adapter(restored), archivePath, []);
+    assert.deepEqual((await restored.send(download, undefined, restored.owner)).value, run);
+    assert.equal((await restored.send(download, undefined, buyer)).status, 401);
+
+    await cmd('agent-policy', { agent: 'AGENT-009', purchaseType: 'Equipment', enabled: true, cadenceDays: 1, maxChases: 2,
+        version: 2, reason: 'Resume buyer price comparisons' });
+    const lines = [{ ...current.lines[0], id: 'large-lot', quantity: '10' }, { ...current.lines[0], id: 'small-lot', quantity: '1' }];
+    const repeated = await cmd('request', { ...current, id: undefined, title: 'Two lots of the same item', lines }, requester);
+    const offer = (quoteLines, source) => cmd('quote', { request: repeated.id, revision: repeated.revision, supplier: supplier.id, currency: 'USD',
+        source, freightMinor: 0, taxMinor: 0, lines: quoteLines }, requester);
+    const selected = await offer(lines.map(line => ({ ...line, unitMinor: 10000 })), 'Two-price supplier offer');
+    const otherLots = await offer([{ ...lines[0], unitMinor: 9500 }, { ...lines[1], unitMinor: 400 }], 'Revised prices for two lots');
+    const unlinked = await offer([{ ...lines[0], id: undefined, unitMinor: 300 }], 'Unmapped offer for one lot');
+    const lotArgs = { ...args, request: repeated.id, revision: repeated.revision, line: lines[0].id, quote: selected.id, quoteLine: lines[0].id };
+    await cmd('price-benchmark-run', { ...lotArgs, quoteLine: lines[1].id }, buyer, 400);
+    await cmd('price-benchmark-run', { ...lotArgs, quote: unlinked.id, quoteLine: unlinked.lines[0].id }, buyer, 400);
+    const lotRun = await cmd('price-benchmark-run', lotArgs, buyer);
+    assert.equal(lotRun.brief.targetUnitMinor, 8000);
+    assert.deepEqual(lotRun.sources.filter(source => source.id === otherLots.id).map(source => source.line), [lines[0].id]);
+    assert.ok(!lotRun.sources.some(source => source.id === unlinked.id));
 });

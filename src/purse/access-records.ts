@@ -4,6 +4,7 @@ import { codingAgentRunVisible } from './coding-agent';
 import { accessGrants, allowed, grantAllows, resolvedPermissions } from './access';
 import { all, get, requireThat, type Actor, type Data, type State } from './types';
 import { performanceAgreementSources } from './access-agreement-sources';
+import { entityId } from './entities';
 
 export function unrestrictedPermission(s: State, a: Actor, permission: string) {
     return accessGrants(s, a).some(grant => grant.permissions.includes(permission)
@@ -26,8 +27,8 @@ export function mayReadPrivateSupplier(s: State, a: Actor, supplier: Data) {
 export function canReadBenchmarkQuote(s: State, a: Actor, quote: Data) {
     const request = s.get('request:' + quote.request)?.value;
     const revision = s.get('revision:' + quote.request + ':' + quote.revision)?.value;
-    return Boolean(request && revision && (request.entity ?? 'main') === 'main'
-        && (revision.entity ?? 'main') === 'main' && allowed(s, a, 'request.read', revision)
+    return Boolean(request && revision && entityId(request) === 'main' && entityId(revision) === 'main' && entityId(quote) === 'main'
+        && allowed(s, a, 'request.read', request) && allowed(s, a, 'request.read', revision)
         && allowed(s, a, 'request.read', quote) && (!quote.rfq || allowed(s, a, 'rfq.read', quote)));
 }
 

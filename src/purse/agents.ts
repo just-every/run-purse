@@ -2,6 +2,7 @@ import { agentErasureAction, ErasureAgentFault } from './erasure-refusal';
 import { canReadBenchmarkQuote } from './access-records';
 import { requireAgentPolicies, purchaseTypes } from './agent-governance';
 import { comparablePriceLine, quoteMatchesRequestLine } from './price-benchmark';
+import { entityId } from './entities';
 import { rejectProtectedInput } from './protected-input';
 import { cleanupProtectedContext, executablePreparationAction, preparationActions } from './protected-context';
 import { recordScope } from './documents';
@@ -64,11 +65,14 @@ function benchmarkPrice(s: State, a: Actor, input: Data) {
         }
         return lines.filter(item => typeof item.id === 'string' && item.id && !duplicates.has(item.id) && !item.service
             && Number.isSafeInteger(item.unitMinor) && item.unitMinor >= 0 && comparablePriceLine(quoted, item, quote.supplier === record.supplier))
+            .filter(item => kind !== 'quote' || record.request !== request.id || record.revision !== request.revision
+                || quoteMatchesRequestLine(request, line, record, item))
             .map(item => cite(kind, record, item));
     };
     const alternatives = [
-        ...all(s, 'order').filter(row => row.request !== request.id && (row.entity ?? 'main') === 'main' && row.currency === quote.currency
-            && row.issuedAt && ['issued', 'closed'].includes(row.status) && !row.poDetails?.blanket && allowed(s, a, 'po.read', row))
+        ...all(s, 'order').filter(row => row.request !== request.id && entityId(row) === 'main' && row.currency === quote.currency
+            && row.issuedAt && ['issued', 'closed'].includes(row.status)
+            && !row.imported && !row.cancellation && !row.poDetails?.blanket && allowed(s, a, 'po.read', row))
             .flatMap(row => comparable('order', row)),
         ...quotes.filter(row => row.id !== quote.id && row.currency === quote.currency
             && (!row.rfq || latestRfqQuotes.get(rfqSupplier(row))?.id === row.id))

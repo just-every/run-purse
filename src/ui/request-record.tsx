@@ -21,6 +21,22 @@ import { RequestForm } from './request-form';
 import type { RefObject } from 'react';
 /** A term a supplier left out, on a pale cell. */
 const Missing = () => <span className="missing">Missing</span>;
+
+function CitedQuoteLine({ data, request }: { data: D; request: string }) {
+    const query = new URLSearchParams(window.location.search);
+    if (query.get('request') !== request || !query.has('quoteLine')) return null;
+    const quote = data.quote.find((row: D) => row.request === request && row.id === query.get('quote'));
+    const line = quote?.lines.find((row: D) => row.id === query.get('quoteLine'));
+    if (!line || !data.revision.some((row: D) => row.request === request && row.revision === quote.revision)) return null;
+    const supplier = data.supplier.find((row: D) => row.id === quote.supplier);
+    return <section aria-label="Cited quote line">
+        <h4>Quote {quote.sequence} · request revision {quote.revision}</h4>
+        <p>{supplier?.name} · {line.description}{line.partNumber && ` · ${line.partNumber}`}</p>
+        <p>{money(line.unitMinor, quote.currency)} per {line.unit} · quoted quantity {line.quantity}</p>
+        <p>Source: {quote.source}</p>
+    </section>;
+}
+
 /** One request opened in full under its card: lines, the requester's and approver's actions, quotes, evidence and history. */
 export function RequestRecord({ data, actor, mutate, current, heading, close }: {
     data: D;
@@ -33,7 +49,7 @@ export function RequestRecord({ data, actor, mutate, current, heading, close }: 
     if (current.purchaseType === 'travel') return <TravelRequestRecord data={data} actor={actor} mutate={mutate} current={current} heading={heading} close={close}/>;
     const id = current.id;
     return <Separated><section className="record" key={id}><h3 className="record-title" ref={heading} tabIndex={-1}>{current.title} · revision {current.revision}</h3><p className="record-meta">{current.entitySnapshot && <>Legal entity: {current.entitySnapshot.legalName} · </>}Supplier: {current.supplierSnapshot?.name}</p><p className="record-terms">{current.terms}</p>{current.budgetDisposition && <p>Reviewed budget disposition · {money(current.budgetDisposition.amountMinor,current.currency)} stays in the original budgets until independently approved amendment issuance on destination date {current.needDate}.</p>}{current.approvalPreview?.length > 0 && <section aria-label="Approval route"><h4>Approval route</h4><ol>{current.approvalPreview.map((step:D)=><li key={step.id}>{step.mode === 'any' ? 'Any one of' : step.mode === 'all' ? 'All of' : 'Approver'} · {step.emails.join(', ')} · {step.reason}{step.decidedBy && <> · Decided by {step.decidedBy}</>}</li>)}</ol></section>}{current.valuePromise&&<p>Promised outcome · exact revision {current.revision}: {current.valuePromise.kind==='seats'?current.valuePromise.seats+' active seats':current.valuePromise.kind==='need-date'?'Need met by '+current.valuePromise.needDate:money(current.valuePromise.amountMinor,current.valuePromise.currency)+' quoted saving; not realized savings'} · <a href={'/app?valueRequest='+current.id+'&valueRevision='+current.revision}>Review value evidence</a></p>}<Table heads={['Description', 'Quantity', 'Project / category', 'Price']} figures={['Quantity', 'Price']}>{current.lines.map((l: D) => <tr key={l.id}><td>{l.description}<br/>{l.partNumber} · {l.unit ?? 'each'}</td><td className="figure">{l.quantity}</td><td>{l.project} / {l.category}</td><td className="figure">{money(l.totalMinor, current.currency)}</td></tr>)}</Table><p className="record-sum"><span className="sum-item"><span className="sum-label">Freight</span> <span className="sum-amount">{money(current.freightMinor, current.currency)}</span></span><span className="sum-sep" aria-hidden="true"> · </span><span className="sum-item"><span className="sum-label">Supplied tax</span> <span className="sum-amount">{money(current.taxMinor, current.currency)}</span></span></p>{!current.imported && <>{current.mayEdit && (actor.roles.includes('owner') || current.requester === actor.id || current.requesterEmail === actor.email) && ['draft', 'returned', 'rejected'].includes(current.status) && current.supplierReview?.status!=='rejected' && <Form label="Submit for approval" initial={{ id, revision: current.revision }} onSubmit={b => mutate('submit', b)}><p>Approve exactly these lines, supplier and terms through the matching authority policy.</p></Form>}{current.mayApprove && current.status === 'pending' && <Form label="Record decision" initial={{ id, revision: current.revision, chainStep: current.approvalStep, approvalAttempt:current.approvalAttempt }} onSubmit={b => mutate('decision', b)}><Field label="Decision" name="decision" options={['approved', 'returned', 'rejected'].map(x => ({ value: x, label: x }))}/><Field label="Decision reason" name="reason"/></Form>}{current.mayConvert && current.status === 'approved' && <><Form label="Generate purchase order" initial={{ id, revision: current.revision }} onSubmit={b => mutate('convert', b)}><p>Generation allocates these approved lines once. Issue the document separately in Orders.</p></Form>{!current.entity && <ConversionVariance request={current} limit={current.buyerLimit} suppliers={data.supplier} mutate={mutate}/>}</>}{current.mayEdit && <Details label="Revise or amend request"><RequestForm key={current.revision} data={data} current={current} mutate={mutate}/></Details>}</>}
- <RequestSupplierReview request={current}/><RequestReviews current={current} data={data} mutate={mutate}/>
+ <CitedQuoteLine data={data} request={id}/><RequestSupplierReview request={current}/><RequestReviews current={current} data={data} mutate={mutate}/>
  {!current.imported && current.purchaseType !== 'travel' && <Comments key={current.id} kind="request" record={current.id} mutate={mutate}/>}
  <BudgetReview data={data} request={current}/>
  <CodingAgent data={data} current={current} mutate={mutate}/>
