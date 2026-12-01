@@ -587,6 +587,30 @@ revision snapshots, exact split arithmetic, files, consent and email links;
 archived principal IDs never create a session or grant another account access
 to a private unfinished draft.
 
+### Plain-language web drafting (AGENT-001)
+
+In Settings, the owner enables **Request drafting** in Agent controls for a
+catalogue category or all types. In Requests, **Draft from a description** uses
+the current requester session and the same company's accessible catalogue and
+purchase history. It works without a category form.
+
+`intake-assist` takes `{description, quantity?}`. The description is up to
+500 characters. A missing quantity returns `{question}` with no draft or
+audit event. Resend the description with the answer as a positive decimal
+string. A complete turn returns `{draft, route}`. The draft includes its
+editable fields and citations to the versions of any matching eligible
+catalogue item and permitted past orders or approved requests. Changed or
+inaccessible sources are omitted when reading the saved draft. Add the need
+date and supplier terms in the editor if they are still missing. A route
+shown while completing these fields is an estimate.
+
+The proposal uses deterministic matching within the installation. It saves an
+unfinished intake draft and records its source versions and enabled control.
+`intake-complete` still requires consent and checks the reviewed catalogue
+price against the current price. Only a separate requester `submit` action
+starts native approval. The drafting command has no supplier or payment
+effects.
+
 ## Native ordered approvals, corrections and dated budgets (partial clauses)
 
 The owner or an administrator with the existing policy-management grant configures

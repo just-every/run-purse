@@ -29,6 +29,7 @@ import { all, get, requireThat, roles, type Actor, type Data, type State } from 
 import { discrepancies } from './orders';
 import { supplierFamilies } from './supplier-merge';
 import { supplierPublicValue } from './supplier-identity';
+import { intakeDraftView } from './agents';
 import { catalogueAllows } from './catalogue-access';
 import { currentPrice } from './catalogue';
 import { supplierScorecards } from './supplier-performance';
@@ -64,7 +65,7 @@ export function visible(s: State, a: Actor, protectedViews?: Map<string, Data>) 
     Object.assign(data, visibleAgentValue(s, a, requestIds), visibleEmailIntakes(s, a), visibleRfqs(s, a),
         visibleQuoteReadings(s, requestIds), visibleInvoiceReadings(s, a), visibleInvoiceInbox(s, a), peopleProjection(s, a, data.order));
     Object.assign(data, visibleIntakeForms(s, a));
-    data.intakeDraft = allowed(s,a,'request.create') ? all(s,'intakeDraft').filter(draft => draft.requester === a.id && draft.requesterEmail === a.email && draft.status === 'draft') : [];
+    data.intakeDraft = allowed(s,a,'request.create') ? all(s,'intakeDraft').filter(draft => draft.requester === a.id && draft.requesterEmail === a.email && draft.status === 'draft').map(draft => intakeDraftView(s, a, draft)) : [];
     data.supplierProposal = all(s,'supplierProposal').filter(proposal=>mayReadProposal(s,a,proposal)).map(proposal=>proposalView(s,a,proposal));
     const globalProcurement = unrestrictedPermission(s, a, 'procurement.manage');
     data.mayManageSupplierRegister = globalProcurement;

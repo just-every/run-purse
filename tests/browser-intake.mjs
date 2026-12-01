@@ -13,6 +13,7 @@ import {harness} from './purse-harness.mjs';
 import {nativeWebContext} from './native-web-fixture.mjs';
 import {createEmailIntakeEdge} from './email-intake-fixture.mjs';
 import {guidedIntakeJourney} from './browser-guided-intake.mjs';
+import {intakeAssistJourney} from './browser-intake-assist.mjs';
 
 const selected=process.argv.find(arg=>arg.startsWith('--width='));
 const widths=selected?[Number(selected.slice(8))]:[1440,390];
@@ -30,6 +31,8 @@ try {
    await h.member('synthetic-purse-1602@example.test',['approver']);
    await h.command('policy',{name:'Current office authority',currency:'USD',category:'Office',project:'Office',approver:'synthetic-purse-1602@example.test',limitMinor:10000000,budgetMinor:100000000});
    const supplier=await h.command('supplier',{name:'synthetic-purse-1603',status:'preferred',reason:'Reviewed office supplier',contacts:[{name:'Office purchasing',email:'synthetic-purse-1604@example.test'}]});
+   await intakeAssistJourney({h,context,width,evidence,requester,supplier});
+   if(process.argv.includes('--journey=intake-assist'))continue;
    await guidedIntakeJourney({h,context,width,evidence,requester,supplier,edge});
    await pendingApprovalJourney({h,context,width,evidence});
    await conversionChargeJourney({h,context,width,evidence});

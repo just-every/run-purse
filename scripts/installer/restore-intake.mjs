@@ -24,7 +24,13 @@ export function validateIntake(all,get,check) {
   for(const allocation of invoice.allocations)check(allocation.sourceOrderRevision===order.revision&&same(allocation.customFields,order.lines.find(line=>line.id===allocation.line)?.customFields),'invoice_custom_line');
  }
  for(const draft of all('intakeDraft')){
-  get('intakeForm',draft.fields?.intakeForm);
+  if(!draft.assistance || draft.fields?.intakeForm)get('intakeForm',draft.fields?.intakeForm);
+  if(draft.assistance) {
+   const {references,controls}=draft.assistance;
+   check(!draft.emailIntake&&Array.isArray(references)&&references.length<=4&&references.every(ref=>ref&&['catalogue','order','request'].includes(ref.kind)&&
+    typeof ref.id==='string'&&typeof ref.version==='string'&&(ref.kind==='catalogue'||typeof ref.line==='string')),'intake_drafting_references');
+   check(Array.isArray(controls)&&controls.length===1&&controls.every(ref=>get('agentPolicy',ref.id).history.some(entry=>entry.agent==='AGENT-001'&&entry.version===ref.version&&entry.enabled)),'intake_drafting_controls');
+  }
   check(typeof draft.requester==='string'&&typeof draft.requesterEmail==='string'&&object(draft.fields)&&Array.isArray(draft.fields.lines)&&Number.isSafeInteger(draft.version)&&draft.version>0&&['draft','completed'].includes(draft.status),'intake_draft');
   check(!containsProtectedInput(draft.fields),'intake_draft_protected');
   check(!['policy','decision','integration','emailIntake','id','status','revision'].some(key=>Object.hasOwn(draft.fields,key)),'intake_draft_authority');
