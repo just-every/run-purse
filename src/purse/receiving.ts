@@ -21,7 +21,7 @@ export function receipt(s: State, a: Actor, b: Data) {
     if (b.barcode !== undefined) {
         requireThat(event === 'receive', 'A barcode can only be recorded when receiving goods');
         const key = receiptBarcodeKey(b.barcode);
-        requireThat(key, 'Scan a UPC or GTIN with 8, 12, 13 or 14 digits');
+        requireThat(key, 'Enter a valid UPC-A or GTIN (8, 12, 13 or 14 digits, including the check digit)');
         // Catalogue part numbers are copied to the PO line when the order is built.
         requireThat(key === receiptBarcodeKey(l.partNumber), 'Barcode does not match the selected PO line', 409);
         barcode = b.barcode.trim();

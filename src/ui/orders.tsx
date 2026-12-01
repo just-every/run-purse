@@ -64,7 +64,7 @@ function BarcodeReceiving({ order, mutate }: { order: D; mutate: (op: string, b:
                 <Field label="Received quantity" name="quantity"/>
                 <Field label="Effective received date" name="effectiveDate" type="date" defaultValue={order.receivingDate} required={false}/>
                 <Field label="Receipt reason" name="reason"/>
-            </Form> : <p role="alert">{key ? 'No outstanding goods line on this PO matches the barcode.' : 'Scan a UPC or GTIN with 8, 12, 13 or 14 digits.'}</p>)}
+            </Form> : <p role="alert">{key ? 'No outstanding goods line on this PO matches the barcode.' : 'Enter a valid UPC-A or GTIN (8, 12, 13 or 14 digits, including the check digit).'}</p>)}
     </section>;
 }
 

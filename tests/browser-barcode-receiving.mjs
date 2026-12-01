@@ -2,6 +2,9 @@ import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { build } from 'esbuild';
+import { createPortability } from '@runeditrun/rer/modules/portability';
+import { exportArchive, importArchive } from '@runeditrun/rer/modules/portability/files';
+import portability from '../scripts/installer/portability.mjs';
 import { harness } from './purse-harness.mjs';
 import { nativeWebContext } from './native-web-fixture.mjs';
 
@@ -17,6 +20,63 @@ const bundle = await build({
     define: { 'process.env.NODE_ENV': '"production"' },
 });
 const browser = await chromium.launch({ headless: true, executablePath: process.env.PURSE_CHROMIUM_EXECUTABLE_PATH || undefined });
+
+async function saveCustomRequest(h, width, requester, draft) {
+    const context = await nativeWebContext(browser, h, width, bundle.outputFiles[0].text, requester);
+    try {
+        const page = await context.newPage();
+        await page.goto(h.origin + '/app?tab=Requests');
+        await page.getByRole('button', { name: 'New purchase request', exact: true }).click();
+        const form = page.getByRole('region', { name: 'New purchase request' });
+        await form.getByLabel('Request title', { exact: true }).fill(draft.title);
+        await form.getByLabel('Supplier', { exact: true }).selectOption(draft.supplier);
+        await form.getByLabel('Need date', { exact: true }).fill(draft.needDate);
+        await form.getByLabel('Location', { exact: true }).selectOption(draft.location);
+        await form.getByLabel('Cost centre', { exact: true }).selectOption(draft.costCentre);
+        await form.getByLabel('Supplier-supplied terms', { exact: true }).fill(draft.terms);
+        await form.getByRole('button', { name: 'Add line', exact: true }).click();
+        for (const [index, line] of draft.lines.entries()) {
+            const row = form.locator('.line').nth(index);
+            await row.getByLabel('Description', { exact: true }).fill(line.description);
+            await row.getByLabel('Quantity', { exact: true }).fill(line.quantity);
+            await row.getByLabel('Unit price', { exact: true }).fill((line.unitMinor / 100).toFixed(2));
+            await row.getByLabel('Category', { exact: true }).fill(line.category);
+            await row.getByLabel('Project', { exact: true }).selectOption(line.project);
+            await row.getByLabel('Supplier part number', { exact: true }).fill(line.partNumber);
+        }
+        const response = page.waitForResponse(r => r.url().endsWith('/api/purse/command/request'));
+        await form.getByRole('button', { name: 'Save request draft', exact: true }).click();
+        const saved = await response;
+        assert.equal(saved.status(), 200);
+        return await saved.json();
+    } finally {
+        await context.close();
+    }
+}
+
+async function checkArchive(h) {
+    const archive = join(h.dir, 'barcode-receiving.rer');
+    const storage = ({ db, originals }) => createPortability({ db, buckets: { ORIGINALS: originals }, policy: portability });
+    const barcodeRows = async installation => {
+        const { data } = await installation.state();
+        return {
+            receipts: data.receipt.filter(receipt => receipt.barcode).sort((a, b) => a.id.localeCompare(b.id)),
+            audit: data.audit.filter(event => event.action === 'receipt' && event.barcode).sort((a, b) => a.id.localeCompare(b.id)),
+        };
+    };
+    const original = await barcodeRows(h);
+    assert.equal(original.receipts.length, 2);
+    assert.equal(original.audit.length, 2);
+    await exportArchive(await storage(h), archive, []);
+    const restored = await harness();
+    try {
+        await importArchive(await storage(restored), archive, []);
+        assert.deepEqual(await barcodeRows(restored), original, 'Restore preserves every field on scanned receipts and their audit entries');
+    } finally {
+        await restored.close();
+    }
+}
+
 try {
     const h = await harness();
     try {
@@ -29,20 +89,22 @@ try {
         await h.command('policy', { name: 'Facilities budget', currency: 'USD', category: '*', project: '*', approver: 'approver@example.test', limitMinor: 1000000, budgetMinor: 5000000 });
         const partNumber = '036000291452';
         const firstOrderBracketCode = '042100005264';
+        const invalidBracketCode = '123456789013';
         const catalogue = await h.command('catalogue', { supplier: supplier.id, currency: 'USD', description: 'Shelving units', category: 'Equipment', project: 'Fitout', unitMinor: 2400, approved: true, partNumber }, buyer);
         for (const width of [1440, 390]) {
             // Exercise the frozen catalogue part number and the supplier part number on a free-entry line.
             const shelving = width === 1440 ? { catalogue: catalogue.id } : { description: 'Shelving units', unitMinor: 2400, category: 'Equipment', partNumber };
-            const bracketCode = width === 1440 ? firstOrderBracketCode : '123456789012';
+            const bracketCode = width === 1440 ? firstOrderBracketCode : invalidBracketCode;
             const secondShelvingLine = width === 1440 ? [{ description: 'Shelving for aisle 2', quantity: '1', unitMinor: 2400, category: 'Equipment', project: 'Fitout', partNumber }] : [];
-            const request = await h.command('request', {
+            const draft = {
                 title: 'Dock delivery ' + width, supplier: supplier.id, currency: 'USD', needDate: '2026-12-07',
                 location: 'Columbus', costCentre: 'Facilities', terms: 'Net 30', lines: [
                     { description: 'Shelf brackets', quantity: '4', unitMinor: 1000, category: 'Equipment', project: 'Fitout', partNumber: bracketCode },
                     { ...shelving, quantity: '12', project: 'Fitout' },
                     ...secondShelvingLine,
                 ],
-            }, requester);
+            };
+            const request = width === 1440 ? await h.command('request', draft, requester) : await saveCustomRequest(h, width, requester, draft);
             await h.command('submit', { id: request.id, revision: 1 }, requester);
             await h.command('decision', { id: request.id, revision: 1, decision: 'approved', reason: 'Approved fitout' }, approver);
             const order = await h.command('convert', { id: request.id, revision: 1 }, buyer);
@@ -75,9 +137,19 @@ try {
                 const { po, receipts } = await state();
                 assert.deepEqual(receipts, []);
                 const command = { order: order.id, line: line.id, receiptVersion: po.receiptVersion, event: 'receive', barcode, quantity: '10', reason: 'Ten units arrived at the dock' };
+                if (width === 390) {
+                    // A numeric supplier SKU with the wrong check digit is not a UPC or GTIN.
+                    await input.fill(invalidBracketCode);
+                    await panel.getByRole('button', { name: 'Find PO line', exact: true }).click();
+                    await panel.getByRole('alert').filter({ hasText: 'Enter a valid UPC-A or GTIN' }).waitFor();
+                    assert.equal(await confirm.count(), 0);
+                    const badCheckDigit = await h.command('receipt', { ...command, line: brackets.id, barcode: invalidBracketCode, quantity: '1' }, receiver, 400);
+                    assert.match(badCheckDigit.error, /including the check digit/);
+                }
                 const badMatch = await h.command('receipt', { ...command, barcode: unmatched }, receiver, 409);
                 assert.match(badMatch.error, /Barcode does not match the selected PO line/);
                 await h.command('receipt', { ...command, line: brackets.id }, receiver, 409);
+                await h.command('receipt', { ...command, receiptVersion: undefined }, receiver, 409);
                 await h.command('receipt', command, requester, 403);
                 await h.command('receipt', command, '', 401);
                 assert.deepEqual((await state()).receipts, []);
@@ -119,6 +191,7 @@ try {
                 await context.close();
             }
         }
+        await checkArchive(h);
         console.log('MOBILE-002 web barcode receiving passed at 1440 and 390 pixels');
     } finally {
         await h.close();

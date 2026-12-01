@@ -169,15 +169,17 @@ The hourly scheduler and buyer-only `POST /api/purse/receipt-prompts` process du
 ## Web barcode receiving (MOBILE-002)
 
 In Orders, the current receiver can scan with a keyboard-wedge scanner or enter
-a UPC or GTIN under **Receive by barcode**. Purse matches the code to part numbers
-on outstanding goods lines of that PO, including part numbers copied from the
-catalogue. One match is selected automatically. With multiple matches, the
-receiver chooses a line. The scan itself writes nothing.
+a UPC-A or GTIN under **Receive by barcode**. Purse matches the code to part
+numbers on outstanding goods lines of that PO. Enter the code as the supplier
+part number on a custom request line or in the catalogue item. Configure scanners
+to expand UPC-E to UPC-A. One match is selected automatically. With multiple
+matches, the receiver chooses a line. The scan itself writes nothing.
 
 `POST /api/purse/command/receipt` accepts an optional `barcode` string with
 `event: "receive"` and the current `receiptVersion`. The chosen line's part
-number must match. Codes have 8, 12, 13 or 14 digits. Equivalent zero-padded
-forms match, and the receipt and audit entry retain the digits as scanned.
+number must match. Codes have 8, 12, 13 or 14 digits and a valid check digit.
+Equivalent zero-padded forms match, and the receipt and audit entry retain the
+digits as scanned or entered.
 
 ## SOURCE-002 quote reading and confirmation
 
