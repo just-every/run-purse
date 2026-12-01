@@ -14,6 +14,7 @@ try { for(const width of widths) {
     try {
         const cmd=h.command;await cmd('business',{name:'Canyon Design Studio',currencies:['USD'],locations:['Denver'],costCentres:['IT'],projects:['Operations']});
         const requester=await h.member('synthetic-purse-811@example.test',['requester']),approver=await h.member('synthetic-purse-812@example.test',['approver']);
+        const buyer = await h.member('synthetic-purse-814@example.test', ['buyer']);
         const supplier=await cmd('supplier',{name:'Canyon Studio Supplies',status:'preferred',reason:'Reviewed studio supplier',contacts:[{name:'Studio supplier',email:['synthetic-purse-813','example.test'].join('@')}]});
         await cmd('policy',{name:'Studio budget',currency:'USD',category:'*',project:'*',approver:'synthetic-purse-812@example.test',limitMinor:1000000,budgetMinor:5000000});
         const item=await cmd('catalogue',{supplier:supplier.id,currency:'USD',description:'Studio kit',unitMinor:10000,category:'Hardware',project:'Operations',approved:true});
@@ -21,7 +22,7 @@ try { for(const width of widths) {
         const needDate = new Date(Date.now() + 30 * 86_400_000).toISOString().slice(0, 10);
         const approve=async(title,quantity)=>{const r=await cmd('request',{title,supplier:supplier.id,currency:'USD',needDate,location:'Denver',costCentre:'IT',terms:'Net 30',lines:[{catalogue:item.id,quantity,project:'Operations'}]},requester);await cmd('submit',{id:r.id,revision:1},requester);await cmd('decision',{id:r.id,revision:1,decision:'approved',reason:'Approved exact source'},approver);return r;};
         const ready=await approve('One studio kit','1'),manual=await approve('Manual review kit purchase','11');
-        context=await nativeWebContext(browser,h,width,bundle.outputFiles[0].text);const page=await context.newPage(),errors=[];page.on('pageerror',error=>errors.push(error.message));
+        context=await nativeWebContext(browser,h,width,bundle.outputFiles[0].text);let page=await context.newPage();const errors=[];page.on('pageerror',error=>errors.push(error.message));
         await page.goto(h.origin+'/app?tab=Settings');const settings=page.getByRole('region',{name:'PO generation rules',exact:true});await settings.getByText('Add a PO generation rule',{exact:true}).click();
         await settings.getByLabel('Purchase type or category (* for all, catalogue for catalog purchases)',{exact:true}).fill('catalogue');await settings.getByLabel('Generation supplier',{exact:true}).selectOption('*');await settings.getByLabel('Generation currency',{exact:true}).selectOption('USD');await settings.getByLabel('Generation mode',{exact:true}).selectOption('automatic');await settings.getByLabel('Automatic generation limit',{exact:true}).fill('1,000.00');await settings.getByLabel('Generation authority reason',{exact:true}).fill('Authorize internal native generation; buyer sends exact PO separately');await settings.getByRole('checkbox',{name:/I authorize internal PO generation/}).check();
         const saved=page.waitForResponse(r=>r.url().endsWith('/po-generation-policy'));await settings.getByRole('button',{name:'Add generation rule',exact:true}).click();assert.equal((await saved).status(),200);await settings.getByText('catalogue · All suppliers · USD · Automatic internal generation',{exact:true}).waitFor();await settings.screenshot({path:join(evidence,`PO-008-owner-rule-${width}.png`)});
@@ -61,6 +62,42 @@ try { for(const width of widths) {
         assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
         await panel.screenshot({path:join(evidence,`PO-008-standing-outcome-${width}.png`)});
         assert.deepEqual(errors,[]);
+        const desk = await approve('Studio desk supplies','2'), lab = await approve('Studio lab supplies','3');
+        await context.close();
+        context = await nativeWebContext(browser, h, width, bundle.outputFiles[0].text, buyer);
+        page = await context.newPage();
+        page.on('pageerror', error => errors.push(error.message));
+        await page.goto(h.origin + '/app?tab=Orders');
+        panel = page.getByRole('region',{name:'Procure',exact:true});
+        const combine = page.getByText('Combine approved lines · Canyon Studio Supplies · Canyon Design Studio · USD · Net 30',{exact:true});
+        await combine.click();
+        const combination = panel.getByRole('button',{name:'Issue combined purchase order',exact:true});
+        await panel.getByRole('group',{name:'Studio desk supplies · revision 1'}).getByRole('checkbox').check();
+        await combination.click();
+        await panel.getByRole('alert').getByText('Select lines from at least two requests.').waitFor();
+        await panel.getByRole('group',{name:'Studio lab supplies · revision 1'}).getByRole('checkbox').check();
+        assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
+        await panel.screenshot({path:join(evidence,`PO-008-combined-selection-${width}.png`)});
+        const combinedResponse=page.waitForResponse(r=>r.url().endsWith('/po-generation-combine'));
+        await combination.click();
+        const response=await combinedResponse;
+        assert.equal(response.status(),200);
+        const shared=await response.json();
+        assert.equal(shared.lines.length,2);
+        assert.equal(shared.totalMinor,50000);
+        await combination.waitFor({state:'detached'});
+        for (const source of [desk,lab]) {
+            await page.goto(h.origin+'/app?tab=Requests&request='+encodeURIComponent(source.id));
+            const link=page.getByRole('region',{name:'Purchase orders',exact:true}).getByRole('link',{name:shared.number,exact:true});
+            assert.equal(await link.getAttribute('href'),'/app?receipt='+shared.id);
+            await link.click();
+            await page.getByRole('heading',{name:shared.number+' · issued',exact:true}).waitFor();
+            await page.getByRole('link',{name:'Studio desk supplies',exact:true}).waitFor();
+            await page.getByRole('link',{name:'Studio lab supplies',exact:true}).waitFor();
+        }
+        await page.getByRole('heading',{name:shared.number+' · issued',exact:true}).locator('xpath=../..').screenshot({path:join(evidence,`PO-008-combined-order-${width}.png`)});
+        assert.deepEqual(errors,[]);
+        console.log('PO-008 combined selection and both request links passed at '+width);
         console.log('PO-008 owner rule, automatic internal generation and explicit manual review passed at '+width);
     } finally { await context?.close();await h.close(); }
 } } finally { await browser.close(); }

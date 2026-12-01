@@ -17,15 +17,16 @@ export function accessGrants(s: State, a: Actor): AccessGrant[] {
             ...(grant.limits ? { limits: grant.limits } : {}) }];
     });
 }
-type Context = { dimensions: Record<string, string[]>; requester?: string; requesterEmail?: string; known: boolean };
+type Context = { sources: Data[]; dimensions: Record<string, string[]>; requester?: string; requesterEmail?: string; known: boolean };
 /** Follow real source relationships, retaining every dimension of mixed lines.
  * A scoped grant cannot authorize an unidentified child or missing dimension.
  */
 function recordContext(s: State, record: Data, visited = new Set<Data>()): Context {
     const dimensions: Record<string, string[]> = { departments: [], locations: [], projects: [], entities: [] };
-    if (visited.has(record)) return { dimensions, known: false };
+    if (visited.has(record)) return { dimensions, sources: [], known: false };
     visited.add(record);
     const add = (dimension: string, value: unknown) => { if (typeof value === 'string' && value && value !== '*') dimensions[dimension].push(value); };
+    const sources = new Set<Data>();
     let requester = record.requester, requesterEmail = record.requesterEmail;
     add('departments', record.costCentre ?? record.department); add('locations', record.location); add('projects', record.project); add('entities', record.entity ?? record.entityId);
     for (const dimension of scopeDimensions) for (const value of record.scope?.[dimension] ?? []) add(dimension, value);
@@ -37,6 +38,13 @@ function recordContext(s: State, record: Data, visited = new Set<Data>()): Conte
         for (const allocation of line.allocations ?? []) { add('departments', allocation.costCentre ?? allocation.department); add('projects', allocation.project); add('locations', allocation.location); }
     }
     const references: [string, unknown][] = [['request', record.request ?? record.requestId], ['order', record.order ?? record.orderId], ['invoice', record.invoice ?? record.invoiceId], ['rfq', record.rfq], ['emailIntake', record.intake ?? record.emailIntake], ['invoiceReading', record.reading]];
+    for (const source of record.sourceRequests ?? []) {
+        const request = s.get('revision:' + source.request + ':' + source.revision)?.value;
+        if (request) {
+            sources.add(request);
+            references.push(['revision', source.request + ':' + source.revision]);
+        }
+    }
     if (typeof record.record === 'string') {
         const candidates = record.kind ? [s.get(record.kind + ':' + record.record)] : [...s.values()].filter(row => row.id === record.record && row.value !== record);
         if (candidates.filter(Boolean).length === 1) {
@@ -48,21 +56,23 @@ function recordContext(s: State, record: Data, visited = new Set<Data>()): Conte
         if (typeof id !== 'string') continue;
         const parent = s.get(kind + ':' + id)?.value; if (!parent) continue;
         const context = recordContext(s, parent, visited); linked ||= context.known;
+        for (const source of context.sources) sources.add(source);
         requester ??= context.requester; requesterEmail ??= context.requesterEmail;
         for (const dimension of scopeDimensions) dimensions[dimension].push(...context.dimensions[dimension]);
     }
     const known = linked || Object.values(dimensions).some(values => values.length > 0) || Boolean(requester || requesterEmail);
     if (known && !dimensions.entities.length) dimensions.entities.push('main');
     for (const dimension of scopeDimensions) dimensions[dimension] = [...new Set(dimensions[dimension])];
-    return { dimensions, requester, requesterEmail, known };
+    return { dimensions, requester, requesterEmail, known, sources: [...sources] };
 }
 function scopeMatches(scope: AccessScope, context: Context) {
     return scopeDimensions.every(dimension => scope[dimension] === undefined || context.known && context.dimensions[dimension].length > 0 && context.dimensions[dimension].every(value => scope[dimension]!.includes(value)));
 }
-function grantMatches(s: State, a: Actor, grant: AccessGrant, record: Data, permission?: string) {
+function grantMatches(s: State, a: Actor, grant: AccessGrant, record: Data, permission?: string): boolean {
     const context = recordContext(s, record);
     if (!scopeMatches(grant.scope, context) || grant.roleScope && !scopeMatches(grant.roleScope, context)) return false;
     if (grant.role !== 'requester' || permission === 'request.create') return true;
+    if (context.sources.length) return context.sources.every(source => grantMatches(s, a, grant, source, permission));
     if (context.requester === a.id || context.requesterEmail?.toLowerCase() === a.email.toLowerCase()) return true;
     return permission !== 'request.edit' && grant.departmentRead === true && Boolean(grant.scope.departments?.length) && context.dimensions.departments.length > 0;
 }

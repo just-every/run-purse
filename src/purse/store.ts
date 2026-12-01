@@ -85,9 +85,23 @@ for (const [k, r] of after) {
         q.push(db.prepare("INSERT INTO p_guard SELECT CASE WHEN EXISTS(SELECT 1 FROM p_deposit_rule_authority p JOIN oa_operators o ON o.id=p.actor AND o.version=p.operator_version WHERE p.order_id=? AND p.version=? AND o.id=? AND o.version=? AND o.role='owner' AND o.status='active') THEN 1 ELSE 0 END").bind(r.value.order,rule.version,rule.actor,rule.operatorVersion));
     }
     // Fresh grants cover preparation and issuance; issued receiving metadata is physical history.
-    if(r.kind==='order'&&(r.value.status==='prepared'||r.value.issuedAt&&!before.get(k)?.value.issuedAt||(r.value.status==='issued'&&(before.get(k)?.value.status!=='issued'||r.value.reopenedAt!==before.get(k)?.value.reopenedAt))))q.push(db.prepare("INSERT INTO p_guard SELECT CASE WHEN EXISTS(SELECT 1 FROM oa_operators WHERE id=? AND version=? AND status='active') THEN 1 ELSE 0 END").bind(r.value.approvalActor,r.value.approvalVersion));
-    if(r.kind==='order'&&['prepared','issued'].includes(r.value.status))for(const proof of r.value.approvalProofs??[])q.push(db.prepare("INSERT INTO p_guard SELECT CASE WHEN EXISTS(SELECT 1 FROM oa_operators WHERE id=? AND version=? AND status='active') THEN 1 ELSE 0 END").bind(proof.actor,proof.version));
-    if((r.kind==='decision' && r.value.decision==='approved' && !r.value.carriedFrom) || r.kind==='order' && (r.value.status==='prepared' || r.value.status==='issued' && (prior?.status!=='issued' || !prior?.issuedAt))) { const request = after.get('request:'+r.value.request)!.value; for(const review of requireReviews(after,request)) { const proof=review.events.at(-1); q.push(db.prepare("INSERT INTO p_guard SELECT CASE WHEN EXISTS(SELECT 1 FROM oa_operators o JOIN p_cross_review_authority p ON p.actor=o.id WHERE p.review=? AND p.version=? AND o.id=? AND o.version=? AND o.status='active') THEN 1 ELSE 0 END").bind(review.id,review.version,proof.actor,proof.operatorVersion)); } }
+    const needsOrderAuthority = r.kind === 'order' && (r.value.status === 'prepared' || r.value.issuedAt && !prior?.issuedAt
+        || r.value.status === 'issued' && (prior?.status !== 'issued' || r.value.reopenedAt !== prior?.reopenedAt));
+    if (needsOrderAuthority) for (const source of r.value.sourceRequests ?? [r.value]) {
+        for (const proof of [{ actor: source.approvalActor, version: source.approvalVersion, owner: source.approvalOwner }, ...source.approvalProofs ?? []])
+            q.push(db.prepare("INSERT INTO p_guard SELECT CASE WHEN EXISTS(SELECT 1 FROM oa_operators WHERE id=? AND version=? AND status='active' AND (?=0 OR role='owner')) THEN 1 ELSE 0 END").bind(proof.actor,proof.version,proof.owner ? 1 : 0));
+    }
+    if (!needsOrderAuthority && r.kind==='order' && r.value.status==='issued' && !r.value.sourceRequests)
+        for (const proof of r.value.approvalProofs ?? []) q.push(db.prepare("INSERT INTO p_guard SELECT CASE WHEN EXISTS(SELECT 1 FROM oa_operators WHERE id=? AND version=? AND status='active') THEN 1 ELSE 0 END").bind(proof.actor,proof.version));
+    const reviewSources = r.kind==='decision' && r.value.decision==='approved' && !r.value.carriedFrom ? [r.value]
+        : r.kind==='order' && (r.value.status==='prepared' || r.value.status==='issued' && (prior?.status!=='issued' || !prior?.issuedAt)) ? r.value.sourceRequests ?? [r.value] : [];
+    for (const source of reviewSources) {
+        const request = after.get('request:' + source.request)!.value;
+        for (const review of requireReviews(after,request)) {
+            const proof = review.events.at(-1);
+            q.push(db.prepare("INSERT INTO p_guard SELECT CASE WHEN EXISTS(SELECT 1 FROM oa_operators o JOIN p_cross_review_authority p ON p.actor=o.id WHERE p.review=? AND p.version=? AND o.id=? AND o.version=? AND o.status='active') THEN 1 ELSE 0 END").bind(review.id,review.version,proof.actor,proof.operatorVersion));
+        }
+    }
     q.push(db.prepare('INSERT INTO p_records(business,kind,id,revision,value) VALUES(?,?,?,?,?) ON CONFLICT(business,kind,id) DO UPDATE SET revision=excluded.revision,value=excluded.value').bind(r.business, r.kind, r.id, r.revision, JSON.stringify(r.value)));
 } for (const [k, r] of before)
     if (!nativeAuthorityRecords.has(r.kind) && !after.has(k))

@@ -27,6 +27,8 @@ test('Native entity purchasing reconciles two independent budgets and frozen PDF
     const requests=[await f.submit(first,60000),await f.submit(second,40000)];
     const queue=(await h.state(f.approver)).data.request.filter(request=>request.mayApprove);assert.deepEqual(new Set(queue.map(request=>request.id)),new Set(requests.map(request=>request.id)));
     for(const request of requests)await f.approve(request);
+    const selection = request => ({ request:request.id, revision:request.revision, lines:[request.lines[0].id] });
+    await refused(f, 'po-generation-combine', { selections: requests.map(selection) }, f.buyer, 409);
     await refused(f,'prepare',{workflow:'negotiation',draft:'Review this equipment purchase',references:[{kind:'request',id:requests[0].id}]},h.owner,409);
     const referencedFile=await h.command('attachment',{kind:'request',record:requests[0].id,name:'synthetic-purse-7461.txt',mediaType:'text/plain',base64:Buffer.from('synthetic-purse-7461').toString('base64')});
     await refused(f,'prepare',{workflow:'negotiation',draft:'Review linked evidence',references:[{kind:'attachment',id:referencedFile.id}]},h.owner,409);
@@ -93,6 +95,13 @@ test('Native entity purchasing reconciles two independent budgets and frozen PDF
     await h.command('member',{email:entityAddress(7402),name:'Main and entity approver',roles:['approver'],active:true});await f.approve(main);
     const mainOrder=await h.command('convert',{id:main.id,revision:1});assert.match(mainOrder.number,/^PO-/);assert.equal(mainOrder.policy,mainPolicy.id);
     await h.command('issue',{id:mainOrder.id,revision:1,reason:'Unchanged main purchasing'});
+    const sameEntity = [await f.submit(first, 4000), await f.submit(first, 6000)];
+    for (const source of sameEntity) await f.approve(source);
+    const combined = await h.command('po-generation-combine', { selections: sameEntity.map(selection) }, f.buyer);
+    assert.equal(combined.entity, first.id);
+    assert.equal(combined.number, first.prefix + '-000002');
+    assert.equal(combined.totalMinor, 10000);
+    assert.deepEqual(combined.lines.map(line => line.sourceRequest), sameEntity.map(source => source.id));
     const captured={id:requests[0].id,revision:1},buyerId=(await h.state(f.buyer)).actor.id;
     await h.db.prepare('UPDATE oa_sessions SET revoked_at=? WHERE operator_id=?').bind(Date.now(),buyerId).run();
     const stateBefore=await f.rows();assert.equal((await h.send('/api/purse/command/convert',captured,f.buyer)).status,401);assert.deepEqual(await f.rows(),stateBefore);

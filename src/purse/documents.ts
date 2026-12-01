@@ -64,7 +64,7 @@ export function visible(s: State, a: Actor, protectedViews?: Map<string, Data>) 
     data.depositApplication=all(s,'depositApplication').filter(row=>canReadRecord(s,a,'depositApplication',row));
     data.poGenerationPolicy=a.owner?all(s,'poGenerationPolicy'):[];
     data.poGenerationEvent=all(s,'poGenerationEvent').filter(row=>requestIds.has(row.request));
-    data.poGenerationQueue=poGenerationQueue(s).filter(row=>requestIds.has(row.request)).map(row=>({...row,mayConvert:allowed(s,a,'po.convert',get(s,'request',row.request))&&allowed(s,a,'po.issue',get(s,'request',row.request))}));
+    data.poGenerationQueue = poGenerationQueue(s, a, requestIds, orderIds);
     data.approvalAbsence = approvalAbsenceSettings(s, a);
     data.approvalEditNotice = approvalEditNotices(s, a);
     Object.assign(data, visibleTravel(s, a, requestIds));

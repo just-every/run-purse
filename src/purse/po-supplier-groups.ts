@@ -1,34 +1,11 @@
+import { purchaseChargeParts } from './po-charge-apportion.mjs';
 import { all, get, requireThat, type Data, type State } from './types';
-export function apportionSupplied(amount: number, weights: number[]) {
-    const sum=weights.reduce((total,weight)=>total+BigInt(weight),0n),denominator=sum||BigInt(weights.length);
-    const parts=weights.map((weight,index)=>{const numerator=BigInt(amount)*(sum?BigInt(weight):1n);return {index,value:Number(numerator / denominator),remainder:numerator%denominator};});
-    let left=amount-parts.reduce((total,part)=>total+part.value,0);
-    for(const part of [...parts].sort((a,b)=>a.remainder===b.remainder?a.index-b.index:a.remainder>b.remainder?-1:1)){if(!left)break;part.value++;left--;}
-    const values=parts.map(part=>part.value);
-    return values;
-}
-
 export const hasSupplierGroups = (request: Data) => new Set(request.lines.map((line: Data) => line.supplier ?? request.supplier)).size > 1;
 
-/** Stable source-line order and first-allocation remainder cents keep supplied
- * charges exact. No group invents a tax rate or changes the approved currency. */
-function supplierChargeParts(request: Data) {
-    const charges: Data[] = request.charges ?? [
-        ...(request.freightMinor ? [{ id: 'freight', kind: 'freight', description: 'Freight', amountMinor: request.freightMinor }] : []),
-        ...(request.taxMinor ? [{ id: 'tax', kind: 'tax', description: 'Supplied tax', amountMinor: request.taxMinor }] : []),
-    ];
-    const remainingTax=request.lines.map((line:Data)=>line.lineTaxMinor??0);
-    const apportioned = charges.map(charge => {
-        const values=apportionSupplied(charge.amountMinor,charge.kind==='tax'?remainingTax:request.lines.map((line:Data)=>line.totalMinor));
-        if(charge.kind==='tax')values.forEach((value,index)=>{remainingTax[index]-=value;});
-        return values;
-    });
-    return {charges,apportioned};
-}
 export function supplierLineExposure(request: Data): number[] {
     const frozen=request.supplierGroup?.lineExposure;
     if(frozen?.length===request.lines.length && request.lines.every((line:Data,index:number)=>frozen[index].line===line.id&&frozen[index].baseMinor===line.totalMinor))return frozen.map((line:Data)=>line.amountMinor);
-    const {apportioned}=supplierChargeParts(request);
+    const {apportioned}=purchaseChargeParts(request);
     return request.lines.map((line:Data,index:number)=>line.totalMinor+apportioned.reduce((sum,parts)=>sum+parts[index],0));
 }
 export function supplierLineRemaining(order: Data,line: Data,outstanding: number) {
@@ -38,7 +15,7 @@ export function supplierLineRemaining(order: Data,line: Data,outstanding: number
 export function supplierGroupFaces(request: Data): Data[] {
     const ids = [...new Set<string>(request.lines.map((line: Data) => line.supplier ?? request.supplier))];
     if (ids.length < 2) return [request];
-    const {charges,apportioned}=supplierChargeParts(request);
+    const {charges,apportioned}=purchaseChargeParts(request);
     const exposure=supplierLineExposure(request);
     return ids.map((supplier, index) => {
         const selected = request.lines.map((line: Data, at: number) => ({line, at})).filter(({line}: Data) => (line.supplier ?? request.supplier) === supplier);

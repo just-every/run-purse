@@ -92,7 +92,7 @@ export function entityCommandGuard(s: State, op: string, input: Data) {
     }
     const added = suppliedEntity || records.some(record => entityId(record) !== 'main');
     if (!added) return;
-    requireThat(['request','amend','submit','decision','convert','issue','attachment'].includes(op), 'This door is not qualified for additional entities', 409);
+    requireThat(['request','amend','submit','decision','convert','issue','attachment','po-generation-review'].includes(op), 'This door is not qualified for additional entities', 409);
     requireThat(!input.documentProfile && !input.poProfile && !input.entitySnapshot,'Entity profile substitution is refused',409);
     requireThat(!input.conversionEdits, 'Additional-entity conversion edits are not qualified', 409);
     if (input.entity && op !== 'request' && op !== 'amend') requireThat(records.every(record => entityId(record) === input.entity), 'Entity substitution is refused', 409);

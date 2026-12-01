@@ -2,13 +2,17 @@ import { hasSupplierGroups, supplierLineExposure } from './po-supplier-groups';
 import { budgetCoding, budgetScopeMatches, selectBudgetPolicy } from './budget-dimensions';
 import { coveringPolicies } from './policy-match';
 import { splitAmounts } from './split-amounts.mjs';
+import { apportionSupplied } from './po-charge-apportion.mjs';
 import { all, Fault, requireThat, type Data, type State } from './types';
 
 /** Half-up shares; the first allocation receives the remainder cent. */
-export function budgetApportion(amount: number, weights: number[]) {
+export function budgetApportion(amount: number, weights: number[], distributeRemainder = false) {
     if (!weights.length) return [];
     if (!weights.some(weight => weight > 0)) return weights.map((_, index) => index ? 0 : amount);
-    const parts = splitAmounts(Math.abs(amount), weights);
+    const total = Math.abs(amount);
+    const parts = distributeRemainder
+        ? apportionSupplied(total, weights)
+        : splitAmounts(total, weights);
     return amount < 0 ? parts.map(part => -part) : parts;
 }
 

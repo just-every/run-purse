@@ -1,6 +1,7 @@
 import { canonicalSupplier } from './supplier-identity';
 import { all, audit, can, get, put, quantity, requireThat, text, uid, type Actor, type Data, type State } from './types';
-import { commitment, linePosition, requestRemainingValue } from './orders';
+import { requireAllocationApproval } from './combined-orders';
+import { commitment, allocatedCommitment, linePosition, requestRemainingValue } from './orders';
 import { ledger } from './requests';
 import { currentDecision } from './approval';
 import { supplier } from './admin';
@@ -31,6 +32,8 @@ export function orderClosure(s: State, a: Actor, op: string, b: Data): Data | un
         audit(s, a, op, o.id, { closure: id, reason, lines });
     } else {
         requireThat(r.status === 'approved' && r.revision === o.revision, 'Current request approval required', 409);
+        for (const source of o.sourceRequests ?? [])
+            requireAllocationApproval(s, get(s, 'request', source.request));
         supplier(s, canonicalSupplier(s, o.supplier));
         const approval = currentDecision(s, r);
         requireThat(o.replenishmentStatus !== 'held', 'Replenishment is held; renew approval', 409);
@@ -40,8 +43,16 @@ export function orderClosure(s: State, a: Actor, op: string, b: Data): Data | un
         put(s, 'order', o.id, { ...o, approvalActor: approval.actor, approvalVersion: approval.operatorVersion, reopenedAt: new Date().toISOString(), reopenedBy: a.id });
         audit(s, a, op, o.id, { closures: closures.map(c => c.id), reason });
     }
-    const target = requestRemainingValue(s, o), delta = target - commitment(s, r);
-    if (delta) ledger(s, a, r, delta, op === 'close-order' ? 'close-release' : 'reopen-reservation',o.supplierGroup?o:r);
+    const kind = op === 'close-order' ? 'close-release' : 'reopen-reservation';
+    if (o.sourceRequests) {
+        for (const source of o.sourceRequests) {
+            const { request, delta, shares } = allocatedCommitment(s, source.request);
+            if (shares.length) ledger(s, a, request, delta, kind, request, shares);
+        }
+    } else {
+        const delta = requestRemainingValue(s, o) - commitment(s, r);
+        if (delta) ledger(s, a, r, delta, kind, o.supplierGroup ? o : r);
+    }
     const current = get(s, 'order', o.id);
     put(s, 'order', o.id, { ...current, closureVersion: (o.closureVersion ?? 0) + 1,
         status: o.lines.some((l: Data) => linePosition(s, o.id, l).outstanding > 0) ? 'issued' : 'closed' });

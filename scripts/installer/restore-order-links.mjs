@@ -1,7 +1,64 @@
+import { purchaseChargeParts } from '../../src/purse/po-charge-apportion.mjs';
 import { check, same, integer, money, quantity, amount, purchasing } from './restore-validation.mjs';
 import { validateConversionVariance, validateSupplierGroups } from './restore-conversion-variance.mjs';
 
+function validateCombinedOrder(order, { get, all }, allocated) {
+ const sources = order.sourceRequests;
+ check(Array.isArray(sources) && sources.length > 0 && sources.length <= 100 && new Set(sources.map(source => source.request)).size === sources.length, 'combined_po_sources');
+ if (sources.length === 1) check(all('order').some(other => other.sourceRequests?.length > 1
+  && other.sourceRequests.some(source => source.request === sources[0].request)), 'combined_po_remainder');
+ check(['prepared','issued','closed'].includes(order.status) && (order.status === 'prepared' ? !order.issuedAt :
+  Number.isFinite(Date.parse(order.issuedAt)) && all('audit').some(event => event.action === 'issue' && event.record === order.id
+   && event.revision === order.revision && event.actor === order.issuedBy)), 'combined_po_issue');
+ check(!order.imported && !order.adoption && !order.amendedBy && !order.conversionVariance && !order.supplierGroup && !order.recurring, 'combined_po_kind');
+ const primary = sources[0], expectedCharges = [];
+ check(['request','revision','policy','approvalActor','approvalVersion','approvalOwner','approvalProofs'].every(field => same(order[field] ?? null, primary[field] ?? null)), 'combined_po_primary');
+ check(order.lines.every(line => sources.some(source => source.request === line.sourceRequest && source.revision === line.sourceRevision)), 'combined_po_line_source');
+ for (const source of sources) {
+  const request = get('request', source.request);
+  const revision = get('revision', source.request + ':' + source.revision);
+  check(request.revision === source.revision && request.status === 'approved' && source.policy === request.policy && !revision.amends && !revision.imported && !revision.adoption
+   && !revision.poDetails?.blanket && !revision.poDetails?.deposit && !revision.poDetails?.depositTerms, 'combined_po_revision');
+  check(['supplier','supplierSnapshot','currency','terms','entity','entitySnapshot','poDetails'].every(field => same(order[field] ?? null, revision[field] ?? null)), 'combined_po_terms');
+  check(all('decision').some(decision => decision.request === source.request && decision.revision === source.revision
+   && decision.policy === source.policy && decision.decision === 'approved' && decision.actor === source.approvalActor
+   && decision.operatorVersion === source.approvalVersion && (decision.owner === true) === source.approvalOwner), 'combined_po_approval');
+  check((source.approvalProofs?.length ?? 0) === (revision.approvalRoute?.length ?? 0), 'combined_po_approval_steps');
+  for (const [index, proof] of (source.approvalProofs ?? []).entries()) {
+   check(all('decision').some(decision => decision.request === source.request && decision.revision === source.revision &&
+    decision.chainStep === revision.approvalRoute?.[index]?.id && decision.decision === 'approved' && decision.actor === proof.actor && decision.operatorVersion === proof.version), 'combined_po_approval_step');
+  }
+  check(!all('order').some(other => !other.sourceRequests && other.request === source.request), 'combined_po_legacy_overlap');
+  check(all('audit').some(event => event.action === 'convert' && event.record === order.id && event.request === source.request && event.revision === source.revision), 'combined_po_audit');
+  const { charges, apportioned } = purchaseChargeParts(revision);
+  const lines = order.lines.filter(line => line.sourceRequest === source.request);
+  const indexes = lines.map(line => revision.lines.findIndex(sourceLine => sourceLine.id === line.sourceLine));
+  charges.forEach(({id, ...charge}, at) => {
+   const amountMinor = indexes.reduce((sum, index) => sum + apportioned[at][index], 0);
+   if (amountMinor) expectedCharges.push({...charge, amountMinor});
+  });
+  check(lines.length > 0, 'combined_po_missing_lines');
+  for (const line of lines) {
+   const exact = revision.lines.find(sourceLine => sourceLine.id === line.sourceLine);
+   const key = JSON.stringify([source.request, line.sourceLine]);
+   check(exact && !exact.service && !allocated.has(key) && money(line.sourceAmountMinor)
+    && line.sourceAmountMinor === exact.totalMinor + apportioned.reduce((sum, parts) => sum + parts[revision.lines.indexOf(exact)], 0), 'combined_po_line_once');
+   const { id, sourceLine, sourceRequest, sourceRevision, sourceAmountMinor, shipTo, needDate, ...face } = line;
+   const { id: approvedId, shipTo: approvedShipTo, needDate: approvedDate, ...approved } = exact;
+   check(typeof shipTo === 'string' && shipTo.length > 0 && (!approvedShipTo || shipTo === approvedShipTo)
+    && needDate === (approvedDate ?? revision.needDate)
+    && same(face, {...approved, costCentre: exact.costCentre ?? revision.costCentre, location: exact.location ?? revision.location,
+     ...(exact.glAccount || revision.glAccount ? {glAccount: exact.glAccount || revision.glAccount} : {}),
+     ...(exact.class || revision.class ? {class: exact.class || revision.class} : {})}), 'combined_po_line_custody');
+   allocated.add(key);
+  }
+ }
+ check(same(order.charges.map(({id, ...charge}) => charge), expectedCharges), 'combined_po_charges');
+ check(order.totalMinor === order.lines.reduce((sum, line) => sum + line.sourceAmountMinor, 0), 'combined_po_total');
+}
+
 export function validateOrderLinks({get,all}) {
+ const allocated = new Set();
  const orders = all('order'), receipts = all('receipt'), closures = all('orderClosure');
  for (const c of closures) {
   const o=get('order',c.order); check(o.issuedAt && !o.imported && typeof c.active === 'boolean' && typeof c.reason === 'string' && c.reason.trim().length,'closure_order');
@@ -17,6 +74,8 @@ export function validateOrderLinks({get,all}) {
   if (o.imported) { check((o.adoption ? request.adoption === o.adoption : request.imported) && !Object.hasOwn(o,'conversionVariance'),'import_order_link'); continue; }
   const revision = get('revision',o.request + ':' + o.revision);
   const clean = {...o,lines:o.lines.map(({sourceLine,...l}) => l)};
+  if (o.sourceRequests) validateCombinedOrder(o, { get, all }, allocated);
+  else {
   check(o.lines.every(l => l.sourceLine === l.id),'order_revision');
   if(o.supplierGroup)validateSupplierGroups(o,revision,all);
   if (Object.hasOwn(o,'conversionVariance')) validateConversionVariance(o,revision,all);
@@ -27,6 +86,7 @@ export function validateOrderLinks({get,all}) {
   if (revision.amends) {
    const prior = get('order',revision.amends); check(prior.request === o.request && prior.revision < o.revision,'order_amendment');
    for (const old of prior.lines) { if(old.service)continue; const line=o.lines.find(l => l.id === old.id), carried=position(prior,old); check(line && line.carriedAccepted === carried.accepted && line.carriedCancelled === carried.cancelled,'order_carry'); }
+  }
   }
   for (const l of o.lines) { if(l.service)continue; const p=position(o,l), closed=closures.filter(c=>c.order===o.id&&c.active).flatMap(c=>c.lines).filter(c=>c.line===l.id).reduce((n,c)=>n+c.q,0); check(integer(p.accepted) && integer(p.cancelled) && p.accepted+p.cancelled+closed<=l.q,'receipt_position'); }
   if (o.replenishmentStatus) {

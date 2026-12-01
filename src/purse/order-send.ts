@@ -22,6 +22,7 @@ export async function sendOrderChange(env: Bindings, actor: Actor, body: Data, s
     requireThat(body.consent === true, 'Explicit consent to send this exact revision and contact is required');
     const { state, revision } = await load(env.DB), order = get(state, 'order', text(body.order, 'Purchase order', 200)), request = get(state, 'request', order.request);
     requirePermission(state, actor, 'po.issue', order); requirePermission(state, actor, 'po.issue', request);
+    requireThat(!order.sourceRequests, 'Combined PO delivery requires a qualified multi-source sending door', 409);
     const cancellation = Boolean(order.cancellation && order.cancelledByApproval?.request === order.request && order.cancelledByApproval?.revision === order.revision);
     requireThat((order.status === 'issued' || cancellation && order.status === 'cancelled') && order.issuedAt && !order.imported && !order.adoption && request.status === 'approved' && request.revision === order.revision && body.revision === order.revision, 'Exact current issued native approved amendment required', 409);
     requireThat(entityId(order)==='main', 'Supplier sending is not qualified for additional entities',409);

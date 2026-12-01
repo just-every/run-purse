@@ -38,7 +38,13 @@ export function planErasure(before:State,subject:ErasureSubject,id:string,revisi
  while(changed){changed=false;for(const row of before.values()){
   // A retained PO and its exact purchasing revision share the same private
   // notes. Erasing an approver on the PO must redact both copies together.
-  if(row.kind==='order'&&linked.has(row.id)&&!linked.has(row.value.request)){linked.add(row.value.request);changed=true;}
+  if(row.kind==='order') {
+   const sources = (row.value.sourceRequests ?? [row.value]).map((source: Data) => source.request);
+   if (linked.has(row.id)) for (const source of sources) {
+    if (!linked.has(source)) { linked.add(source); changed=true; }
+   }
+   if (!linked.has(row.id) && sources.some((source: string) => linked.has(source))) { linked.add(row.id); changed=true; }
+  }
 
   if(['depositRule','depositApplication','supplierProposal','supplierProposalReview'].includes(row.kind) && linked.has(row.value.supplier) && !linked.has(row.id)){linked.add(row.id);changed=true;}
   if(row.kind==='supplierTaxReview' && linked.has(row.value.supplier) && !linked.has(row.id)){linked.add(row.id);changed=true;}

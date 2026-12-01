@@ -1,5 +1,5 @@
 import { allocateInvoiceCharges, readingAmounts } from './invoice-amounts';
-import { apportionSupplied } from './po-supplier-groups';
+import { apportionSupplied } from './po-charge-apportion.mjs';
 import type { Bindings } from '../auth.server';
 import { all, audit, get, put, requireThat, text, type Actor, type Data, type State } from './types';
 import { allowed, requirePermission } from './access';

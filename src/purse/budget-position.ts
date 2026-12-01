@@ -1,3 +1,4 @@
+import { orderHasRequest, sourceBudgetAmounts, sourceLineRemaining, sourceOrderFace } from './order-sources';
 import { supplierLineRemaining } from './po-supplier-groups';
 import { checkBudgetDisposition, dispositionOwnerSteps } from './budget-disposition';
 import { budgetPositionDimensions } from './budget-dimensions';
@@ -7,16 +8,33 @@ import { all, date, get, requireThat, type Data, type State } from './types';
 /** Financial exposure keeps received-but-unbilled value committed. It is
  * separate from the physical outstanding-authority ledger used by REPORT-001. */
 export function periodBudgetPosition(s: State, policy: Data) {
- const requests=all(s,'request'),orders=all(s,'order'),invoices=all(s,'invoice'),events=all(s,'commitment'),sources:Data[]=[];
+ const requests=all(s,'request'),allOrders=all(s,'order'),invoices=all(s,'invoice'),events=all(s,'commitment'),sources:Data[]=[];
  for(const request of requests) {
   const ledger=events.filter(event=>event.request===request.id&&event.currency===policy.currency).reduce((sum,event)=>sum+eventBudgetPortion(event,policy.id),0);
-  const candidates=orders.filter(order=>order.request===request.id&&order.currency===policy.currency&&budgetPortion(s,order,order.totalMinor,policy.id)>0&&(order.issuedAt||order.adoption)&&['issued','adopted','amendment-pending','closed','cancelled'].includes(order.status)).sort((a,b)=>b.revision-a.revision);
-  const latest=candidates[0],issuedOrders=latest?.supplierGroup?candidates.filter(order=>order.supplierGroup?.key===latest.supplierGroup.key):latest?[latest]:[];
+  const orders=allOrders.filter(order=>orderHasRequest(order,request.id)).map(order=>order.sourceRequests
+   ? sourceOrderFace(order,request,order.sourceRequests.find((source:Data)=>source.request===request.id)) : order);
+  const allocations = orders.filter(order => order.sourceRequests && order.issuedAt);
+  const faceBudget = (order: Data) => {
+   if (!order.sourceRequests) return budgetPortion(s,order,order.totalMinor,policy.id);
+   const lines = order.lines.map((line: Data) => ({ ...line, totalMinor: line.sourceBudgetMinor }));
+   const totalMinor = lines.reduce((sum: number,line: Data) => sum + line.totalMinor, 0);
+   return budgetPortion(s,{...order,lines},totalMinor,policy.id);
+  };
+  const candidates=orders.filter(order=>order.currency===policy.currency&&faceBudget(order)>0&&(order.issuedAt||order.adoption)&&['issued','adopted','amendment-pending','closed','cancelled'].includes(order.status)).sort((a,b)=>b.revision-a.revision);
+  const latest=candidates[0],issuedOrders=latest?.sourceRequests?candidates:latest?.supplierGroup?candidates.filter(order=>order.supplierGroup?.key===latest.supplierGroup.key):latest?[latest]:[];
   const scopes=issuedOrders.length?issuedOrders:[undefined];
   let exposure=0;const start=sources.length;
   for(const issued of scopes) {
-  const sourceOrders=orders.filter(order=>order.request===request.id&&(!issued?.supplierGroup||order.supplierGroup?.key===issued.supplierGroup.key&&order.supplier===issued.supplier)&&order.currency===policy.currency&&budgetPortion(s,order,order.totalMinor,policy.id)>0&&(order.issuedAt||order.adoption)),ids=new Set(sourceOrders.map(order=>order.id));
-  const billPart=(bill:Data)=>{const order=get(s,'order',bill.order);const lines=bill.allocations.map((allocation:Data)=>({...order.lines.find((line:Data)=>line.id===allocation.line),totalMinor:allocation.amountMinor}));return budgetPortion(s,{...order,lines,supplierGroup:undefined,charges:[],freightMinor:0,taxMinor:0,otherChargesMinor:0,totalMinor:bill.totalMinor},bill.totalMinor,policy.id);};
+  const sourceOrders=orders.filter(order=>(!issued?.sourceRequests||order.id===issued.id)&&(!issued?.supplierGroup||order.supplierGroup?.key===issued.supplierGroup.key&&order.supplier===issued.supplier)&&order.currency===policy.currency&&faceBudget(order)>0&&(order.issuedAt||order.adoption)),ids=new Set(sourceOrders.map(order=>order.id));
+  const billPart=(bill:Data)=>{
+   const order=orders.find(order=>order.id===bill.order)!;
+   const lines=bill.allocations.flatMap((allocation:Data)=>{
+    const line=order.lines.find((line:Data)=>line.id===allocation.line);
+    return line?[{...line,totalMinor:allocation.amountMinor}]:[];
+   });
+   const totalMinor=order.sourceRequests?lines.reduce((sum:number,line:Data)=>sum+line.totalMinor,0):bill.totalMinor;
+   return budgetPortion(s,{...order,lines,supplierGroup:undefined,charges:[],freightMinor:0,taxMinor:0,otherChargesMinor:0,totalMinor},totalMinor,policy.id);
+  };
   const bills=invoices.filter(invoice=>ids.has(invoice.order)&&invoice.currency===policy.currency&&(!invoice.depositKind || invoice.paymentApproval)&&billPart(invoice)>0);
   const deposits=all(s,'deposit').filter(deposit=>ids.has(deposit.order));
   const actualMinor=bills.reduce((sum,bill)=>sum+billPart(bill),0)+deposits.reduce((sum,deposit)=>sum+budgetPortion(s,get(s,'order',deposit.order),deposit.amountMinor,policy.id),0)+all(s,'travelExpense').filter(expense=>expense.request===request.id&&expense.policy===policy.id&&expense.currency===policy.currency).reduce((sum,expense)=>sum+expense.totalMinor,0);
@@ -28,18 +46,29 @@ export function periodBudgetPosition(s: State, policy: Data) {
    const remaining=issued.lines.reduce((sum:number,line:Data)=>{
     if(line.service){const cancelled=(line.carriedCancelledMinor??0)+all(s,'receipt').filter(event=>event.order===issued.id&&event.line===line.id&&event.event==='cancel').reduce((n,event)=>n+(event.valueMinor??0),0);const closed=all(s,'orderClosure').filter(event=>event.order===issued.id&&event.active).flatMap(event=>event.lines).filter((event:Data)=>event.line===line.id).reduce((n:number,event:Data)=>n+(event.valueMinor??0),0);return sum+Math.max(0,line.totalMinor-cancelled-closed);}
     const cancelled=(line.carriedCancelled??0)+all(s,'receipt').filter(event=>event.order===issued.id&&event.line===line.id&&event.event==='cancel').reduce((n,event)=>n+event.q,0),closed=all(s,'orderClosure').filter(event=>event.order===issued.id&&event.active).flatMap(event=>event.lines).filter((event:Data)=>event.line===line.id).reduce((n:number,event:Data)=>n+event.q,0);
-    if(issued.supplierGroup){const value=supplierLineRemaining(issued,line,line.q-cancelled-closed);groupValues.set(line.id,value);return sum+value;}
+    if(issued.supplierGroup||issued.sourceRequests){const value=issued.sourceRequests?sourceLineRemaining(line,line.q-cancelled-closed,line.sourceBudgetMinor):supplierLineRemaining(issued,line,line.q-cancelled-closed);groupValues.set(line.id,value);return sum+value;}
     return sum+Number((BigInt(Math.max(0,line.q-cancelled-closed))*BigInt(line.unitMinor)+500n)/1000n);
    },0);
-   const face=issued.supplierGroup?{...issued,lines:issued.lines.map((line:Data)=>({...line,totalMinor:groupValues.get(line.id)})),supplierGroup:undefined,charges:[],freightMinor:0,taxMinor:0,otherChargesMinor:0,totalMinor:remaining}:issued;
-   faceMinor=budgetPortion(s,face,issued.supplierGroup?remaining:base?Number((BigInt(issued.totalMinor)*BigInt(remaining)+BigInt(base)/2n)/BigInt(base)):issued.totalMinor,policy.id);
+   const hasLineExposure=issued.supplierGroup||issued.sourceRequests;
+   const face=hasLineExposure?{...issued,lines:issued.lines.map((line:Data)=>({...line,totalMinor:groupValues.get(line.id)})),supplierGroup:undefined,charges:[],freightMinor:0,taxMinor:0,otherChargesMinor:0,totalMinor:remaining}:issued;
+   faceMinor=budgetPortion(s,face,hasLineExposure?remaining:base?Number((BigInt(issued.totalMinor)*BigInt(remaining)+BigInt(base)/2n)/BigInt(base)):issued.totalMinor,policy.id);
   }
   exposure+=Math.max(faceMinor,actualMinor);
   const committedMinor=Math.max(0,faceMinor-actualMinor),reservedMinor=0;
   if(!issued) sources.push({request:request.id,title:request.title,order:null,number:null,reservedMinor:0,committedMinor:0,actualMinor,invoiceIds:bills.map(bill=>bill.id),depositIds:deposits.map(deposit=>deposit.id)});
   else sources.push({request:request.id,title:request.title,order:issued.id,number:issued.number,reservedMinor,committedMinor,actualMinor,invoiceIds:bills.map(bill=>bill.id),depositIds:deposits.map(deposit=>deposit.id)});
   }
-  if(sources.length>start)sources[start].reservedMinor=Math.max(0,ledger-exposure);
+  if (allocations.length) {
+   // Goods already received are still a financial exposure until billed. They
+   // must not absorb the independently reserved share of unissued source lines.
+   const issuedLines = new Set(allocations.flatMap(order => order.lines.map((line: Data) => line.sourceLine)));
+   const amounts = sourceBudgetAmounts(request);
+   const reservedMinor = request.lines.reduce((sum: number, line: Data, index: number) => sum + (issuedLines.has(line.id)
+    ? 0 : budgetPortion(s, { ...request, lines: [line] }, amounts[index], policy.id)), 0);
+   if (reservedMinor) sources.push({
+    request:request.id,title:request.title,order:null,number:null,reservedMinor,committedMinor:0,actualMinor:0,invoiceIds:[],depositIds:[],
+   });
+  } else if (sources.length > start) sources[start].reservedMinor = Math.max(0, ledger - exposure);
  }
  const total=(field:string)=>sources.reduce((sum,source)=>sum+source[field],0);
  const reservedMinor=total('reservedMinor'),committedMinor=total('committedMinor'),actualMinor=total('actualMinor');
