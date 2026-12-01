@@ -59,6 +59,7 @@ test('Scoped procurement roles, native custom receiving, report sources, audit g
  const profile={email:subject.email,name:'Renamed inactive buyer',active:false};
  await cmd('member',{...profile,active:true,roles:['buyer'],createOnly:true},h.owner,409);
  await cmd('member',{...profile,active:true,roles:['buyer'],createOnly:'true'},h.owner,400);
+ await cmd('member-profile',profile,'',401);
  await cmd('member-profile',profile,limitAdmin,403);
  await cmd('member-profile',{...profile,roles:['buyer']},h.owner,400);
  assert.deepEqual((await h.state()).data.member.find(row=>row.email===subject.email),retained);

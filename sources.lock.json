@@ -148,7 +148,7 @@
       "executable": false
     },
     "docs/backup-and-restore.md": {
-      "sha256": "40b8d5570f41b91e86fc2761cc0437de44f9934cae411b0757d97f07aede5ab3",
+      "sha256": "ed030c41bd8afdf7129f7370ffdf31e80de9196318c3d7da0c286cee81383663",
       "executable": false
     },
     "docs/CLAIMS.md": {
@@ -204,7 +204,7 @@
       "executable": false
     },
     "examples/saltmarsh-outdoor/README.md": {
-      "sha256": "a5cf9a3e4f5599c6dbf2215e1c969b387a6cadc5757c2830fb713faedf52e4c5",
+      "sha256": "a334046ca7c644963b9ddbd215d4c485f340e277ad7035a5d05f29525523b594",
       "executable": false
     },
     "examples/saltmarsh-outdoor/settings.json": {
@@ -5340,7 +5340,7 @@
       "executable": false
     },
     "tests/access.test.mjs": {
-      "sha256": "4229edd1d3b8c5177252d1a4e17f94a2cfd8486db223b68422f019d103134b98",
+      "sha256": "fed8085d24a176084bd5783cfa5f00233eece984aa2a7aa1ab41a03793aa6950",
       "executable": false
     },
     "tests/accrual-fixture.mjs": {

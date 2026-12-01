@@ -23,7 +23,6 @@ mkdir -p .cache
   console.log(JSON.stringify({ ...branding, OWNER_EMAIL: "owner@example.test" }));
 ' > .cache/saltmarsh-answers.json)
 rer setup --answers .cache/saltmarsh-answers.json --non-interactive --port 8792
-rer dev
 ```
 
 The setup answers set the deployment name and marsh-green accent. Confirm those
@@ -38,6 +37,8 @@ seed version before committing to the seed. In a business source branch, you
 can choose to retain your own branding file with the adapted source.
 
 ## Apply and exercise the configuration
+
+For the manual exercise, start the disposable copy with `rer dev`.
 
 - In **Business and authority**, enter the business values from
   `settings.json`. Use one location per line and enter the Maine timezone.
@@ -59,16 +60,16 @@ can choose to retain your own branding file with the adapted source.
   for a Portland office purchase and try writing an out-of-scope request or
   recording an approval. Business Settings controls are owner-only.
 
-As an alternative to the manual configuration, run the scripted local
-exercise against a fresh disposable installation. Use the installed Playwright Chromium or
-set `PURSE_CHROMIUM_EXECUTABLE_PATH` to your Chromium executable. Keep the
-disposable dev server running on the specified port. For offline test data,
-start that disposable server with `RER_SERVER_JOURNEY=1 rer dev`. This uses
-Purse’s existing synthetic screening fixture in dev only. Use the ordinary
-runtime for real suppliers and review their actual screening results. Run `seed` once,
-then use `check` to verify retained data after an upgrade
-or restore. It uses the same local personas as `rer dev --as`, and keeps
-their sessions in separate browser contexts.
+The scripted exercise configures and checks a fresh disposable installation.
+Use the installed Playwright Chromium or set
+`PURSE_CHROMIUM_EXECUTABLE_PATH` to your Chromium executable. For offline
+test data, start the disposable server with `RER_SERVER_JOURNEY=1 rer dev`.
+If it's already running, stop it with `rer dev --stop` first so the new launch
+picks up the setting. This uses Purse’s synthetic screening fixture in dev
+only. Use the ordinary runtime for real suppliers and review their actual
+screening results. Run `seed` once, then use `check` to verify retained data
+after an upgrade or restore. The exercise uses the same local personas as
+`rer dev --as` and keeps their sessions in separate browser contexts.
 
 ```sh
 node examples/saltmarsh-outdoor/exercise.mjs seed . 8792

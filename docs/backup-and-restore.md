@@ -35,7 +35,9 @@ Tax IDs, bank values and sensitive supplier matching data are excluded from the
 ordinary archive. If you use them, also download the **Encrypted protected
 archive** supplement as the current owner in Settings. Keep purchasing and
 supplier edits paused between the two exports. Keep the encrypted supplement
-with the ordinary archive and its passphrase separately.
+with the ordinary archive and store its passphrase separately. Purse cannot
+recover a lost passphrase. Backups made before the legacy invoice evidence
+migration can still contain the old matching key. Keep them private.
 
 The supplement needs fresh native owner proof. In a mail-enabled installation,
 use the panel's reauthentication button and confirm the email in the same browser.
