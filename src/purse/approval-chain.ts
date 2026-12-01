@@ -107,11 +107,10 @@ export function routeFor(s: State, policy: Data, request: Data) {
     return steps;
 }
 export function stepDecision(s: State, request: Data, step: Data) {
-    const decision = recordedStepDecision(s, request, step);
-    return decision?.decision === 'approved' ? decision : undefined;
+    return recordedStepDecision(s, request, step, 'approved');
 }
-function recordedStepDecision(s: State, request: Data, step: Data) {
-    return all(s,'decision').find(decision => decision.request === request.id && decision.revision === request.revision && decision.chainStep === step.id && decision.approvalAttempt === request.approvalAttempt);
+function recordedStepDecision(s: State, request: Data, step: Data, status?: string) {
+    return all(s,'decision').find(decision => decision.request === request.id && decision.revision === request.revision && decision.chainStep === step.id && decision.approvalAttempt === request.approvalAttempt && (!status || decision.decision === status));
 }
 export function currentSteps(s: State, request: Data): Data[] {
     const step = request.approvalRoute?.find((step: Data) => !stepDecision(s,request,step));
@@ -141,7 +140,7 @@ export function approvalRouteView(s: State, a: Actor, request: Data) {
     const available = request.status === 'pending' ? currentSteps(s,request).filter(step => stepAuthority(s,a,request,step)) : [];
     return {approvalStep: available[0]?.id, approvalRoutingError,
         approvalPreview: route.map((step: Data) => {
-            const decided = recordedStepDecision(s,request,step);
+            const decided = step.share ? recordedStepDecision(s,request,step) : stepDecision(s,request,step);
             return {id:step.id, emails:step.emails ?? [step.share && !decided ? stepHolderEmail(s,request,step) : step.email], mode:step.mode ?? (step.parallelGroup ? 'all' : 'sequential'),
                 reason:step.reason ?? (step.id === 'primary' ? 'Matching amount, category and project policy' : 'Matching policy threshold and department'),
                 decidedBy: decided?.email, ...(step.share ? {share:step.share, decision:decided?.decision, mayDecide:available.includes(step)} : {})};

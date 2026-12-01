@@ -3604,7 +3604,7 @@
       "executable": false
     },
     "src/purse/approval-chain.ts": {
-      "sha256": "cea412517354a7447c96c4c5bb020eb2969cc9f6aa13bb6b4c42eb0e18b2940c",
+      "sha256": "4efa766017c7303c94c4a4b4c2a644d2b5bd1e4880b3ed9e267424114bb8fdc0",
       "executable": false
     },
     "src/purse/approval-edit-view.ts": {
