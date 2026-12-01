@@ -768,7 +768,7 @@
       "executable": false
     },
     "scripts/ci/shards.json": {
-      "sha256": "f3f7cc1f4368cbf769cd43c681a0aba2598faf1719aff0e268507f00a50cce90",
+      "sha256": "36dde387c3712fe9a8fc03ec9c172eb6526cafdb96ea24447b410cd0d190cfa4",
       "executable": false
     },
     "scripts/ci/test-budget.mjs": {
@@ -5724,7 +5724,7 @@
       "executable": false
     },
     "tests/browser-shard.mjs": {
-      "sha256": "45aa541df2426abbd1db40b6a8966efe44f9690af0b9969bb9ff663e7df334d1",
+      "sha256": "e4cda42b9c6153b84f38a146e49b2fbda1038131e13adffb03e9d3c4e989654b",
       "executable": false
     },
     "tests/browser-shipment-references.mjs": {
@@ -5776,7 +5776,7 @@
       "executable": false
     },
     "tests/browser.mjs": {
-      "sha256": "33c90af19539eebb6650580b3bc94fffa5ad9cbdb2a8d9734f749aa824edc721",
+      "sha256": "28251275332555c692e5ae1433f2705e0cf88717e3d9245a6c976a7be0b142f8",
       "executable": false
     },
     "tests/budget-disposition-fixture.mjs": {

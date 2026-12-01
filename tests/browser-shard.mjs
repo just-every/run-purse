@@ -11,5 +11,5 @@ export function browserShard(args) {
  for(const name of selectors) assert.ok(name==='all'||browserJourneys.includes(name),'Unknown browser journey: '+name);
  const all=!selectors.length||selectors.includes('all');
  assert.ok(all||!args.includes('--archive-only'),'Journey selection requires the real fresh fixture');
- return {name:selectors.join(',')||'all',includes:journey=>all||selectors.includes(journey)||journey==='invoice-reading'};
+ return {name:selectors.join(',')||'all',includes:journey=>all||selectors.includes(journey)};
 }
