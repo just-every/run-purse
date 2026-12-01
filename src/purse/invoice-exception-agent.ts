@@ -4,14 +4,13 @@ import { allowed } from './access';
 import { agentPolicies, purchaseTypes, requireAgentPolicies } from './agent-governance';
 import { exceptionOrder, mayReadInvoiceException } from './invoice-exception-access';
 import { openInvoiceFlags } from './invoice-status';
-import { discrepancies, linePosition } from './orders';
+import { discrepancies, hasMatchingException, linePosition } from './orders';
 import { rejectProtectedInput } from './protected-input';
 import { all, audit, extended, get, put, qty, requireThat, text, uid, type Actor, type Data, type State } from './types';
 
 const agent = 'AGENT-004';
 const digest = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex');
 const reference = (s: State, kind: string, id: string) => ({ kind, id, version: s.get(kind + ':' + id)!.revision });
-const different = (row: Data) => row.priceMismatch || row.quantityMismatch || row.receiptShortfall || row.closedBalance || row.exception;
 
 /** Collect the exact source graph, including additions that change cumulative matching.
  * Only typed amounts and identifiers enter the executor. Source prose stays inert. */
@@ -31,7 +30,7 @@ function context(s: State, a: Actor, id: string) {
     const source = get(s, 'invoiceSource', reading.source), original = get(s, 'attachment', source.attachment);
     requireThat(!original.erasure && original.sha256 === invoice.document.sha256, 'Invoice original is unavailable', 409);
     const rows = discrepancies(s).filter(d => d.invoiceId === invoice.id);
-    requireThat(rows.some(different), 'Matching context is already clear', 409);
+    requireThat(rows.some(hasMatchingException), 'Matching context is already clear', 409);
     const lineIds = new Set(invoice.allocations.map((x: Data) => x.line));
     const orders = all(s, 'order').filter(o => o.request === order.request && o.issuedAt && o.lines.some((l: Data) => lineIds.has(l.id)));
     requireThat(orders.every(o => allowed(s, a, 'po.read', o)), 'Historical purchase context outside your scope', 403);

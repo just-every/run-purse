@@ -10,6 +10,12 @@ export function cashRequirements(s: State, a: Actor) {
     requirePermission(s, a, 'cash.read');
     return cashRequirementsFromRecords(s,record=>allowed(s,a,'cash.read',record));
 }
+
+function poFaceShare(order: Data, lineMinor: number) {
+    const base = order.lines.reduce((sum: number, line: Data) => sum + line.totalMinor, 0);
+    return base ? Number((BigInt(order.totalMinor) * BigInt(lineMinor) + BigInt(base) / 2n) / BigInt(base)) : 0;
+}
+
 /** Arithmetic over an explicitly selected source set; callers authorize that set first. */
 export function cashRequirementsFromRecords(s:State,accepts:(record:Data)=>boolean) {
     const matches = discrepancies(s);
@@ -24,17 +30,24 @@ export function cashRequirementsFromRecords(s:State,accepts:(record:Data)=>boole
         const amountMinor = invoice.pantry?.status === 'posted' ? invoice.pantry.openMinor : Math.max(0, p.approvedMinor - invoiceCreditApplied(s, invoice.id));
         return { ...p, reference: invoice.reference, order: order.id, number: order.number, currency: invoice.currency, amountMinor, dueDate: invoice.pantry?.dueDate ?? p.dueDate, discountDate: invoice.pantry?.discountDate ?? p.discountDate, week: weekOf(invoice.pantry?.dueDate ?? p.dueDate), discountMinor: Number((BigInt(amountMinor) * BigInt(p.discountPercent) + 50n) / 100n) };
     }).sort((a, b) => a.dueDate.localeCompare(b.dueDate) || a.reference.localeCompare(b.reference));
+    const coveredMinor = new Map<string, number>(eligibleBills.map(bill => {
+        const difference = acceptedDifferences.get(bill.invoice);
+        if (difference === undefined) return [bill.invoice, bill.approvedMinor];
+        // Replace the PO-valued share, including apportioned charges, with the accepted invoice amount.
+        const appliedDeposit = get(s, 'invoice', bill.invoice).depositAppliedMinor ?? 0;
+        const orderedMinor = bill.approvedMinor + appliedDeposit - difference;
+        const share = poFaceShare(get(s, 'order', bill.order), orderedMinor);
+        return [bill.invoice, Math.max(0, share - appliedDeposit)];
+    }));
     const bills = eligibleBills.filter(bill => !get(s, 'invoice', bill.invoice).sourcePayment && bill.amountMinor > 0);
     const orders = all(s, 'order').filter(o => currentOperationalOrder(s, o) && ['issued', 'adopted', 'amendment-pending', 'cancelled'].includes(o.status)
         && accepts(o));
     const commitments = orders.map(o => {
-        const base = o.lines.reduce((n: number, l: Data) => n + l.totalMinor, 0);
         const active = o.lines.reduce((n: number, l: Data) => { const p = linePosition(s, o.id, l); return n + extended(Math.max(0, l.q - p.cancelled - p.closed), l.unitMinor); }, 0);
-        const liability = base ? Number((BigInt(o.totalMinor) * BigInt(active) + BigInt(base) / 2n) / BigInt(base)) : 0;
+        const liability = poFaceShare(o, active);
         const lineage = new Set(all(s, 'order').filter(p => p.request === o.request && operationalOrder(s, p) && accepts(p)).map(p => p.id));
-        // Accepted price differences change the bill amount but not the PO value it covers.
         const billed = eligibleBills.filter(p => lineage.has(p.order) && p.currency === o.currency)
-            .reduce((n, p) => n + p.approvedMinor - (acceptedDifferences.get(p.invoice) ?? 0), 0);
+            .reduce((n, p) => n + coveredMinor.get(p.invoice)!, 0);
         const expectedDate = s.get('cashExpectation:' + o.id)?.value.expectedDate ?? o.needDate;
         return { order: o.id, number: o.number, currency: o.currency, expectedDate, week: weekOf(expectedDate), amountMinor: Math.max(0, liability - billed - adoptionDeposits(s, o).amountMinor), basis: s.has('cashExpectation:' + o.id) ? 'Recorded forecast' : 'PO need date' };
     }).filter(o => o.amountMinor > 0);

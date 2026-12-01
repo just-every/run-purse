@@ -88,11 +88,13 @@ export async function invoiceExceptionQueue(s: State, a: Actor, env: Bindings) {
         const review = priceVarianceReview(s, a, record, invoice, order, context, members);
         const priceVariance = review && {
             currency: review.currency, varianceMinor: review.varianceMinor, limitMinor: review.limitMinor,
-            accepted: review.accepted, awaitingSecond: review.awaitingSecond, needsFreshReview: review.needsFreshReview,
+            accepted: review.accepted, cashHeld: review.accepted && (open || Boolean(invoice.disputed)),
+            awaitingSecond: review.awaitingSecond, needsFreshReview: review.needsFreshReview,
             history: review.history.map(({ stage, actor, reason, at, varianceMinor, limitMinor }) => ({
                 stage, approver: members.find(member => member.id === actor)?.name ?? 'Unavailable member', reason, at, varianceMinor, limitMinor,
             })),
-            mayAccept: review.mayAccept, selfApproval: review.selfApproval, hold: review.hold,
+            mayAccept: review.mayAccept, hold: review.hold,
+            ...(review.permitted && review.payable ? { dueDate: review.payable.dueDate, amountMinor: invoice.totalMinor } : {}),
             ...(review.mayAccept ? { stage: review.stage, version: review.version, contextVersion: review.contextVersion } : {}),
         };
         const candidates = members.filter(member => responsible(s, member, order));

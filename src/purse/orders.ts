@@ -147,6 +147,6 @@ export function discrepancies(s: State) {
     }));
 }
 
-export function hasMatchingException(row: Data) {
-    return row.priceMismatch && !row.priceAccepted || row.quantityMismatch || row.receiptShortfall || row.closedBalance || row.exception;
+export function hasMatchingException(row: Data): boolean {
+    return row.priceMismatch && !row.priceAccepted || row.quantityMismatch || row.receiptShortfall || row.closedBalance || Boolean(row.exception);
 }

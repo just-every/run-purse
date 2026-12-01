@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { InvoiceExceptionAgent } from './invoice-exception-agent';
 import { Comments } from './comments';
-import { amountText, call, Details, Field, Form, Table, money, when, type D } from './shared';
+import { amountText, calendarDay, call, Details, Field, Form, Table, money, when, type D } from './shared';
 
 type Mutate = (op: string, b: D) => Promise<any>;
 
@@ -10,7 +10,7 @@ export function InvoiceVarianceSettings({ data, mutate }: { data: D; mutate: Mut
     if (!business) return null;
     return <section className="panel"><h3>Invoice price variance limits</h3>
         <p>When line price differences add up to more than the limit, two different AP approvers must accept the variance. A zero limit requires two approvers for every price variance.</p>
-        {([ ...new Set<string>(business.currencies) ]).map(currency => {
+        {[...new Set<string>(business.currencies)].map(currency => {
             const current = business.invoiceVarianceLimits?.[currency];
             return <Form key={currency + ':' + (current?.version ?? 0)} label={`Save ${currency} limit`}
                 initial={{ currency, version: current?.version ?? 0 }} onSubmit={b => mutate('invoice-variance-limit', b)}>
@@ -25,8 +25,9 @@ function PriceVariance({ item, mutate }: { item: D; mutate: Mutate }) {
     if (!review) return null;
     const label = review.stage === 'first' ? 'Record first AP approval' : review.stage === 'second' ? 'Give second AP approval' : 'Accept price variance';
     return <section aria-label="Invoice price variance">
-        {review.accepted ? <p>Price variance accepted for cash planning.</p> : <>
+        {review.accepted ? <p>{review.cashHeld ? 'Price variance accepted. The bill is on hold for cash planning.' : 'Price variance accepted for cash planning.'}</p> : <>
             <p>{money(review.varianceMinor, review.currency)} in line price differences · single-approver limit {money(review.limitMinor, review.currency)}</p>
+            {review.dueDate && <p>Bill {money(review.amountMinor, review.currency)} · Due {calendarDay(review.dueDate)}</p>}
             {review.awaitingSecond && <p>Awaiting approval from a different AP approver.</p>}
             {review.needsFreshReview && <p>The earlier review needs to be renewed.</p>}
             {review.hold && <p>{review.hold}</p>}
