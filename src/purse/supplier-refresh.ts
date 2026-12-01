@@ -1,6 +1,6 @@
 import { themeFrame } from '../base/theme-frame';
 import { fontHead } from '../base/font-head';
-import branding from '../branding.json';
+import branding, { themePath } from '../branding';
 import { runtimeBindings, type Bindings } from '../auth.server';
 import { load } from './store';
 import { Fault, get, requireThat, text, uid, type Data } from './types';
@@ -12,7 +12,7 @@ const privateHeaders = {
 };
 
 export async function supplierLinkPage(body: string, status = 200, extraHeaders: Record<string, string> = {}, title = 'Document upload'): Promise<Response> {
-    const frame = await themeFrame({ href: '/rer-theme.css', productName: branding.name, accentColor: branding.primaryColor });
+    const frame = await themeFrame({ href: themePath, productName: branding.name, accentColor: branding.primaryColor });
     return new Response(`<!doctype html><html lang="en"${frame.htmlClass}><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title}</title>${fontHead}${frame.head}</head><body><main>${frame.brand}${body}</main></body></html>`, { status, headers: { ...privateHeaders, ...extraHeaders, 'content-security-policy': `default-src 'none'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'; ${frame.policy}` } });
 }
 

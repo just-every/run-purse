@@ -573,6 +573,15 @@
       },
       "modes": {
         "scripts/installer/seed.mjs": "100644"
+      },
+      "adapted": {
+        "scripts/installer/seed.mjs": "11f94fec479228d71ba6d7dd6ea7796c0d42c544"
+      },
+      "acknowledged": {
+        "scripts/installer/seed.mjs": {
+          "sha256": "d8d4949482850160766d0b30ba52ab6e94b26c19a4a5141cd0dfe71b14d115ee",
+          "mode": "100644"
+        }
       }
     },
     {
@@ -705,6 +714,15 @@
       },
       "modes": {
         "src/base/lobby.ts": "100644"
+      },
+      "adapted": {
+        "src/base/lobby.ts": "11f94fec479228d71ba6d7dd6ea7796c0d42c544"
+      },
+      "acknowledged": {
+        "src/base/lobby.ts": {
+          "sha256": "9964ce426a2ff0f07a3572af51607a6aa66f85ac0de91db7352fc5803df8c44a",
+          "mode": "100644"
+        }
       }
     },
     {

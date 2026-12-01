@@ -42,15 +42,17 @@ with exit 3 and a message naming the field.
   `rer deploy --site --dry-run` prints the site Worker, custom domains and www
   redirect it would create, with no provider request.
 
-## Install for a real owner
+## Install from a checkout
 
-To install with a real owner mailbox, run the verbs yourself from the runnable
-edition's root: install locked dependencies, prepare its local owner, then start
-development:
+Use these commands from the checkout root. The PATH change applies to the
+current shell and selects the freshly installed RER command even if another
+copy comes first on PATH. Use a reserved example address for a local trial.
 
 ```sh
+npx -y @runeditrun/rer cli install
+export PATH="$HOME/.local/bin:$PATH"
 rer install
-rer setup --owner-email you@example.com
+rer setup --owner-email owner@example.test
 rer dev
 ```
 
@@ -71,6 +73,63 @@ this computer set differently (each distinct pin keeps its own copy), and about
 a checkout on another volume than your home folder, where pnpm cannot clone
 packages from its store.
 
+If the automatic Node or pnpm download fails but your npm registry is
+reachable, run the exact checkout pins through npm and retry in that shell:
+
+```sh
+npm install --prefix "$HOME/.rer/pnpm/manual-10.12.4" --no-save pnpm@10.12.4
+purse_node_path=$(npm exec --yes --package=node@22.20.0 -- sh -c 'command -v node')
+export PATH="$(dirname "$purse_node_path"):$HOME/.local/bin:$HOME/.rer/pnpm/manual-10.12.4/node_modules/.bin:$PATH"
+node --version
+pnpm --version
+rer install
+rer setup --owner-email owner@example.test
+rer dev --detach
+```
+
+Keep that shell for subsequent project commands so they see the same runtime.
+
+### Linux containers with a non-reaping PID 1
+
+If setup reaches “Your application is running locally” and then fails with
+`Error` on shutdown, check whether the container leaves exited `workerd`
+processes as zombies under PID 1. For example, use
+`ps -eo ppid,stat,comm | awk '$1 == 1 && $2 ~ /^Z/ && $3 == "workerd"'`.
+In that case rerun the same setup under an init that reaps children or use the
+checkout's Linux wrapper. It lets RER check and stop its owned processes and
+reaps exited descendants without changing the container's init.
+
+```sh
+python3 scripts/run-with-child-reaper.py rer setup --owner-email owner@example.test
+```
+
+Use the saved owner and the same setup arguments on a retry. Use the same
+wrapper for verification if its temporary Workers encounter this issue.
+
+### Local owner entry in automation
+
+For automation that needs only readiness, allowlist the origin and exit code
+from the structured stream. In Bash:
+
+```sh
+set -o pipefail
+rer dev --detach --json 2>&1 | node --input-type=module -e '
+  import { createInterface } from "node:readline";
+  for await (const line of createInterface({ input: process.stdin })) {
+    let event;
+    try { event = JSON.parse(line); } catch { continue; }
+    if (event.event === "ready") console.log(event.url);
+    if (event.event === "result") console.log("rer dev exit", event.exitCode);
+  }
+'
+```
+
+Both forms of the signed-in link contain a credential. In a remote workspace,
+open the link privately in a browser on the same machine and confirm first-run
+setup there. In dev, open that link before visiting `/signin` in a fresh browser
+profile so the local persona picker can identify that browser. To check
+readiness without signing in, request `/health` at the app origin.
+
 Local sign-in is one click through the `RER_OPEN` link. Mail is silently suppressed; no captured-mail viewer is served. `rer demo` opens a disposable populated copy as Purse Demo and leaves owner state unchanged. See DEMO.md.
 
 The saved local port is used; a first setup saves the first free port from 8787. Explicit ports are decimal
@@ -90,15 +149,16 @@ and new port. A refusal for a busy port names the process or checkout that
 holds it and gives that exact command with a free port.
 
 Heavy work (install, setup, build, verify) waits in a machine-wide gate in
-`~/.rer/jobs` when 3 jobs are running or available memory is at or below
+`~/.rer/jobs` by default when 3 jobs are running or available memory is at or below
 2 GiB. Available memory is what the OS can
 reclaim (macOS: free, inactive, speculative and purgeable pages from
 `vm_stat`; Linux: `MemAvailable`), not the small "free" counter. A waiting
 message gives the queue position, the jobs ahead with their checkout paths and
 the available memory against the floor. Change the floor with
-`RER_JOBS_MIN_FREE_MEMORY_BYTES` (bytes; 0 turns it off). `rer dev` and `rer preview`
-never wait behind other checkouts' jobs; they start unless available memory is
-below their own floor, described next.
+`RER_JOBS_MIN_FREE_MEMORY_BYTES` (bytes; 0 turns it off). Dev and preview
+servers have their own memory floor, described next. Dev migrations and
+preview rebuilds can wait for a heavy-work slot. On a single-slot machine,
+finish other checkouts' verification before starting one of these operations.
 
 Missing non-interactive setup answers exit 3 and name the manifest fields.
 Read `rer-setup.json` and pass a private, mode-0600 JSON object keyed by those

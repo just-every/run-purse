@@ -1,0 +1,44 @@
+{
+  "business": {
+    "name": "Harbour & Vine",
+    "currencies": ["AUD"],
+    "locations": ["Fitzroy", "South Melbourne"],
+    "costCentres": ["Beverage", "Venue operations"],
+    "projects": ["Core range", "Events"],
+    "timezone": "Australia/Melbourne"
+  },
+  "members": {
+    "requester": { "name": "Jo Nguyen", "email": "requester@dev.localhost", "roles": ["requester"] },
+    "manager": { "name": "Maya Tran", "email": "approver@dev.localhost", "roles": ["approver"] },
+    "finance": { "name": "Elliot Brown", "email": "buyer@dev.localhost", "roles": ["approver", "buyer"] }
+  },
+  "supplier": {
+    "name": "Yarra Ridge Wine Distribution",
+    "status": "preferred",
+    "reason": "Existing approved wholesaler for the core range"
+  },
+  "form": {
+    "name": "Cellar restock",
+    "purchaseType": "goods",
+    "active": true,
+    "consent": true,
+    "defaults": {
+      "currency": "AUD",
+      "location": "Fitzroy",
+      "costCentre": "Beverage",
+      "project": "Core range",
+      "category": "Cellar stock"
+    }
+  },
+  "policy": {
+    "name": "Cellar stock budget",
+    "currency": "AUD",
+    "category": "Cellar stock",
+    "project": "Core range",
+    "costCentre": "Beverage",
+    "approver": "approver@dev.localhost",
+    "limitAmount": "2500.00",
+    "budgetAmount": "6000.00",
+    "approvalSteps": [{ "email": "buyer@dev.localhost", "minAmount": "750.00" }]
+  }
+}

@@ -1,3 +1,4 @@
+import branding from '../branding';
 import type { D } from './shared';
 /** The workspace screens a person can open, in top-bar order; the Requests thread is home. */
 export function workspaceTabs(actor: D) {
@@ -21,13 +22,13 @@ export function TopBar({ actor, business, tab, onTab, onAsk, search = true }: { 
     const go = (t: string) => { if (t === 'Search') window.location.assign('/app?search=1'); else if (onTab) onTab(t); else window.location.assign('/app?tab=' + encodeURIComponent(t)); };
     return <header className="top-bar">
         <div className="top-row">
-            <a className="top-brand" href="/app"><img className="top-mark" src="/brand/mark.svg" alt="" width="40" height="39"/><span className="top-name" data-rer-name>Purse</span></a>
-            {business && <span className="top-business">{business}</span>}
+            <a className="top-brand" href="/app"><img className="top-mark" src="/brand/mark.svg" alt="" width="40" height="39"/><span className="top-name" data-rer-name>{branding.name}</span></a>
+            {business && business !== branding.name && <span className="top-business">{business}</span>}
             {search && actor && <form className="top-search" role="search" onSubmit={e => { e.preventDefault(); const q = String(new FormData(e.currentTarget).get('q') ?? '').trim(); window.location.assign('/app?search=1' + (q ? '&q=' + encodeURIComponent(q) : '')); }}>
                 <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></svg>
                 <input name="q" type="search" aria-label="Search purchasing records" placeholder="Search requests, orders, suppliers…"/>
             </form>}
-            {onAsk && actor?.permissions.includes('request.create') && <button type="button" className="top-ask" onClick={onAsk}><img src="/brand/mark-32.svg" alt="" width="26" height="26"/>Ask Purse</button>}
+            {onAsk && actor?.permissions.includes('request.create') && <button type="button" className="top-ask" onClick={onAsk}><img src="/brand/mark-32.svg" alt="" width="26" height="26"/>{branding.requestPrompt || `Ask ${branding.name}`}</button>}
         </div>
         {actor && <div className="top-row top-row-nav">
             <nav className="app-tabs" aria-label="Workspace">{tabs.map(t => <button key={t} type="button" aria-current={tab === t ? 'page' : undefined} onClick={() => go(t)}>{t}</button>)}</nav>

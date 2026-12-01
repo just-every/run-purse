@@ -5,7 +5,7 @@ import { themeFrame } from './base/theme-frame'
 import { createOperatorAuth, createAuthHandler, createSignInHandler, devNotFound, securityHeaders, type AuthConfig } from './modules/operator-auth/index.mjs'
 import { operatorMail } from './mail.server.mjs'
 import { createOwnerClaimHandler } from './modules/owner-claim/index.mjs'
-import branding from './branding.json'
+import branding, { themePath } from './branding'
 import { scimIdentityAdmission } from './purse/identity-scim'
 import { identityProviderConfiguration, type IdentityBindings } from './purse/identity-config'
 import { identitySettingsPath, identitySettingsResponse } from './purse/identity-settings'
@@ -14,7 +14,7 @@ import { samlResponse } from './purse/saml'
 import { samlControls } from './purse/saml-control'
 
 // The edition's declared theme (public/rer-theme.css), as Base frames link it.
-const theme = { href: '/rer-theme.css', productName: branding.name, accentColor: branding.primaryColor }
+const theme = { href: themePath, productName: branding.name, accentColor: branding.primaryColor }
 
 export interface Bindings extends IdentityBindings {
  ASSETS?: { fetch(request: Request): Promise<Response> }

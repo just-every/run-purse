@@ -20,7 +20,9 @@ rer dev
 
 For a fresh clone, `rer dev` alone installs the locked dependencies, prepares a
 local owner and prints the signed-in URL. Use `rer setup` first when you want to
-enter your own owner mailbox. The checkout's repository name has changed;
+enter your own owner mailbox. For an existing Git checkout or a headless
+environment, follow the [checkout commands and runtime recovery](RUN-LOCALLY.md#install-from-a-checkout).
+The checkout's repository name has changed;
 its package, project, edition, Worker, D1 and archive-product identities are
 unchanged.
 
@@ -30,8 +32,9 @@ It uses an installed matching runtime or a checksum-verified copy cached under
 `RUN-LOCALLY.md` for runtime selection and recovery.
 
 After `RER_READY`, `dev` prints `RER_SIGNED_IN EMAIL` and `RER_OPEN URL`.
-Open that URL on this computer: the app opens signed in as the owner and
-finishes first-run setup at `/setup`. Treat the line as a credential.
+Open that URL in a browser on the machine running Purse. It signs in the owner
+and takes them to `/setup` to finish first-run setup. Both the human-readable
+link and `RER_OPEN` carry a credential. Keep dev output private.
 `dev --as PERSONA` starts as a persona or signed out. Local sign-in is one
 click; mail is silently suppressed and no inbox is shown. Until first-run
 completion is stored durably, app routes send the signed-in owner to `/setup`;
@@ -72,20 +75,10 @@ without a terminal. A compatible repeated invocation reuses the server. Stop `de
 `rer dev --stop` or Ctrl-C, and stop `preview` with
 `rer preview --stop` before build or verification.
 
-```sh
-rer verify
-rer reset --yes
-rer export --output exports/installation.rer
-rer import --input exports/installation.rer --yes
-rer deploy
-rer describe
-```
-
-Reset is destructive local cleanup. Import requires an empty destination and
-explicit confirmation. Use `rer describe` to inspect the
-checkout's actual commands and flags. The maintained pins are Node 22.20.0 and
-pnpm 10.12.4. Read `RUN-LOCALLY.md` for data custody, deploy requirements and
-remote-transfer support.
+Use `rer check --profile first-party` for a quick declaration check and
+`rer verify` for the full local suite. Use `rer describe` to inspect the
+checkout's commands and flags. [Run it locally](RUN-LOCALLY.md) gives the
+backup-before-reset sequence and the separate deployment procedure.
 
 ## Run site and docs
 
@@ -94,6 +87,12 @@ docs, the static site `rer build --site` writes to `dist/site` for run-purse.com
 (`src/site`, `deploy-site.json`). The docs are the Markdown pages in `docs/`, listed
 in reading order in `docs/site.json`. The installed app's own `/` is the Lobby.
 The site is live at https://run-purse.com, deployed from `main` by `.github/workflows/run-site.yml`.
+
+## Adapt Purse for your business
+
+Use [the adaptation guide](ADAPTING.md) to brand the installation, configure
+intake and route approvals. The [Harbour & Vine example](examples/harbour-and-vine/README.md)
+works through those steps in a disposable checkout.
 
 ## Purchasing workspace
 

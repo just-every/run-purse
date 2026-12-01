@@ -34,6 +34,8 @@ verbatim copies in `base-copies.json`:
 |---|---|---|
 | `SEED-COMMAND-CONTRACT.md` and `RUN-LOCALLY.md` | Base command and local-operation docs | Adapted to Purse’s pinned package command flags, outbox sign-in and same-release backup rule. |
 | `public/brand/band.svg` | `foundation/template/public/brand/band.svg` | Recoloured to Purse's green palette. |
+| `src/base/lobby.ts` | `foundation/runtime/lobby.ts` | The installed wordmark uses the owner's name. The seed name remains in the open-source credit. |
+| `scripts/installer/seed.mjs` | `foundation/template/scripts/installer/seed.mjs` | The installer reads the same saved branding as the installed workspace. |
 | `src/base/hydration/README.md` | `foundation/runtime/hydration/README.md` | Adapts only command examples to package mode; hydration implementation remains byte-exact. |
 | `migrations/core/0020_import_kit_retirement.sql` | `modules/import-kit/src/d1/reversal-fence-schema.ts` and `modules/import-kit/src/d1/retirement-schema.ts` | Materializes `d1ReversalFenceSchema`, then `d1RetirementSchema`, as SQL statements in export order, prefixed with the source comments. |
 
@@ -49,8 +51,8 @@ They are historical migration records, not refreshed runtime copies. The new
 import-kit reversal-fence and retirement schema arrays. No applied migration is rewritten.
 See `UPGRADING.md` for existing data and same-release archive recovery.
 
-The command runtime is published `@runeditrun/rer` **0.2.30**, exact-pinned and
-locked. Conversion used Base's `scripts/export-cli.mjs`, followed by its
+The checkout selects its exact published `@runeditrun/rer` version from
+`package.json` and `pnpm-lock.yaml`. The original conversion used Base's `scripts/export-cli.mjs`, followed by its
 `--to-package` converter. There is no copied CLI or onboarding
 implementation. Package scripts, operations and documentation invoke `rer`.
 
