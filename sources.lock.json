@@ -92,7 +92,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "7de2c8b5e1440d6f73d4572dab22475edce07b26e76a024b5a2b2b96e5bc1e35",
+      "sha256": "83beed4b7b43634d4e1ddd57e90b66e37930c9f5204ed6b2de06c3ba6f82fefd",
       "executable": false
     },
     "agent-surface.json": {
@@ -108,7 +108,7 @@
       "executable": false
     },
     "API.md": {
-      "sha256": "238e8ec2c01a2218b667fcdbe571a89d508f087c9c87d905850558461f5e7e3f",
+      "sha256": "00830a9e00416462c9b0282075a075ed52471e084d2809094ba39dc6ce2185ac",
       "executable": false
     },
     "base-copies.json": {
@@ -124,7 +124,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "3f818162ea72d8cc2d7628710f8174006c2bc321c3871d50d8f7027b7fe9e0b4",
+      "sha256": "e4ef38cb819fbd5a2ffd411949af2967702e371b403d0583366cadcfe7279a15",
       "executable": false
     },
     "DEMO.md": {
@@ -1004,7 +1004,7 @@
       "executable": false
     },
     "scripts/installer/restore-deposits.mjs": {
-      "sha256": "9fa7c568f9dfe9d26b6a3815ad1978a77f7611882c7b99e43c7148f92746c38c",
+      "sha256": "0d56b37bc74c43f8b9d61c4aa2c0cc859ad447c290e757524818f285767235ba",
       "executable": false
     },
     "scripts/installer/restore-email-intake.mjs": {
@@ -3720,7 +3720,7 @@
       "executable": false
     },
     "src/purse/deposit-position.ts": {
-      "sha256": "60a3fd409484278f4579616d751b9110358a442536eb63cc75cfe78f25d0f43d",
+      "sha256": "fdd99dfd42d283356718dc7438587a50f79168308d56b2870610f0d7af3a1985",
       "executable": false
     },
     "src/purse/deposit-terms.ts": {
@@ -4952,7 +4952,7 @@
       "executable": false
     },
     "src/ui/deposits.tsx": {
-      "sha256": "1878b636b67b24113ee7aa9cf911055bbc78fab98523daf18a22db6ff9bfbd56",
+      "sha256": "9335a5d317b264de629c1fea6f91d3cf24a7e37964d0832736fadd5057b89083",
       "executable": false
     },
     "src/ui/email-intake.tsx": {
@@ -5544,7 +5544,7 @@
       "executable": false
     },
     "tests/browser-deposits.mjs": {
-      "sha256": "b0d8bdf9085f372506584fbacf430e1c1e8e2b430f116cac14d5184b01930373",
+      "sha256": "a8bde24174f0750c5a34aa6f8a5220a5255ad04921e7240efdf5147466fa92dd",
       "executable": false
     },
     "tests/browser-email-intake.mjs": {
@@ -5848,7 +5848,7 @@
       "executable": false
     },
     "tests/deposits.test.mjs": {
-      "sha256": "a2d5e2dee156d9e214e3fdf2c9e9afe0d0280dcb2cfcc8670c64d962ed19514b",
+      "sha256": "88199359e9d1d6e8d5ce26fa0755780497b285636d0275230d3b529c86b9f6b6",
       "executable": false
     },
     "tests/document-profile-fixture.mjs": {

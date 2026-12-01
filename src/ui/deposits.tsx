@@ -27,8 +27,9 @@ export function Deposits({ order, data, mutate }: { order: D; data: D; mutate: (
     return <section aria-label="Deposit position"><h4>Deposit and final billing</h4>
         <p>{term.basis === 'percentage' ? term.percentageBps / 100 + '% · ' : ''}{money(term.amountMinor, order.currency)} · {due}</p>
         <p>Prepaid account unmapped · ledger posting unavailable.</p>
-        {position && <>{term.trigger === 'acknowledgment' && (position.dueDate
-            ? <p>Deposit due date {position.dueDate}</p> : <p>Waiting for supplier acknowledgment of this exact PO revision.</p>)}
+        {position && <>{position.awaitingAcknowledgment
+            ? <p>Waiting for supplier acknowledgment of this exact PO revision.</p>
+            : position.dueDate && <p>Deposit due date {position.dueDate}</p>}
             <p>Approved deposit {money(position.approvedMinor, order.currency)} · Applied {money(position.appliedMinor, order.currency)} · Unapplied {money(position.unappliedMinor, order.currency)}</p>
             <p>Approval consent {position.enabled ? 'enabled' : 'off or held'}. Deposit application leaves the separate deposit payable outstanding until genuine settlement evidence exists.</p>
             <Table heads={['Invoice', 'Kind', 'Gross', 'Applied', 'Net payable', 'Approval']} figures={['Gross', 'Applied', 'Net payable']}>

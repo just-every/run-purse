@@ -32,7 +32,8 @@ export function validateDeposits(all,get,check,same) {
                 && approval.invoice===invoice.id && approval.order===order.id && approval.revision===order.revision && approval.amountMinor===invoice.totalMinor
                 && approval.currency===order.currency && approval.reading===reading.id && approval.documentSha256===invoice.document.sha256
                 && approval.match===(invoice.depositKind==='deposit'?'deposit-two-way':'deposit-final-three-way'),'deposit_approval');
-            check(all('audit').some(event=>event.action==='deposit-invoice-approved' && event.record===invoice.id && event.ruleVersion===approval.ruleVersion && event.at===approval.at),'deposit_approval_audit');
+            check(all('audit').some(event=>event.action==='deposit-invoice-approved' && event.record===invoice.id && event.ruleVersion===approval.ruleVersion
+                && event.at===approval.at && event.acknowledgment===approval.acknowledgment),'deposit_approval_audit');
         }
         if(invoice.depositKind==='deposit') {
             check(invoice.allocations.every(line=>line.q===0 && line.quantity==='0') && !invoice.depositAppliedMinor,'deposit_no_goods');
@@ -43,6 +44,7 @@ export function validateDeposits(all,get,check,same) {
                 const evidence = get(send.mode === 'initial' ? 'orderSupplierResponse' : 'orderAcknowledgment', approval.acknowledgment);
                 check(evidence.send === send.id && evidence.order === order.id && evidence.revision === order.revision
                     && (send.mode !== 'initial' || evidence.decision === 'accept')
+                    && Date.parse(evidence.at) <= Date.parse(approval.at)
                     && get('payable', invoice.id).dueDate === evidence.at.slice(0, 10), 'deposit_acknowledgment');
             }
         } else {

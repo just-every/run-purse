@@ -1147,6 +1147,9 @@ An acknowledgment-triggered deposit waits for the current issued revision's
 supplier-link acceptance, or the explicit acknowledgment on a change-order
 link. Its payable is due on the recorded UTC acceptance date. Rejection,
 proposed changes and responses to superseded revisions leave it waiting.
+A later rejection or proposed change on the same revision holds the payable
+from cash planning and blocks new final-bill approval. A renewed acceptance of
+that revision can restore eligibility using the original payable and due date.
 AP can submit `deposit-evaluate` with `invoice`, `termKey`, `ruleVersion` and
 `documentSha256` to recheck a waiting deposit after acknowledgment or a
 pending final bill after full receiving.

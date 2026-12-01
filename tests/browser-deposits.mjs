@@ -146,6 +146,18 @@ try {
     await sources.getByText('Source rows total: $20,000.00',{exact:true}).waitFor();await capture(ap,sources,'PO-011-spend-sources');
     await ap.goto(h.origin+'/app?tab=Orders&receipt='+order.id);
 
+    await supplier.goto(link.href);
+    await supplier.getByLabel('Response', { exact: true }).selectOption('reject');
+    await supplier.getByLabel('Your name', { exact: true }).fill('Synthetic supplier contact');
+    await supplier.getByRole('checkbox', { name: /I am responding to/ }).check();
+    await supplier.getByRole('button', { name: 'Record supplier response', exact: true }).click();
+    await supplier.getByRole('heading', { name: 'Supplier response recorded', exact: true }).waitFor();
+    await ap.reload();
+    await position.getByText('Waiting for supplier acknowledgment of this exact PO revision.', { exact: true }).waitFor();
+    for (const bill of [deposit, final])
+        await position.getByRole('row').filter({ hasText: bill.reference }).getByText('Historical approval held', { exact: true }).waitFor();
+    assert.equal((await h.state()).data.cashRequirements.bills.filter(row => row.order === order.id).length, 0);
+
     // A currently revoked AP grant cannot confirm another original from the existing page.
     const heldDocument = await depositDocument(order, 'synthetic-purse-7252', 1000000);
     await sourceRegion.getByLabel('Invoice reading original', { exact: true }).setInputFiles({ name: heldDocument.name, mimeType: heldDocument.mediaType, buffer: Buffer.from(heldDocument.base64, 'base64') });
