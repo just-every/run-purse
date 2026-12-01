@@ -182,7 +182,7 @@ export function chainDecision(s: State, a: Actor, request: Data, input: Data) {
     if(input.decision==='approved')reserve(s,a,request,policy);
     const status = input.decision === 'approved' && currentStep(s,request) ? 'pending' : input.decision;
     put(s,'request',request.id,{...request,status});
-    audit(s,a,'decision',request.id,{revision:request.revision,decision:input.decision,reason,decisionId:id,chainStep:step!.id,approvalAttempt:request.approvalAttempt,status,route:structuredClone(request.approvalRoute),policyVersion:request.approvalPolicyVersion});
+    audit(s,a,'decision',request.id,{revision:request.revision,decision:input.decision,reason,decisionId:id,chainStep:step.id,approvalAttempt:request.approvalAttempt,status,route:structuredClone(request.approvalRoute),policyVersion:request.approvalPolicyVersion,...(proof.outOfOffice ? {outOfOffice:proof.outOfOffice} : {})});
     return get(s,'request',request.id);
 }
 export function chainApproval(s: State, request: Data) {
@@ -201,8 +201,9 @@ export function approverEdits(s: State, a: Actor, op: string, input: Data): Data
     if (op !== 'approver-edit') return;
     const request=get(s,'request',input.id);
     requireThat(request.status==='pending' && request.revision===input.revision && !request.imported,'Exact pending revision required',409);
-    requireThat(chainHolder(s,a,request),'Only the current non-self approver may edit this request',403);
-    const policy=currentRoute(s,request), editing=actorStep(s,a,request)!;
+    const editing=actorStep(s,a,request);
+    requireThat(editing,'Only the current non-self approver may edit this request',403);
+    const policy=currentRoute(s,request);
     const kind=request.purchaseType ?? request.lines[0].category.toLowerCase(), rule=policy.editRules?.[kind] ?? policy.editRules?.['*'];
     requireThat(rule,'Approver edits are disabled for this purchase type',403);
     const {next,differences}=correctApprovalFields(s,a,request,input.changes,rule);

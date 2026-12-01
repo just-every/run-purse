@@ -108,7 +108,8 @@ export function absenceRouting(s: State, request: Data, step: Data, now = Date.n
     if (selfRequest) {
         const manager = s.get('member:' + source.email)?.value.manager;
         recipient = manager ? all(s, 'nativeApprovalOperator').find(o => o.id === manager) as Actor | undefined : undefined;
-    } else if (!recipient || recipient.id !== window.delegateId || !sameApprovalScope(s, source, recipient)) {
+    } else if (!recipient || recipient.id !== window.delegateId || recipient.version !== window.delegateVersion
+        || !sameApprovalScope(s, source, recipient)) {
         recipient = undefined;
     }
     if (recipient && (recipient.id === source.id || !eligible(s, recipient, request))) recipient = undefined;

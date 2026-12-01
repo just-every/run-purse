@@ -45,7 +45,10 @@ export async function runNotificationDeliveries(env: Bindings, now = Date.now())
         try { await env.DB.batch(statements); } catch (error) { if (/CHECK constraint|UNIQUE constraint/.test(String(error))) continue; throw error; }
         // Recheck source authorization and preference after claiming, immediately before any external effect.
         const {state:fresh,revision:freshRevision} = await load(env.DB);
-        const currentItems = eligible.filter(n => notificationView(fresh,a,n).canRead);
+        const currentItems = eligible.filter(n => {
+            const v = notificationView(fresh, a, n);
+            return v.canRead && !v.dismissed && (!['approval-needed','approver-nudge','receipt-needed'].includes(n.type) || v.actionable);
+        });
         const valid = roles(fresh,a).length && notificationPreference(fresh,a).version === p.version;
         const fence = await env.DB.prepare("SELECT 1 AS ok WHERE (SELECT revision FROM p_meta WHERE id=1)=? AND EXISTS(SELECT 1 FROM oa_operators WHERE id=? AND version=? AND status='active')").bind(freshRevision,a.id,a.version).first();
         let status = 'suppressed', code = 'source-unavailable', provider: string|null=null, providerMessageId: string|null=null;

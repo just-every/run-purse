@@ -1,7 +1,12 @@
 import assert from 'node:assert/strict';
+import { join } from 'node:path';
 import test from 'node:test';
+import { createPortability } from '@runeditrun/rer/modules/portability';
+import { exportArchive, importArchive } from '@runeditrun/rer/modules/portability/files';
 import { harness } from './purse-harness.mjs';
 import { rows, refuseUnchanged } from './approval-email-fixture.mjs';
+import { entitiesFixture, entityAddress } from './entities-fixture.mjs';
+import portability from '../scripts/installer/portability.mjs';
 import { validatePurchasingArchive } from '../scripts/installer/restore-validation.mjs';
 
 const approverEmail = 'away@example.test';
@@ -84,6 +89,12 @@ test('APPROVAL-002 singleton approvals follow the local absence window and keep 
     const window = { version: 0, enabled: true, delegate: delegateEmail, timezone: 'America/New_York',
         start: '2026-11-01T00:30', end: '2026-11-01T02:30' };
     const settingsPath = '/api/purse/command/approval-absence';
+    const dispatch = async () => assert.equal((await h.send('/api/purse/notification-deliveries', {}, h.owner)).status, 200);
+    const reminders = async (cookie, request) => {
+        const response = await h.send('/api/purse/notifications', undefined, cookie);
+        assert.equal(response.status, 200);
+        return response.value.items.filter(n => n.record === request.id && n.type === 'approver-nudge' && n.actionable);
+    };
     await refuseUnchanged(h, settingsPath, window, '', 401);
     await refuseUnchanged(h, settingsPath, window, requester, 403);
     await refuseUnchanged(h, settingsPath, { ...window, delegate: outsiderEmail }, approver, 409);
@@ -95,7 +106,9 @@ test('APPROVAL-002 singleton approvals follow the local absence window and keep 
     assert.equal((await h.state(delegate)).data.approvalAbsence.window, undefined);
     await refuseUnchanged(h, settingsPath, window, approver, 409);
 
-    const pending = await submit(), chain = await submit('Software'), pool = await submit('Pool');
+    await h.command('notification-nudge-policy', { version: 0, enabled: true, hours: 1 });
+    const pending = await submit(), chain = await submit('Software'), pool = await submit('Pool'), approvedBeforeAbsence = await submit();
+    await decide(approvedBeforeAbsence, approver);
     await h.setClock(nextStepAt);
     await decide(chain, manager);
     await decide(pool, manager);
@@ -104,6 +117,7 @@ test('APPROVAL-002 singleton approvals follow the local absence window and keep 
     await decide(pending, delegate, 403);
 
     await h.setClock(start);
+    assert.equal((await h.command('convert', { id: approvedBeforeAbsence.id, revision: 1 })).status, 'prepared');
     for (const [request, since] of [[pending, before], [chain, nextStepAt]]) {
         const state = await view(request);
         assert.equal(state.approvalHolder, delegateEmail);
@@ -123,8 +137,20 @@ test('APPROVAL-002 singleton approvals follow the local absence window and keep 
     assert.equal((await view(self, delegate)).approvalHolder, managerEmail);
     assert.match((await view(self, delegate)).pendingApproval[0].reason, /manager reviewing/);
     await decide(self, delegate, 403);
+    await h.command('member', { email: managerEmail, name: 'Manager', active: true, grants: [memberScope('Finance')] });
+    assert.deepEqual((await view(self, delegate)).pendingApproval[0].emails, []);
+    assert.match((await view(self, delegate)).pendingApproval[0].reason, /no eligible manager/);
+    await decide(self, manager, 403);
+    await h.command('member', { email: managerEmail, name: 'Manager', active: true, grants: [memberScope('Operations')] });
     await decide(self, manager);
     await decide(decided, delegate);
+
+    await h.setClock('2026-11-01T05:29:58.000Z');
+    await dispatch();
+    await dispatch();
+    assert.equal((await reminders(delegate, pending)).length, 1, 'The first reminder uses the original opening time and is sent once');
+    assert.equal((await reminders(approver, pending)).length, 0);
+    assert.equal((await reminders(delegate, newPending)).length, 0, 'A step opened during the window has its own later cadence');
 
     await setDelegateScope('Finance');
     assert.deepEqual((await view(pending)).pendingApproval[0].emails, []);
@@ -139,6 +165,9 @@ test('APPROVAL-002 singleton approvals follow the local absence window and keep 
     assert.equal((await view(pending)).approvalHolder, delegateEmail);
 
     await h.setClock(end);
+    await dispatch();
+    assert.equal((await reminders(approver, newPending)).length, 1, 'A step opened with the delegate resumes reminders for the designated approver');
+    assert.equal((await reminders(delegate, pending)).length, 0);
     for (const [request, since] of [[pending, before], [chain, nextStepAt], [newPending, start]]) {
         const state = await view(request);
         assert.equal(state.approvalHolder, approverEmail);
@@ -153,5 +182,40 @@ test('APPROVAL-002 singleton approvals follow the local absence window and keep 
     const decisions = (await h.state()).data.decision;
     assert.equal(decisions.find(d => d.request === decided.id).outOfOffice.mode, 'delegate');
     assert.equal(decisions.find(d => d.request === self.id).outOfOffice.mode, 'manager');
-    assert.equal(validatePurchasingArchive(await rows(h)), true);
+    const audit = await h.send('/api/purse/audit.csv', undefined, h.owner);
+    assert.equal(audit.status, 200);
+    assert.match(audit.value, /""outOfOffice"":\{""version"":\d+,""from"":""away@example\.test""/);
+    const sourceRows = await rows(h);
+    assert.equal(validatePurchasingArchive(sourceRows), true);
+    const savedHistory = records => records.filter(row => row.kind === 'approvalAbsence'
+        || ['decision', 'audit'].includes(row.kind) && JSON.parse(row.value).outOfOffice);
+    const path = join(h.dir, 'approval-absence.rer');
+    await exportArchive(await createPortability({ db: h.db, buckets: { ORIGINALS: h.originals }, policy: portability }), path, []);
+    const copy = await harness({ empty: true });
+    t.after(() => copy.close());
+    await importArchive(await createPortability({ db: copy.db, buckets: { ORIGINALS: copy.originals }, policy: portability }), path, []);
+    assert.deepEqual(savedHistory(await rows(copy)), savedHistory(sourceRows), 'All window and decision evidence fields survive native export and import');
+    assert.equal((await copy.send('/api/purse/state', undefined, delegate)).status, 401);
+    assert.equal((await copy.db.prepare('SELECT count(*) AS count FROM oa_operators').first()).count, 0);
+});
+
+test('Out-of-office delegates cannot gain access to a different legal entity', async t => {
+    const h = await harness({ worker: 'tests/accrual-worker.ts', clock: '2026-11-01T04:30:00Z' });
+    t.after(() => h.close());
+    const f = await entitiesFixture(h), [first, second] = f.entities;
+    const delegate = await h.member(delegateEmail, ['approver']);
+    const otherEmail = 'different-entity@example.test', other = await h.member(otherEmail, ['approver']);
+    await f.grant(entityAddress(7402), 'approver', [first.id]);
+    await f.grant(delegateEmail, 'approver', [first.id]);
+    await f.grant(otherEmail, 'approver', [second.id]);
+    await h.command('policy', { ...f.policies[1], approver: otherEmail });
+    const window = { version: 0, enabled: true, timezone: 'UTC', start: '2026-11-01T04:30', end: '2026-11-01T05:30' };
+    await h.command('approval-absence', { ...window, delegate: otherEmail }, f.approver, 409);
+    await h.command('approval-absence', { ...window, delegate: delegateEmail }, f.approver);
+    const covered = await f.submit(first, 10000), separate = await f.submit(second, 10000);
+    const queue = (await h.state(delegate)).data.request;
+    assert.ok(queue.find(r => r.id === covered.id)?.mayApprove);
+    assert.ok(!queue.some(r => r.id === separate.id));
+    await h.command('decision', { id: separate.id, revision: 1, decision: 'approved', reason: 'Outside current company' }, delegate, 403);
+    await h.command('decision', { id: separate.id, revision: 1, decision: 'approved', reason: 'Approved for the other company' }, other);
 });

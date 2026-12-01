@@ -217,7 +217,7 @@ export function requests(s: State, a: Actor, op: string, b: Data): Data | undefi
         const id = uid();
         put(s, 'decision', id, { request: r.id, revision: r.revision, decision, reason, actor: a.id, email: a.email, owner: a.owner, operatorVersion:a.version, at: new Date(now).toISOString(), policy: p.id, policyVersion:s.get('policy:'+p.id)!.revision, policySnapshot:structuredClone(p), delegation: delegated?.id ?? null, ...(assignment ? {scimTransfer: assignment.id} : {}), ...(outOfOffice ? {outOfOffice} : {}) });
         put(s, 'request', r.id, { ...r, status: decision });
-        audit(s, a, op, r.id, { revision: r.revision, decision, reason, decisionId: id });
+        audit(s, a, op, r.id, { revision: r.revision, decision, reason, decisionId: id, ...(outOfOffice ? {outOfOffice} : {}) });
         return get(s, 'request', r.id);
     }
     if (op === 'quote') {
