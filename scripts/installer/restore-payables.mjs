@@ -2,6 +2,11 @@ const validDate = d => typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d) &&
 const add = (d,n) => new Date(Date.parse(d+'T12:00:00Z')+n*86400000).toISOString().slice(0,10);
 const terms = ['Net 15','Net 30','Net 60','2/10 Net 30','Due on receipt'];
 export function validatePayables(all,get,check) {
+ for (const policy of all('nonPoPolicy')) {
+  check(policy.id===policy.currency && /^[A-Z]{3}$/.test(policy.currency) && Number.isSafeInteger(policy.version) && policy.version>0
+   && Number.isSafeInteger(policy.thresholdMinor) && policy.thresholdMinor>=0 && typeof policy.actor==='string' && Number.isFinite(Date.parse(policy.at))
+   && [policy.within,policy.above].every(assigned=>assigned && typeof assigned.actor==='string' && typeof assigned.email==='string' && assigned.email.includes('@')), 'non_po_policy');
+ }
  for (const p of all('payable')) {
   const i=get('invoice',p.invoice);check(p.id===i.id && (!i.imported || i.adoptedVia && i.sourceConfirmation==='confirmed') && (!i.supplierSubmission || i.sourceConfirmation==='confirmed') && Array.isArray(p.history) && p.history.length>0,'payable_link');
   for(const [index,h] of p.history.entries()) {

@@ -1,7 +1,7 @@
 import { depositApprovalEligible } from './deposit-position';
 import { invoiceCreditApplied } from './invoices';
 import { adoptionDeposits, currentOperationalOrder, operationalOrder } from './adoption-position';
-import { openInvoiceFlags } from './invoice-status';
+import { confirmedInvoiceSource, openInvoiceFlags } from './invoice-status';
 import { all, extended, get, type Actor, type Data, type State } from './types';
 import { discrepancies, linePosition } from './orders';
 import { weekOf } from './payment-terms';
@@ -14,10 +14,12 @@ export function cashRequirements(s: State, a: Actor) {
 export function cashRequirementsFromRecords(s:State,accepts:(record:Data)=>boolean) {
     const heldInvoices = new Set(discrepancies(s).filter(d => d.priceMismatch || d.quantityMismatch || d.receiptShortfall || d.closedBalance || d.exception).map(d => d.invoiceId));
     const payables = all(s, 'payable').filter(p => accepts(get(s, 'invoice', p.invoice)));
-    const eligibleBills = payables.filter(p => p.approvedAt && depositApprovalEligible(s, get(s, 'invoice', p.invoice)) && !heldInvoices.has(p.invoice) && !get(s, 'invoice', p.invoice).disputed && !openInvoiceFlags(get(s, 'invoice', p.invoice)).length).map((p): Data => {
-        const invoice = get(s, 'invoice', p.invoice), order = get(s, 'order', invoice.order);
+    const eligibleBills = payables.filter(p => p.approvedAt && depositApprovalEligible(s, get(s, 'invoice', p.invoice)) && !heldInvoices.has(p.invoice) && !get(s, 'invoice', p.invoice).disputed && !openInvoiceFlags(get(s, 'invoice', p.invoice)).length).flatMap((p): Data[] => {
+        const invoice = get(s, 'invoice', p.invoice);
+        if (invoice.nonPo && !confirmedInvoiceSource(s, invoice)) return [];
+        const order = invoice.nonPo ? null : get(s, 'order', invoice.order);
         const amountMinor = invoice.pantry?.status === 'posted' ? invoice.pantry.openMinor : Math.max(0, p.approvedMinor - invoiceCreditApplied(s, invoice.id));
-        return { ...p, reference: invoice.reference, order: order.id, number: order.number, currency: invoice.currency, amountMinor, dueDate: invoice.pantry?.dueDate ?? p.dueDate, discountDate: invoice.pantry?.discountDate ?? p.discountDate, week: weekOf(invoice.pantry?.dueDate ?? p.dueDate), discountMinor: Number((BigInt(amountMinor) * BigInt(p.discountPercent) + 50n) / 100n) };
+        return [{ ...p, reference: invoice.reference, order: order?.id ?? null, number: order?.number ?? null, currency: invoice.currency, amountMinor, dueDate: invoice.pantry?.dueDate ?? p.dueDate, discountDate: invoice.pantry?.discountDate ?? p.discountDate, week: weekOf(invoice.pantry?.dueDate ?? p.dueDate), discountMinor: Number((BigInt(amountMinor) * BigInt(p.discountPercent) + 50n) / 100n) }];
     }).sort((a, b) => a.dueDate.localeCompare(b.dueDate) || a.reference.localeCompare(b.reference));
     const bills = eligibleBills.filter(bill => !get(s, 'invoice', bill.invoice).sourcePayment && bill.amountMinor > 0);
     const orders = all(s, 'order').filter(o => currentOperationalOrder(s, o) && ['issued', 'adopted', 'amendment-pending', 'cancelled'].includes(o.status)

@@ -14,7 +14,7 @@ export function releaseBilled(s: State, release: Data) {
 export function releasePosition(s: State, order: Data) {
     const current = currentBlanket(s, order), releases = all(s, 'blanketRelease').filter(r => r.request === order.request);
     const releasedMinor = releases.reduce((n,r) => n + (r.closed ? releaseBilled(s,r) : Math.max(r.amountMinor,releaseBilled(s,r))),0);
-    const unreleasedBilledMinor = all(s,'invoice').filter(i => !i.release && get(s,'order',i.order).request === order.request).reduce((n,i) => n+i.totalMinor,0);
+    const unreleasedBilledMinor = all(s,'invoice').filter(i => i.order && !i.release && get(s,'order',i.order).request === order.request).reduce((n,i) => n+i.totalMinor,0);
     const capMinor=blanketCap(current, line => (line.carriedCancelled ?? 0) + all(s,'receipt').filter(r=>r.order===current.id&&r.line===line.id&&r.event==='cancel').reduce((n,r)=>n+r.q,0) + all(s,'orderClosure').filter(c=>c.order===current.id&&c.active).flatMap(c=>c.lines).filter((l:Data)=>l.line===line.id).reduce((n:number,l:Data)=>n+l.q,0));
     return { currentOrder:current.id, releasedMinor, unreleasedBilledMinor, availableMinor: Math.max(0,capMinor-releasedMinor-unreleasedBilledMinor),
         releases: releases.map(r => ({...r,billedMinor:releaseBilled(s,r),remainingMinor:r.closed?0:Math.max(0,r.amountMinor-releaseBilled(s,r))})) };

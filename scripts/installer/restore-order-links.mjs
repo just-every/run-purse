@@ -42,12 +42,38 @@ export function validateOrderLinks({get,all}) {
  }
  const identities = new Set();
  for (const i of all('invoice')) {
-  const o=get('order',i.order); check((o.issuedAt || o.adoption || o.imported && i.imported) && i.currency === o.currency,'invoice_order');
-  const identity = JSON.stringify([o.supplier,i.reference]);
-  check(typeof i.reference === 'string' && i.reference.trim() === i.reference && i.reference.length && i.supplier === o.supplier && !identities.has(identity),'invoice_identity');
+  const o = i.nonPo === true ? null : get('order',i.order);
+  if (o) check((o.issuedAt || o.adoption || o.imported && i.imported) && i.currency === o.currency && i.supplier === o.supplier,'invoice_order');
+  else {
+   get('supplier',i.supplier);
+   const r=get('invoiceReading',i.confirmedReading), source=get('invoiceSource',r.source), payable=get('payable',i.id);
+   const route=i.nonPoApproval;
+   check(i.order===null && !i.imported && !i.depositKind && !i.depositAppliedMinor && !i.supplierSubmission && !i.paymentApproval && !i.pantry
+    && i.sourceConfirmation==='confirmed' && r.nonPo===true && r.invoice===i.id && r.status==='confirmed' && i.confirmedBy===r.confirmedBy
+    && ['supplier','costCentre','location','project','entity'].every(k=>i[k]===source[k]) && i.entity==='main'
+    && i.currency===r.currency.value && i.reference===r.reference.value && i.invoiceDate===r.invoiceDate.value && i.totalMinor>0, 'non_po_invoice_source');
+   check(route && typeof route.actor==='string' && typeof route.email==='string' && route.actor!==i.confirmedBy
+    && money(route.thresholdMinor) && integer(route.policyVersion) && route.policyVersion>0
+    && route.band===(i.totalMinor>route.thresholdMinor?'above':'within'), 'non_po_invoice_route');
+   check(payable.history?.length===1 && payable.term===r.terms.value && payable.invoiceDate===i.invoiceDate
+    && (r.dueDate.value===null || r.dueDate.value===payable.dueDate)
+    && (!payable.approvedAt || payable.approvedBy===route.actor), 'non_po_payable');
+  }
+  const identity = JSON.stringify([i.supplier,i.reference]);
+  check(typeof i.reference === 'string' && i.reference.trim() === i.reference && i.reference.length && !identities.has(identity),'invoice_identity');
   identities.add(identity);
   check(Array.isArray(i.allocations) && i.allocations.length > 0 && new Set(i.allocations.map(a=>a.line)).size===i.allocations.length,'invoice_allocations');
-  for (const a of i.allocations) { const l=o.lines.find(l=>l.id===a.line); check(l && money(a.amountMinor) && (i.depositKind==='deposit' ? a.quantity==='0' && a.q===0 && a.orderedMinor===a.amountMinor : quantity(a.quantity)===a.q && (i.depositKind==='deposit-final' ? a.q===l.q && a.orderedMinor===a.amountMinor : a.orderedMinor===amount(a.q,l.unitMinor))),'invoice_line'); }
+  if (!o) {
+   const reading=get('invoiceReading',i.confirmedReading);
+   check(i.allocations.length===reading.lines.length,'non_po_invoice_lines');
+   for (const a of i.allocations) {
+    const item=reading.lines.find(l=>l.id===a.line);
+    check(item && a.description===item.description.value && typeof a.glAccount==='string' && a.glAccount.trim()
+     && (a.class===undefined || typeof a.class==='string' && a.class.trim())
+     && quantity(a.quantity)===a.q && money(a.amountMinor), 'non_po_coding');
+   }
+  }
+  else for (const a of i.allocations) { const l=o.lines.find(l=>l.id===a.line); check(l && money(a.amountMinor) && (i.depositKind==='deposit' ? a.quantity==='0' && a.q===0 && a.orderedMinor===a.amountMinor : quantity(a.quantity)===a.q && (i.depositKind==='deposit-final' ? a.q===l.q && a.orderedMinor===a.amountMinor : a.orderedMinor===amount(a.q,l.unitMinor))),'invoice_line'); }
   const gross = i.allocations.reduce((n,a)=>n+a.amountMinor,0), credit = i.depositAppliedMinor ?? 0;
   check(money(credit) && credit <= gross && i.totalMinor === gross - credit && (!credit || i.grossMinor === gross),'invoice_total');
  }

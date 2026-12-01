@@ -45,7 +45,9 @@ export async function agreements(s: State, a: Actor, op: string, b: Data, env?: 
     if (!['agreement','agreement-invoice'].includes(op)) return;
     can(s,a,'owner');
     if (op === 'agreement-invoice') {
-        const agreement = get(s,'agreement',b.agreement), invoice = get(s,'invoice',b.invoice), order = get(s,'order',invoice.order);
+        const agreement = get(s,'agreement',b.agreement), invoice = get(s,'invoice',b.invoice);
+        requireThat(!invoice.nonPo, 'Agreement attribution requires a PO bill', 409);
+        const order = get(s,'order',invoice.order);
         requireThat(order.issuedAt && !order.imported, 'Attribute issued native invoice evidence only');
         requireThat(canonicalSupplier(s,invoice.supplier) === canonicalSupplier(s,agreement.supplier) && invoice.currency === agreement.currency, 'Invoice supplier family and currency must match the agreement');
         requireThat(!s.has('agreementInvoice:'+invoice.id), 'Invoice evidence is already attributed; attribution is immutable',409);

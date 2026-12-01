@@ -174,7 +174,7 @@ export async function codingAgent(s: State, a: Actor, op: string, input: Data): 
     const run = { id, agent: 'AGENT-008', workflow: 'coding-policy', actor: a.id, operatorVersion: a.version, targetKind: subject.kind, target: subject.value.id,
         request: subject.request.id, revision: subject.terms.revision, version: 1, at, mode, model: 'none', provider: 'none', algorithm: 'native-coding-policy-v1',
         inputs, sources: uniqueSources, references, suggestions, flags, messages: [], proposals: [{ id: proposalId, action: 'coding-agent-review', input: proposalInput }], outcomes,
-        limitations: ['Non-PO invoice intake is unavailable; repeated non-PO supplier spend cannot be assessed from current native invoice records.', 'Possible splits use exact supplier, requester, currency and recorded local submission day; flags do not establish intent.'],
+        limitations: ['Coding suggestions use PO-backed invoice history. Repeated non-PO supplier detection and blanket PO suggestions are unavailable.', 'Possible splits use exact supplier, requester, currency and recorded local submission day; flags do not establish intent.'],
         inputDigest: await digest(inputs), outputDigest: await digest({ suggestions, flags, outcomes }) };
     rejectProtectedInput(run);
     put(s, 'agentRun', id, run);

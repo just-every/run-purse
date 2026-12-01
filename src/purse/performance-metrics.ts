@@ -124,7 +124,7 @@ export function performanceMetrics(data: Data) {
         poCoverage: spendMetric('Native invoice evidence linked to issued POs, by invoice currency. This is evidence coverage, not paid or approved spend.', invoiceRows, 'underPo'),
         offContract: spendMetric('Native invoice evidence whose immutable PO supplier snapshot has no contract reference. A missing snapshot is unknown; this does not verify contract compliance.', invoiceRows, 'offContract'),
         unapprovedSpend: spendMetric('Native invoice evidence without an approved decision for its PO request revision before issuance. This measures purchase approval evidence, not bill approval.', invoiceRows, 'unapproved'),
-        limitations: ['Synced ledger bills and non-PO bills are not available; PO coverage, off-contract and unapproved figures cover native invoice evidence only.',
+        limitations: ['PO coverage, off-contract and unapproved figures currently cover PO-backed native invoice evidence. Non-PO and synced ledger bills are excluded.',
             'Invoice evidence does not establish bill approval or payment. Savings are reported separately.'],
     };
 }

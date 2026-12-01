@@ -1,4 +1,6 @@
 import { prepareNativeDeposit } from './deposit-invoices';
+import { allocateInvoiceCharges } from './invoice-amounts';
+import { invoiceReadingText } from './invoice-reading-values';
 import { invoiceCustomFields } from './custom-fields';
 import { adoptionDeposits, operationalOrder } from './adoption-position';
 import { publicInvoice } from './invoice-status';
@@ -10,6 +12,8 @@ import { all, audit, get, put, requireThat, text, minor, quantity, extended, uid
 import { linePosition, commitment, requestRemainingValue } from './orders';
 import { ledger } from './requests';
 import { allowed, requirePermission } from './access';
+
+export const invoiceSupplier = (s: State, invoice: Data) => invoice.supplier ?? get(s, 'order', invoice.order).supplier;
 
 export const invoiceCreditApplied = (s: State, id: string) => all(s, 'supplierCreditApplication').filter(row => row.invoice === id).reduce((n, row) => n + row.amountMinor, 0);
 export function creditInvoiceVersion(s: State, invoice: Data) {
@@ -77,7 +81,7 @@ export function captureInvoice(s: State, authority: InvoiceCaptureAuthority, b: 
             orderedMinor: extended(q, l.unitMinor), receivedQ: linePosition(s, o.id, l).accepted };
     });
     const candidate: Data = { ...customFields, ...(b.release ? { release: text(b.release, 'Blanket release') } : {}), order: o.id, supplier: o.supplier, reference, source, currency: o.currency, allocations, totalMinor: minor(allocations.reduce((n: number, x: Data) => n + x.amountMinor, 0), 'Invoice total') };
-    const identityPrior = all(s, 'invoice').find(i => canonicalSupplier(s, get(s, 'order', i.order).supplier) === canonicalSupplier(s, o.supplier) && i.reference === reference);
+    const identityPrior = all(s, 'invoice').find(i => canonicalSupplier(s, invoiceSupplier(s, i)) === canonicalSupplier(s, o.supplier) && i.reference === reference);
     if(b.invoiceKind && a) requirePermission(s,a,'invoice.review',o);
     prepareNativeDeposit(s, o, candidate, b, confirmation);
     if (confirmation) Object.assign(candidate, {sourceConfirmation:'confirmed', confirmedReading:confirmation.reading, confirmedAt:new Date().toISOString(), confirmedBy:actorId});
@@ -91,7 +95,7 @@ export function captureInvoice(s: State, authority: InvoiceCaptureAuthority, b: 
     const priorSource = confirmation ? all(s, 'invoice').find(i => (i.imported || i.supplierSubmission && i.sourceConfirmation === 'pending') && i.order === o.id && i.reference === reference) : undefined;
     if (priorSource) { candidate.id = priorSource.id; if (priorSource.imported) candidate.imported = true; }
     Object.assign(candidate, invoiceEvidence(s, o, candidate, b));
-    const existing = all(s, 'invoice').filter(i => canonicalSupplier(s, get(s, 'order', i.order).supplier) === canonicalSupplier(s, o.supplier) && i.reference === reference);
+    const existing = all(s, 'invoice').filter(i => canonicalSupplier(s, invoiceSupplier(s, i)) === canonicalSupplier(s, o.supplier) && i.reference === reference);
     if (existing.length) {
         if (priorSource && existing.length === 1) {
             const reading = get(s, 'invoiceReading', confirmation!.reading);
@@ -118,7 +122,7 @@ export function captureInvoice(s: State, authority: InvoiceCaptureAuthority, b: 
     requireThat(['issued', 'adopted', 'closed', 'cancelled'].includes(o.status), 'Issued PO required for new invoice evidence', 409);
     const closedBalance = allocations.some((x: Data) => {
         const l = o.lines.find((l: Data) => l.id === x.line);
-        const billed = all(s, 'invoice').filter(i => get(s, 'order', i.order).request === o.request).flatMap(i => i.allocations).filter((z: Data) => z.line === l.id).reduce((n: number, z: Data) => n + z.q, 0);
+        const billed = all(s, 'invoice').filter(i => i.order && get(s, 'order', i.order).request === o.request).flatMap(i => i.allocations).filter((z: Data) => z.line === l.id).reduce((n: number, z: Data) => n + z.q, 0);
         return linePosition(s, o.id, l).closed > 0 && billed + x.q > l.q - linePosition(s, o.id, l).closed;
     });
     const id = uid();
@@ -130,4 +134,31 @@ export function captureInvoice(s: State, authority: InvoiceCaptureAuthority, b: 
     }
     recordAudit('invoice', id, { flags: candidate.flags.map((f: Data) => f.code) });
     return result(get(s, 'invoice', id));
+}
+
+/** Only the exact private reading confirmation can create a native non-PO bill. */
+export function confirmNonPoInvoice(s: State, a: Actor, source: Data, reading: Data, amounts: Data, input: Data, evidence: Data, route: Data) {
+    requirePermission(s, a, 'invoice.capture', source);
+    requireThat(amounts.totalMinor > 0, 'Non-PO bill total must be positive');
+    requireThat(Array.isArray(input.lines) && input.lines.length === amounts.lines.length
+        && new Set(input.lines.map((line: Data) => line?.id)).size === amounts.lines.length, 'Code every invoice line once');
+    const allocations = allocateInvoiceCharges(amounts.lines, amounts.freightMinor + amounts.taxMinor).map(line => {
+        const coding = input.lines.find((item: Data) => item?.id === line.id);
+        requireThat(coding, 'Code every invoice line once');
+        return { ...line, line: line.id, description: reading.lines.find((item: Data) => item.id === line.id).description.value,
+            glAccount: invoiceReadingText(coding.glAccount, 'GL account'), ...(coding.class ? { class: invoiceReadingText(coding.class, 'Class') } : {}) };
+    });
+    const supplier = canonicalSupplier(s, source.supplier);
+    requireThat(!all(s, 'invoice').some(i => canonicalSupplier(s, invoiceSupplier(s, i)) === supplier && i.reference === evidence.reference),
+        'Invoice reference already exists for this supplier; review the existing invoice', 409);
+    requireThat(!all(s, 'invoice').some(i => i.nonPo && s.get('invoiceReading:' + i.confirmedReading)?.value.source === source.id),
+        'This original already produced a non-PO bill', 409);
+    const id = uid(), at = new Date().toISOString();
+    const candidate = { nonPo: true, order: null, supplier, reference: evidence.reference, source: 'Confirmed invoice reading ' + reading.id,
+        costCentre: source.costCentre, location: source.location, project: source.project, entity: 'main', currency: reading.currency.value,
+        allocations, totalMinor: amounts.totalMinor, sourceConfirmation: 'confirmed', confirmedReading: reading.id, confirmedAt: at,
+        confirmedBy: a.id, nonPoApproval: route, actor: a.id, at };
+    put(s, 'invoice', id, { ...candidate, ...invoiceEvidence(s, null, candidate, evidence) });
+    audit(s, a, 'invoice', id, { reading: reading.id, nonPo: true, ...route });
+    return get(s, 'invoice', id);
 }

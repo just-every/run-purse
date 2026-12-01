@@ -126,7 +126,7 @@ export function orders(s: State, a: Actor, op: string, b: Data, issuingGroup = f
 // An issued amendment continues the same request-line purchase. Earlier orders
 // remain immutable evidence; their invoice quantities still consume this line.
 export function discrepancies(s: State) {
-    const invoices = all(s, 'invoice').sort((a, b) => (a.entrySequence ?? 0) - (b.entrySequence ?? 0)
+    const invoices = all(s, 'invoice').filter(invoice => !invoice.nonPo).sort((a, b) => (a.entrySequence ?? 0) - (b.entrySequence ?? 0)
         || (a.at ?? '').localeCompare(b.at ?? '') || a.id.localeCompare(b.id)), orders = all(s, 'order');
     return invoices.flatMap((i, index) => (i.depositKind === 'deposit' ? [] : i.allocations).map((x: Data) => {
         const o = get(s, 'order', i.order), l = o.lines.find((l: Data) => l.id === x.line);

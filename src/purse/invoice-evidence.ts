@@ -5,7 +5,7 @@ import { initializeSupplierMatching, matchingInputs } from './supplier-identity'
 import { invoiceRisk } from './invoice-risk';
 import { audit, get, put, uid, type Actor, type Data, type State } from './types';
 
-export function invoiceEvidence(s: State, order: Data, candidate: Data, input: Data) {
+export function invoiceEvidence(s: State, order: Data | null, candidate: Data, input: Data) {
     const risk = invoiceRisk(s, order, candidate, input);
     let evidenceHash: string | null = null;
     if (['invoiceDate', 'senderEmail', 'remit', 'remitTo', 'document'].some(field => input[field] !== undefined)) {
@@ -29,7 +29,7 @@ export function storeInvoiceOriginal(s: State, a: Actor, invoice: Data, input: D
 export function checkInvoiceAttachment(s: State, a: Actor, attachment: Data) {
     const invoice = get(s, 'invoice', attachment.record);
     if (invoice.imported && !invoice.adoptedVia) return;
-    const order = get(s, 'order', invoice.order);
+    const order = invoice.nonPo ? null : get(s, 'order', invoice.order);
     const risk = invoiceRisk(s, order, invoice, { invoiceDate: invoice.invoiceDate, document: { ...attachment, base64: Buffer.from(atob(attachment.base64), 'binary').toString('base64') } });
     const existing = new Set((invoice.flags ?? []).map((f: Data) => f.code + ':' + (f.relatedInvoice ?? '') + ':' + (f.documentHash ?? '')));
     const flags = risk.flags.filter((f: Data) => f.code === 'duplicate-document' && !existing.has(f.code + ':' + (f.relatedInvoice ?? '') + ':' + (f.documentHash ?? ''))).map((f: Data) => ({ ...f, id: uid() }));

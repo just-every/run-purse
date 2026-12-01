@@ -36,7 +36,7 @@ function recordContext(s: State, record: Data, visited = new Set<Data>()): Conte
         add('projects', line.project); add('departments', line.costCentre ?? line.department); add('locations', line.location); add('entities', line.entity ?? line.entityId);
         for (const allocation of line.allocations ?? []) { add('departments', allocation.costCentre ?? allocation.department); add('projects', allocation.project); add('locations', allocation.location); }
     }
-    const references: [string, unknown][] = [['request', record.request ?? record.requestId], ['order', record.order ?? record.orderId], ['invoice', record.invoice ?? record.invoiceId], ['rfq', record.rfq], ['emailIntake', record.intake ?? record.emailIntake], ['invoiceReading', record.reading]];
+    const references: [string, unknown][] = [['request', record.request ?? record.requestId], ['order', record.order ?? record.orderId], ['invoice', record.invoice ?? record.invoiceId], ['rfq', record.rfq], ['emailIntake', record.intake ?? record.emailIntake], ['invoiceReading', record.reading], ['invoiceSource', record.nonPo === true ? record.source : undefined]];
     if (typeof record.record === 'string') {
         const candidates = record.kind ? [s.get(record.kind + ':' + record.record)] : [...s.values()].filter(row => row.id === record.record && row.value !== record);
         if (candidates.filter(Boolean).length === 1) {

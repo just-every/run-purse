@@ -182,6 +182,31 @@ All reading commands require the current owner/buyer. `invoice-source` takes `{o
 `invoice-reading-edit` takes `{id,version,changes:[{line?,field,value}]}`. `invoice-reading-confirm` takes `{id,version,reviewed:true,reason,lines:[{id,orderLine}],remit?:{bankRouting,bankAccount}}`. It requires complete exact reconciliation and current PO identity and records invoice evidence through INVOICE-003. Bank values are transient. Original/read/event state is buyer-only; originals from both current and earlier invoice doors now require owner/buyer download access. No reading grants approval or verification.
 
 
+## Native non-PO bills
+
+In Orders, the native owner can set one approval threshold per currency with
+`non-po-policy` using `{currency,version,threshold,within,above}`. Version zero
+creates the policy. The two mailboxes must belong to active native approvers.
+Amounts at the threshold route to `within`, and greater amounts route to
+`above`. Updates apply to newly confirmed bills.
+
+AP can stage a private original through `invoice-source` using
+`{nonPo:true,supplier,costCentre,location,project,document}`. Capture and read
+permissions must cover the selected business coding. The existing reading
+commands propose and correct the source fields. The confirmation command
+requires `reviewed:true` and one `{id,glAccount,class?}` per source line.
+A confirmed reading must identify the chosen supplier, carry an enabled currency
+and supported payment term, and reconcile all original amounts. A supplied due
+date must agree with that term. Confirmation records the assignment and terms.
+
+The assigned current member sees the pending bill in `data.nonPoApprovalTasks`
+on the native state route. The task exposes the coded bill summary. Original
+downloads still require scoped invoice read access. Use `approve-non-po` with
+`{invoice,version,reason}` after AP clears any risk or dispute hold. The
+assigned member must stay in scope and be independent of the confirmer. Each
+approval creates one weekly cash obligation, retaining the due and discount
+dates. Non-PO bills do not create a PO or record a payment.
+
 ## SOURCE-001 supplier RFQs
 
 Owner/buyer `rfq-create` takes `{request,revision,scope,suppliers:[id],questions:[text],deadline,reminderAt}`. Times are ISO instants with an explicit offset/UTC; deadline is within 30 days and reminder precedes it by at least an hour. Buyer POST `/api/purse/rfq/send` or `/api/purse/rfq/reissue` takes `{rfq,supplier}` and returns the current private response URL and actual outcome. Reissue revokes the old hash in the same transaction; expiry is exactly the RFQ deadline. Ordinary state never exposes tokens.
