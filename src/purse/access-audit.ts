@@ -4,6 +4,13 @@ import { all, type Actor, type Data, type State } from './types';
 export function unrestrictedAccess(s:State,a:Actor,permission:string) {
  return accessGrants(s,a).some(g=>g.permissions.includes(permission)&&!Object.keys(g.scope).length&&!Object.keys(g.roleScope??{}).length);
 }
+export function projectAuditSource(s: State, a: Actor, event: Data) {
+ if (event.action !== 'automatic-po-match') return event;
+ const invoice = s.get('invoice:' + event.record)?.value;
+ if (invoice && allowed(s, a, 'invoice.read', invoice)) return event;
+ const { reading, documentSha256, ...summary } = event;
+ return summary;
+}
 /** Resolve a historical subject before attaching its revision or policy evidence. */
 export function auditEventAllowed(s:State,a:Actor,event:Data,permission='audit.read') {
  if(event.action.startsWith('supplier-proposal'))return a.owner;

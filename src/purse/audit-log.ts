@@ -1,5 +1,5 @@
 import { projectApprovalEdit } from './approval-edit-view';
-import { auditEventAllowed } from './access-audit';
+import { auditEventAllowed, projectAuditSource } from './access-audit';
 import { allowed, requirePermission } from './access';
 import { all, can, date, get, type Actor, type Data, type State } from './types';
 function context(s: State, event: Data, a:Actor,permission:string) {
@@ -14,7 +14,7 @@ function context(s: State, event: Data, a:Actor,permission:string) {
         const policyVisible=decision&&['request','revision','decision','commitment'].flatMap(kind=>all(s,kind)).filter(record=>record.policy===decision.policy).every(record=>allowed(s,a,permission,record));
         if (decision) detail.approval = { decision: decision.id, policy: decision.policy, policyVersion: decision.policyVersion, policySnapshot: policyVisible?decision.policySnapshot ?? null:null, snapshotBasis: !policyVisible?'Whole-policy snapshot outside your audit scope':decision.policySnapshot ? 'Policy retained at decision' : 'Historical policy snapshot unavailable', delegation: decision.delegation, reason: decision.reason };
     }
-    return { ...projectApprovalEdit(s,a,event,permission), evidence: detail };
+    return { ...projectApprovalEdit(s,a,projectAuditSource(s,a,event),permission), evidence: detail };
 }
 export function auditLog(s: State, a: Actor, filters: Data = {}, permission='audit.read') {
     requirePermission(s,a,permission);

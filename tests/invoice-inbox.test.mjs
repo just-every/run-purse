@@ -320,6 +320,19 @@ test('MATCH-001 confirmed AP inbox goods bills enter cash planning once within c
     assert.equal(bill.automaticMatch.version, 1);
     assert.equal((await state(buyer)).data.cashRequirements.weeks.find(week => week.week === bill.week).billsMinor, 10200);
     assert.deepEqual((await state()).data.audit.filter(event => event.action === 'automatic-po-match').map(event => event.receipt), [finalReceipt.id]);
+    const auditRole = await cmd('access-role', { name: 'Audit without invoice sources', permissions: ['audit.read','audit.export'] });
+    const auditOnly = await h.member('audit-only@example.test', [auditRole.id]);
+    const auditPath = '?action=automatic-po-match';
+    const events = (await h.send('/api/purse/audit' + auditPath, undefined, auditOnly)).value.events;
+    assert.equal(events.length, 1);
+    assert.equal(events[0].record, clean.invoice);
+    for (const exposed of [events[0], (await state(auditOnly)).data.audit.find(event => event.id === events[0].id)]) {
+        assert.equal(exposed.documentSha256, undefined);
+        assert.equal(exposed.reading, undefined);
+    }
+    const csv = (await h.send('/api/purse/audit.csv' + auditPath, undefined, auditOnly)).value;
+    assert.match(csv, /automatic-po-match/);
+    assert.ok(!csv.includes(bill.automaticMatch.documentSha256));
     assert.equal((await h.send('/api/purse/pantry/connection', { origin: 'https://pantry.example.test', currency: 'USD',
         token: 'synthetic-test-input', generation: 0, confirmed: true }, owner)).status, 200);
     const posting = await h.send('/api/purse/pantry/preview', { invoice: clean.invoice, payableVersion: bill.version, accountId: 'test-expense' }, owner);

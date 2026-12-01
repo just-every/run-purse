@@ -3496,7 +3496,7 @@
       "executable": false
     },
     "src/purse/access-audit.ts": {
-      "sha256": "58d7c38be3e798ecf87f3066cd97e9f74f94848759da9e0e86b956f9e98497cc",
+      "sha256": "f10d821d4867e860f3adc20133050b2524569c76c9feb661671aeb9b720101ea",
       "executable": false
     },
     "src/purse/access-commands.ts": {
@@ -3508,7 +3508,7 @@
       "executable": false
     },
     "src/purse/access-projection.ts": {
-      "sha256": "fe38374a91365c8c89ed0466d76eddd52319ce5891d147e037c5a3a477cbd311",
+      "sha256": "f605dd80fe64d03b25c6c8e36012aa94f5ed5c2b1dd518037155b433d5a43581",
       "executable": false
     },
     "src/purse/access-records.ts": {
@@ -3624,7 +3624,7 @@
       "executable": false
     },
     "src/purse/audit-log.ts": {
-      "sha256": "0f047ba03c01885fb3d2a2370f12b88ef64173c4185dc18e9c41ef7f58d7712c",
+      "sha256": "485f74019836492e64eee72ae0fe2cd3cbb2a60fd980590d180d29d9686c4736",
       "executable": false
     },
     "src/purse/blanket-orders.ts": {
@@ -5960,7 +5960,7 @@
       "executable": false
     },
     "tests/invoice-inbox.test.mjs": {
-      "sha256": "b6467850d94152086333dabe176e03b1f69142b1ef03eccce6dcef798a929ade",
+      "sha256": "91ad5f96ef5d53a0ecd7ad5c5b7f4aca371fd404d8e6515961709c949e58b546",
       "executable": false
     },
     "tests/invoice-reading-fixtures.mjs": {

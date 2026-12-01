@@ -16,7 +16,7 @@ import { blanketPosition } from './blanket-orders';
 import { publicEvidence } from './invoice-status';
 import { invoiceMatchEvidence, invoiceMatchSettings } from './invoice-match-policy';
 import { coveringPolicies } from './policy-match';
-import { auditEventAllowed } from './access-audit';
+import { auditEventAllowed, projectAuditSource } from './access-audit';
 import { discrepancies, linePosition } from './orders';
 import { mayReceive, receiptDay, receiptAssignment, receiptMatch, receiptMatchingStatus, receiptVersion } from './receipt-routing';
 import { all, get, type Actor, type Data, type State } from './types';
@@ -129,7 +129,7 @@ export function scopeAuditRows(s: State, a: Actor, data: Data) {
             return canReadRecord(s, a, row.kind, { ...row.value, id: row.id });
         }
         return event.actor === a.id && event.action === 'protected-input-refused';
-    }).map(event=>projectApprovalEdit(s,a,event)).map(event => event.links ? { ...event, links: projectPurchaseLinks(data, event.links) } : event);
+    }).map(event=>projectApprovalEdit(s,a,projectAuditSource(s,a,event))).map(event => event.links ? { ...event, links: projectPurchaseLinks(data, event.links) } : event);
 }
 
 export function projectPurchaseLinks(data: Data, links: Data) {
