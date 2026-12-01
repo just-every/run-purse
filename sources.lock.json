@@ -6208,7 +6208,7 @@
       "executable": false
     },
     "tests/supplier-invoice.test.mjs": {
-      "sha256": "a9730548d9a0564228f2dabc8e0b42185be39cfa6326734cfdb85eab7192b7ba",
+      "sha256": "e9a2457ee371638f1db6a93d3906ad43cfc77337f6ea5c2cd3a7bd414b5e94c1",
       "executable": false
     },
     "tests/supplier-performance.test.mjs": {

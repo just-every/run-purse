@@ -45,7 +45,7 @@ test('Manual supplier bank review binds a known callback and independent sign-of
     assert.equal(submitted.status, 200);
     const invoice = (await h.state()).data.invoice.find(value => value.reference === pdf.values.reference);
     const instructions = await h.command('invoice-reading-instructions', { source: invoice.supplierSource }, f.buyer);
-    const field = value => ({ value, confidence: value === null ? 0 : 1, excerpt: value });
+    const field = value => ({ value, confidence: value === null ? 0 : 1, page: value === null ? null : 1, excerpt: value });
     const reading = await h.command('invoice-reading-propose', {
         source: instructions.source,
         reader: { provider: 'synthetic', model: 'synthetic', runReference: 'synthetic-bank-review-reading' },
