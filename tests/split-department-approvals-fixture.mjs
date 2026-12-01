@@ -9,7 +9,7 @@ export async function splitDepartmentApprovalsFixture(h, { enabled = true } = {}
     const engineering = await h.member(email.Engineering, ['approver']);
     const supplier = await h.command('supplier', { name: 'Austin Office Furniture', status: 'preferred', reason: 'Reviewed supplier' });
     const budget = {
-        currency: 'USD', category: 'Equipment', project: 'Office', limitMinor: 500000,
+        currency: 'USD', category: 'Equipment', project: 'Office', limitMinor: 164800,
         budgetPeriod: { from: '2026-10-01', through: '2026-12-31' }
     };
     const policies = {};
@@ -19,6 +19,10 @@ export async function splitDepartmentApprovalsFixture(h, { enabled = true } = {}
             splitDepartmentApprovals: costCentre === 'Marketing' && enabled
         });
     }
+    await h.command('policy', {
+        name: 'Legacy whole-purchase fallback', currency: 'USD', category: 'Equipment', project: 'Office',
+        approver: email.Marketing, limitMinor: 500000, budgetMinor: 5000000
+    });
     const input = {
         title: 'Austin standing desks', supplier: supplier.id, currency: 'USD', needDate: '2026-12-09',
         location: 'Austin', costCentre: 'Marketing', terms: 'Net 30',

@@ -4,6 +4,7 @@ import { currentScimAssignment } from './scim-approvals';
 import { budgetDimensionInput } from './budget-dimensions';
 import { budgetOwnerSteps } from './budget-position';
 import { departmentBudgetShares } from './budget-allocations';
+import { isSplitDepartmentPurchase } from './policy-match';
 import { correctApprovalFields, correctionFields, defaultMaterialFields } from './approver-corrections';
 import { stepAuthority, stepHolderEmail, validateStepDecision, carryApprovalDecisions } from './approval-chain-authority';
 export { carryApprovalDecisions } from './approval-chain-authority';
@@ -69,10 +70,7 @@ function internationalTravelReview(policy: Data, request: Data) {
     return policy.internationalTravelReviewer && request.purchaseType === 'travel' && request.travel?.destinations?.some((destination: Data) => destination.country !== 'US');
 }
 function usesDepartmentApprovals(policy: Data, request: Data) {
-    if (!policy.splitDepartmentApprovals || !request.lines.some((line: Data) => line.allocations?.length)) return false;
-    return new Set(request.lines.flatMap((line: Data) => line.allocations?.length
-        ? line.allocations.map((allocation: Data) => allocation.costCentre)
-        : [line.costCentre ?? request.costCentre])).size > 1;
+    return policy.splitDepartmentApprovals === true && isSplitDepartmentPurchase(request);
 }
 function splitDepartmentSteps(s: State, policy: Data, request: Data): Data[] {
     if (!usesDepartmentApprovals(policy, request)) return [];

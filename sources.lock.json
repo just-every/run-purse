@@ -92,7 +92,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "bf586a6d229bc37b812bd9929d4de51f5253ee45170231d104531e768ea1ebac",
+      "sha256": "ee0f3d48e0c5430a9eb346930f5803ff788c5560b2158706665f0bc4a5ecf0ac",
       "executable": false
     },
     "agent-surface.json": {
@@ -108,7 +108,7 @@
       "executable": false
     },
     "API.md": {
-      "sha256": "448430a93bfcd867e2cef999b7726695c38eaebd3040210ba419a4eb824fd4c6",
+      "sha256": "fd399a801ca0ff77ce22138d35e51ff28eaa916ee87b94ace92a0dfe044ed874",
       "executable": false
     },
     "base-copies.json": {
@@ -124,7 +124,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "921b747ce84b8d654d3979c4768c8fc4d6097b57b48e3a5ed2f37dff983ae0a9",
+      "sha256": "f9d5831605659dd97cd6c3dd54d4f58347c99499b397018322ac703c0f5b1b68",
       "executable": false
     },
     "DEMO.md": {
@@ -3604,7 +3604,7 @@
       "executable": false
     },
     "src/purse/approval-chain.ts": {
-      "sha256": "4efa766017c7303c94c4a4b4c2a644d2b5bd1e4880b3ed9e267424114bb8fdc0",
+      "sha256": "b280464c3d0afd2ce2df58694b5b48cff1e3ab8c1bf0c926ee46899a5e97ff8e",
       "executable": false
     },
     "src/purse/approval-edit-view.ts": {
@@ -4140,7 +4140,7 @@
       "executable": false
     },
     "src/purse/policy-match.ts": {
-      "sha256": "ecb8da3052f73fbb9c5adf540427b5c50446d5c4a850c1d26f0ef61cdf09138a",
+      "sha256": "3a634b7a8f3e90c2744e8f5f50a9ff0f26c776689d2ce0c5f770e14a58cb2628",
       "executable": false
     },
     "src/purse/procurify-lines.ts": {
@@ -6092,7 +6092,7 @@
       "executable": false
     },
     "tests/purse.test.mjs": {
-      "sha256": "59f5b460a55fd3b293e254dcf8912185370bf4e3d00b77c93ed6e2f3eb99f835",
+      "sha256": "756fd5e045a59091566b97d553daa099a041b758617398e15cf4a87ca259be5b",
       "executable": false
     },
     "tests/quote-agent.test.mjs": {
@@ -6192,7 +6192,7 @@
       "executable": false
     },
     "tests/split-department-approvals-fixture.mjs": {
-      "sha256": "c49d97775be8a434a882c3c36e995edf4e6e1972c3b638dd33ffd537934f0f91",
+      "sha256": "2e06b51c6c153cb2eb49643efef0c52e7f11a12d2da66ecf6c34914c70511e91",
       "executable": false
     },
     "tests/stockroom.test.mjs": {

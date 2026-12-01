@@ -628,8 +628,9 @@ purchases** on the dated policy matching the request header
 (`splitDepartmentApprovals: true` on the `policy` command). Configure a matching
 dated budget with an approver for every funded department in the same entity.
 The approver needs current approval permission covering the purchase. Each
-department and budget combination gets its own exact-cent step, and all open
-together before any additional approval stages. The view returns each
+department and budget combination gets its own exact-cent step and applies its
+own authority limit to that share. All shares open together before any
+additional approval stages. The view returns each
 `approvalPreview[].share` with department, amount in minor units, policy and
 policy version, plus the current approver and decision. Each decision uses the
 same exact step and attempt fields as other parallel approvals. Decision records

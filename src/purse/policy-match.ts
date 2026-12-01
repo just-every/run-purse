@@ -1,9 +1,21 @@
 import { extended, type Data } from './types';
 import { budgetCoding, budgetScopeMatches, selectBudgetPolicy } from './budget-dimensions';
+
+export function isSplitDepartmentPurchase(request: Data) {
+    if (!request.lines.some((line: Data) => line.allocations?.length)) return false;
+    const departments = request.lines.flatMap((line: Data) => line.allocations?.length
+        ? line.allocations.map((allocation: Data) => allocation.costCentre)
+        : [line.costCentre ?? request.costCentre]);
+    return new Set(departments).size > 1;
+}
+
 /** Select dated financial custody by specificity, then amount authority. Legacy
  * undated policies retain their limit order. Shared by submission and reads. */
 export function coveringPolicies(list: Data[], r: Data) {
- const candidates=list.filter(p => p.active && p.currency===r.currency && p.limitMinor>=r.totalMinor
+ const split = isSplitDepartmentPurchase(r);
+ // An opted-in dated policy supplies routing. Each selected budget checks its own share limit.
+ const candidates=list.filter(p => p.active && p.currency===r.currency
+  && (p.limitMinor>=r.totalMinor || split && p.budgetPeriod && p.splitDepartmentApprovals===true)
   && r.lines.every((line:Data)=>budgetScopeMatches(p,r,{...budgetCoding(r,line),costCentre:r.costCentre})
    && (p.project==='*'||(line.allocations??[]).every((split:Data)=>split.project===p.project))));
  const dated=candidates.filter(policy=>policy.budgetPeriod), primary=selectBudgetPolicy(dated);

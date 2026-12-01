@@ -368,7 +368,44 @@ test('Each department approves only its exact $1,648 share of a $3,296 desk requ
     const restored = await harness();
     t.after(() => restored.close());
     await importArchive(await portable(restored), archive, []);
-    const restoredRequest = (await restored.state()).data.request.find(row => row.id === request.id);
+    const restoredData = (await restored.state()).data;
+    const restoredRequest = restoredData.request.find(row => row.id === request.id);
     assert.deepEqual(restoredRequest.approvalRoute, approved.approvalRoute);
     assert.deepEqual(restoredRequest.approvalPreview, approved.approvalPreview);
+    assert.equal(restoredData.policy.find(row => row.id === policies.Marketing.id).splitDepartmentApprovals, true);
+    assert.deepEqual(restoredData.decision.filter(row => row.request === request.id).map(row => row.share).sort((a, b) => a.department.localeCompare(b.department)),
+        approved.approvalRoute.map(step => step.share).sort((a, b) => a.department.localeCompare(b.department)));
+    const restoredLog = await restored.send('/api/purse/audit' + query, undefined, restored.owner);
+    assert.equal(restoredLog.status, 200);
+    assert.deepEqual(restoredLog.value.events.map(event => event.share), log.value.events.map(event => event.share));
+});
+
+test('An enabled department route refuses insufficient share authority and budgets in another entity', async t => {
+    const h = await harness();
+    t.after(() => h.close());
+    const { splitDepartmentApprovalsFixture } = await import('./split-department-approvals-fixture.mjs');
+    const { requester, engineering, email, policies, input } = await splitDepartmentApprovalsFixture(h);
+    const { command, state } = h;
+    const request = await command('request', input, requester);
+    const submit = { id: request.id, revision: request.revision };
+    await command('policy', { ...policies.Engineering, limitMinor: 164799 });
+    assert.match((await command('submit', submit, requester, 409)).error, /share exceeds its policy approval limit/);
+
+    const entity = await command('entity', { version: 0, legalName: 'Austin Research LLC', billTo: '21 Billing Road, Austin TX',
+        shipTo: '21 Receiving Road, Austin TX', prefix: 'AUSTIN', country: 'US', currency: 'USD', active: true });
+    const { id: engineeringPolicy, ...fields } = policies.Engineering;
+    await command('policy', { ...fields, entity: entity.id });
+    await command('policy', { ...policies.Engineering, active: false });
+    assert.match((await command('submit', submit, requester, 409)).error, /No dated budget covers an allocation/);
+    const afterRefusal = (await state()).data;
+    assert.equal(afterRefusal.request.find(row => row.id === request.id).status, 'draft');
+    assert.ok(!afterRefusal.commitment.some(row => row.request === request.id));
+
+    await command('policy', { ...fields, id: engineeringPolicy });
+    const pending = await command('submit', submit, requester);
+    await command('member', { email: email.Engineering, name: 'Engineering approver', active: true,
+        grants: [{ role: 'approver', scope: { entities: [entity.id] } }] });
+    assert.ok(!(await state(engineering)).data.request.some(row => row.id === request.id));
+    await command('decision', { ...submit, approvalAttempt: pending.approvalAttempt, chainStep: pending.approvalRoute[1].id,
+        decision: 'approved', reason: 'Attempted decision outside the granted entity' }, engineering, 403);
 });
