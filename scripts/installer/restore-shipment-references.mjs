@@ -9,6 +9,9 @@ export function validateShipmentReferences(all, get, check) {
         check(entry.erasure ? entry.trackingNumber === 'Personal data erased' : typeof entry.trackingNumber === 'string' && /^[A-Za-z0-9][A-Za-z0-9-]{5,79}$/.test(entry.trackingNumber), 'shipment_number');
         if (entry.advanceNotice === true) {
             check(entry.id !== response.id && ['accept', 'change'].includes(response.decision) && send.acknowledgment?.revision === entry.revision && send.acknowledgment.pdfSha256 === send.pdf.sha256 && entry.correctionOf === null, 'shipment_notice_binding');
+            const recordedAt = typeof entry.at === 'string' ? Date.parse(entry.at) : NaN;
+            check(recordedAt >= Date.parse(response.at) && recordedAt < Date.parse(send.expiresAt)
+                && (!send.revokedAt || recordedAt <= Date.parse(send.revokedAt)), 'shipment_notice_time');
             check(typeof entry.expectedArrival === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(entry.expectedArrival) && Number.isFinite(Date.parse(entry.expectedArrival)) && new Date(entry.expectedArrival).toISOString().slice(0, 10) === entry.expectedArrival, 'shipment_notice_arrival');
             check(Array.isArray(entry.lines) && entry.lines.length > 0 && new Set(entry.lines.map(line => line?.line)).size === entry.lines.length && entry.lines.every(line => {
                 const approved = order.lines.find(approved => approved.id === line?.line);

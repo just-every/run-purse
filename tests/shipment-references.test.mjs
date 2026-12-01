@@ -70,6 +70,8 @@ test('A supplier reports a partial package after acknowledgment without changing
     assert.deepEqual(financial(recorded), original);
     assert.equal(h.messages.length, mailCount);
     assert.equal(validatePurchasingArchive(recorded), true);
+    await unchangedRefusal(h, () => f.respond(json, { origin: 'https://synthetic-purse-6607.test' }), 403);
+    assert.equal((await h.send('/api/purse/order-send/' + f.order.id, undefined, f.outsider)).status, 403);
     assert.equal((await h.send('/api/purse/order-send/' + f.order.id + '/revoke', {}, f.buyer)).status, 200);
     await unchangedRefusal(h, submit, 410);
 });
@@ -121,14 +123,26 @@ test('Shipment history survives archive and erasure while expired, withdrawn, su
     const h = await harness(); t.after(() => h.close()); const f = await shipmentFixture(h);
     assert.equal((await f.send()).status,200); assert.equal((await f.respond()).status,200);
     const first = (await f.references())[0];
-    assert.equal((await f.respond(f.input({version:1,shipment:{carrier:'DHL',trackingNumber:'synthetic-purse-6612',correctionOf:first.id,reason:'Replacement tracking label'}}))).status,200);
     const notice = { decision: 'shipment-notice', revision: 1, carrier: 'FedEx', trackingNumber: 'synthetic-purse-6615', expectedArrival: '2026-11-10', lines: [{ line: f.order.lines[0].id, quantity: '0.5' }] };
     assert.equal((await f.respond(notice)).status, 200);
+    const correction = await f.respond(f.input({ version: 1, shipment: {
+        carrier: notice.carrier, trackingNumber: notice.trackingNumber, correctionOf: first.id, reason: 'Replacement tracking label',
+    } }));
+    assert.equal(correction.status, 200, await correction.text());
+    const original = await rows(h);
+    const recordedNotice = (await f.references()).find(entry => entry.advanceNotice);
+    const noticeEvidence = row => row.kind === 'shipmentReference' && row.id === recordedNotice.id
+        || row.kind === 'audit' && JSON.parse(row.value).shipmentReference === recordedNotice.id;
+    const expiredNotice = original.map(row => noticeEvidence(row)
+        ? { ...row, value: JSON.stringify({ ...JSON.parse(row.value), at: '9999-01-01T00:00:00.000Z' }) } : row);
+    assert.throws(() => validatePurchasingArchive(expiredNotice), error => error.code === 'purse_shipment_notice_time');
     const archive = join(h.dir,'shipment-history.rer');
     await exportArchive(await createPortability({db:h.db,buckets:{ORIGINALS:h.originals},policy:portability}),archive,[]);
     const restored = await harness({empty:true}); t.after(() => restored.close());
     await importArchive(await createPortability({db:restored.db,buckets:{ORIGINALS:restored.originals},policy:portability}),archive,[]);
-    assert.deepEqual((await rows(restored)).filter(row=>row.kind==='shipmentReference'),(await rows(h)).filter(row=>row.kind==='shipmentReference'));
+    const restoredRows = await rows(restored);
+    assert.deepEqual(restoredRows.filter(row => row.kind === 'shipmentReference' || noticeEvidence(row)),
+        original.filter(row => row.kind === 'shipmentReference' || noticeEvidence(row)));
     const restoredUrl = new URL(f.link()); restoredUrl.host = new URL(restored.origin).host;
     assert.equal((await fetch(restoredUrl)).status,410); assert.equal((await fetch(restoredUrl,{method:'POST',headers:{origin:restored.origin,'content-type':'application/json'},body:JSON.stringify(f.input({version:2}))})).status,410);
     assert.equal((await restored.db.prepare('SELECT count(*) AS n FROM p_order_send_links').first()).n,0);
@@ -148,12 +162,12 @@ test('Shipment history survives archive and erasure while expired, withdrawn, su
     const preview = await h.send('/api/purse/erasure/preview',{kind:'contact',id:f.supplier.id,email:shipmentAddress(6603),revision:inventory.value.revision},h.owner); assert.equal(preview.status,200,JSON.stringify(preview.value));
     assert.ok(preview.value.fields.some(field=>field.kind==='shipmentReference'&&field.path.includes('trackingNumber')));
     const erased = await h.send('/api/purse/erasure/execute',{...preview.value.subject,revision:preview.value.revision,review:preview.value.review,fingerprint:preview.value.fingerprint,consent:true},h.owner); assert.equal(erased.status,200,JSON.stringify(erased.value));
-    const anonymous = await rows(h); for (const value of ['synthetic-purse-6604','synthetic-purse-6605','synthetic-purse-6612','synthetic-purse-6615',shipmentAddress(6603),'Replacement tracking label']) assert.ok(!JSON.stringify(anonymous).includes(value),value);
-    const history = (await h.state()).data.order.find(order=>order.id===f.order.id).shipmentReferences; assert.equal(history.length,3); assert.ok(history.every(entry=>entry.erasure&&entry.trackingNumber==='Personal data erased')); assert.equal(history[1].correctionOf,first.id);
-    assert.equal(history[2].lines[0].q, 500);
+    const anonymous = await rows(h); for (const value of ['synthetic-purse-6604','synthetic-purse-6605',notice.trackingNumber,shipmentAddress(6603),'Replacement tracking label']) assert.ok(!JSON.stringify(anonymous).includes(value),value);
+    const history = (await h.state()).data.order.find(order=>order.id===f.order.id).shipmentReferences; assert.equal(history.length,3); assert.ok(history.every(entry=>entry.erasure&&entry.trackingNumber==='Personal data erased')); assert.equal(history[2].correctionOf,first.id);
+    assert.equal(history[1].lines[0].q, 500);
     assert.equal(validatePurchasingArchive(anonymous),true);
     const erasedExport = await h.send('/api/purse/audit.csv?subject='+f.order.id,undefined,h.owner); assert.equal(erasedExport.status,200);
-    for(const value of ['synthetic-purse-6605','synthetic-purse-6612','Replacement tracking label']) assert.ok(!erasedExport.value.includes(value));
+    for(const value of ['synthetic-purse-6605',notice.trackingNumber,'Replacement tracking label']) assert.ok(!erasedExport.value.includes(value));
     await unchangedRefusal(h, () => f.respond(f.input({version:2})),410);
     await unchangedRefusal(h, () => f.respond(notice), 410);
     const erasedArchive = join(h.dir,'anonymous-shipments.rer'); await exportArchive(await createPortability({db:h.db,buckets:{ORIGINALS:h.originals},policy:portability}),erasedArchive,[]);

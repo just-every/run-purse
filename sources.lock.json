@@ -1144,7 +1144,7 @@
       "executable": false
     },
     "scripts/installer/restore-shipment-references.mjs": {
-      "sha256": "f2d8a468df43b8bd90734c7bb5986b98052054a6f867171619c2ca3686428c0c",
+      "sha256": "459c82abbae5b47b61ebccbe097ae7dc17c189ce5ea91c1c2f07304c688840c5",
       "executable": false
     },
     "scripts/installer/restore-supplier-credits.mjs": {
@@ -4432,7 +4432,7 @@
       "executable": false
     },
     "src/purse/shipment-references.ts": {
-      "sha256": "a18e8c9dc96e2a24920bbff5224638b464edf87cac1d02cbf0346cc5bd5147cc",
+      "sha256": "a34d200b90f9559b23c3187a92aa56c8f57ee42c4500581902943d46dbb9cf6b",
       "executable": false
     },
     "src/purse/spend-question-parser.ts": {
@@ -5724,7 +5724,7 @@
       "executable": false
     },
     "tests/browser-shipment-references.mjs": {
-      "sha256": "f4d11aae8a19c7301a89daeba7ab0f86388a3a40e3bb7b45d767126793240498",
+      "sha256": "5476b30719c1a24fd0c4461eed75a6805c1a354c5a08813c1d7e0c200880fce3",
       "executable": false
     },
     "tests/browser-spend-questions.mjs": {
@@ -6176,7 +6176,7 @@
       "executable": false
     },
     "tests/shipment-references.test.mjs": {
-      "sha256": "209d2c6effe83f31dff9000fa9a62d4d4d0b26ced80504fde5b2a76061ae9aa2",
+      "sha256": "8ce2e1b089c4e7b17d8838fe02b206fc00fba499b79bbdf5b0387e82bf3fef3b",
       "executable": false
     },
     "tests/spend-question-fixture.mjs": {

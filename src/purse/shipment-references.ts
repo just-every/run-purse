@@ -41,7 +41,7 @@ export function prepareShipmentReference(state: State, order: Data, event: Data,
     const corrected = correctionOf && history.find(entry => entry.id === correctionOf);
     requireThat(!correctionOf || corrected && !corrected.erasure && !corrected.advanceNotice && corrected.send === event.id
         && !history.some(entry => entry.correctionOf === correctionOf), 'Choose a current reference from this exact order and send', 409);
-    const active = history.filter(entry => !entry.erasure && !history.some(next => next.correctionOf === entry.id));
+    const active = history.filter(entry => !entry.advanceNotice && !entry.erasure && !history.some(next => next.correctionOf === entry.id));
     requireThat(!active.some(entry => samePackage(entry, input)), 'This shipment reference is already recorded', 409);
     return { id: response.id, order: order.id, request: order.request, send: event.id, revision: event.revision,
         response: response.id, version: history.length + 1, carrier: input.carrier, trackingNumber: input.trackingNumber,
