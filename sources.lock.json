@@ -4512,7 +4512,7 @@
       "executable": false
     },
     "src/purse/search.ts": {
-      "sha256": "14f83589f4e0844ea01e51651366e4bcf8211aec733dfbf906514d16958bfa81",
+      "sha256": "8e6ff77eca9b4051ac0529bbace7f2fb100a8fbf1f69b37d6d15b289bb89a963",
       "executable": false
     },
     "src/purse/service-orders.ts": {
@@ -6328,7 +6328,7 @@
       "executable": false
     },
     "tests/search.test.mjs": {
-      "sha256": "7f7b8453a47d4b35006e9aff100c04cd36e205963a6c3b2c285756965b03df82",
+      "sha256": "8fd0ea7a2507b286a75a4b28add1c0a55fe02fa8db3bc28b8f1d9ed2d7180e21",
       "executable": false
     },
     "tests/shipment-references-fixture.mjs": {

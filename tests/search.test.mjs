@@ -47,4 +47,8 @@ test('scoped search lists only purchases whose every line, split allocation and 
 test('SEARCH-001 complete archive restore preserves source-bound search and rebuilds full-text lookup before readiness',async t=>{
  const h=await harness();t.after(()=>h.close());const f=await searchPurchasing(h),archive=join(h.dir,'search.rer'),service=await createPortability({db:h.db,buckets:{ORIGINALS:h.originals},policy:portability});await exportArchive(service,archive,[]);
  const restored=await harness({empty:true});t.after(()=>restored.close());const target=await createPortability({db:restored.db,buckets:{ORIGINALS:restored.originals},policy:portability});await importArchive(target,archive,[]);const boot=await restored.send('/auth/bootstrap',{token:'synthetic-local-test-bootstrap-token-0123456789',displayName:'Restored owner'});assert.equal(boot.status,303);const ready=await restored.send('/api/purse/search/meta',undefined,boot.cookie);assert.equal(ready.status,200);const found=await restored.send('/api/purse/search?'+new URLSearchParams({q:pdfPhrase}),undefined,boot.cookie);assert.equal(found.status,200);assert.ok(found.value.results.some(row=>row.kind==='invoiceReading'&&row.id===f.reading.id));assert.equal((await restored.send('/api/purse/search?'+new URLSearchParams({q:bankNumber}),undefined,boot.cookie)).value.total,0);
+ const outsidePage = new URLSearchParams({kind:'invoiceReading', id:f.reading.id, limit:'1', offset:'1'});
+ const beyond = await restored.send('/api/purse/search?' + outsidePage, undefined, boot.cookie);
+ assert.equal(beyond.status, 200);
+ assert.deepEqual(beyond.value, {results:[], total:1, limit:1, offset:1});
 });
