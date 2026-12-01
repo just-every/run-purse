@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {harness} from './purse-harness.mjs'
 import {splitCodingFixture} from './split-coding-fixture.mjs'
+import {validatePurchasingArchive} from '../scripts/installer/restore-validation.mjs'
 
 test('REPORT-001 scoped HTTP dashboards filter source rows, preserve cents/currencies and distinguish reservations, issued commitments and invoice evidence',async t=>{
  const h=await harness();t.after(()=>h.close());const cmd=h.command;
@@ -26,7 +27,8 @@ test('REPORT-001 scoped HTTP dashboards filter source rows, preserve cents/curre
  const invoice=await cmd('invoice',{order:o.id,reference:'CS-2042',source:'Supplier original',allocations:[{line:o.lines[1].id,quantity:'2',amountMinor:2100}]});
  dashboard=await report('?supplier='+supplier.id);const actual=dashboard.rows.find(row=>row.invoice===invoice.id);assert.equal(actual.amountMinor,2100);assert.equal(actual.exception,true);assert.equal(actual.reference,'CS-2042');
  const actualDay=invoice.at.slice(0,10);assert.equal((await report('?from='+actualDay+'&through='+actualDay)).totals.find(t=>t.currency==='USD').actualMinor,2100);
- assert.equal((await report('?from=2026-12-01')).rows.length,0);
+ const afterLastSource=new Date(Math.max(Date.parse(actualDay),Date.parse(draft.needDate))+86_400_000).toISOString().slice(0,10);
+ assert.equal((await report('?from='+afterLastSource)).rows.length,0);
  const own=await report('',requester);assert.ok(own.rows.every(row=>row.request===r.id));assert.ok(!JSON.stringify(own).includes(cad.id));assert.equal((await report('?department=IT',requester)).rows.length,0);
  for(const dimension of ['department','project','location','supplier','category']){const grouped=await report('?groupBy='+dimension);for(const group of grouped.groups)for(const kind of ['reserved','committed','actual'])assert.equal(group[kind+'Minor'],group.rows.filter(row=>row.kind===kind).reduce((n,row)=>n+row.amountMinor,0));}
  const renewalDraft={...draft,title:'Amendment authority',freightMinor:0,lines:[draft.lines[1]]};
@@ -198,7 +200,25 @@ test('CODING-001 native HTTP preserves exact amount, quantity and equal splits a
  const copy=await h.command('request-again',{kind:'request',id:explicit.id,...review,attachments:[]},requester);
  assert.deepEqual(amounts(copy),exact);
 
+ // A permitted buyer quantity and price edit preserves the quantity ratio.
+ await h.command('submit',{id:quarter.id,revision:quarter.revision},requester);
+ await h.command('decision',{id:quarter.id,revision:quarter.revision,decision:'approved',reason:'Reviewed quantity split'},approver);
+ const revised=await h.command('convert',{id:quarter.id,revision:quarter.revision,conversionEdits:{
+  lines:[{id:quarter.lines[0].id,quantity:'2',unitMinor:50000}],reason:'Two packs at the same total',
+ }});
+ assert.deepEqual(amounts(revised),[50000,25000,25000]);
+ assert.deepEqual(revised.lines[0].allocations.map(part=>part.quantityMilli),[1000,500,500]);
+
  // Four half-up shares cannot all round up when the line contains two cents.
  const tiny=await create([...allocations('equal'),allocations('equal')[0]],{unitAmount:'0.02'});
  assert.deepEqual(amounts(tiny),[0,0,1,1]);
+
+ const archive=(await h.db.prepare('SELECT * FROM p_records').all()).results;
+ assert.equal(validatePurchasingArchive(archive),true);
+ const archived=archive.find(row=>row.kind==='request'&&row.id===equal.id);
+ const corrupted=JSON.parse(archived.value);
+ const [first,second]=corrupted.lines[0].allocations;
+ first.amountMinor--;second.amountMinor++;
+ archived.value=JSON.stringify(corrupted);
+ assert.throws(()=>validatePurchasingArchive(archive),/intake_split_amounts/);
 });

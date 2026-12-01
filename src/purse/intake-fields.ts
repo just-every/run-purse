@@ -95,16 +95,20 @@ export function splitValues(s: State, input: unknown, line?: SplitLine) {
     const coding = input.map((part: Data) => {
         requireThat(business.costCentres.includes(part.costCentre) && business.projects.includes(part.project), 'Split coding is inactive or unknown');
         if (part.location !== undefined) requireThat(business.locations.includes(part.location), 'Split location is inactive or unknown');
-        return { costCentre: part.costCentre, project: part.project,
+        return {
             ...(part.location !== undefined ? { location: part.location } : {}),
             ...(part.glAccount !== undefined ? { glAccount: text(part.glAccount, 'Split GL account', 200) } : {}) };
     });
     const { remaining, shares, amounts } = splitCalculation(input, method, line);
     const expected = method === 'percentage' ? '100%' : method === 'quantity' ? 'the line quantity' : 'the line amount';
     requireThat(remaining === 0, `Split shares must total ${expected} (${splitBalanceText(method, remaining)})`);
-    return coding.map((part, index) => ({ ...part, amountMinor: amounts[index] ?? 0,
+    return coding.map((fields, index) => ({
+        costCentre: input[index].costCentre, project: input[index].project,
         ...(method === 'percentage' ? { basisPoints: shares[index] } : { method }),
-        ...(method === 'quantity' ? { quantityMilli: shares[index] } : {}) }));
+        amountMinor: amounts[index] ?? 0,
+        ...(method === 'quantity' ? { quantityMilli: shares[index] } : {}),
+        ...fields,
+    }));
 }
 
 /** Reprice a saved split for a current catalogue price or a buyer conversion. */
@@ -113,8 +117,7 @@ export function repriceSplitValues(s: State, source: Data, line: SplitLine) {
     if (!parts.length) return [];
     const method = splitMethod(parts[0]);
     if (method === 'amount' && source.totalMinor !== line.totalMinor) {
-        const weights = parts.map(part => source.totalMinor > 0 ? part.amountMinor : 1);
-        const amounts = splitAmounts(line.totalMinor, weights);
+        const amounts = splitAmounts(line.totalMinor, parts.map(part => part.amountMinor));
         parts = parts.map((part, index) => ({ ...part, amountMinor: amounts[index] }));
     }
     if (method === 'quantity' && source.q !== line.q) {

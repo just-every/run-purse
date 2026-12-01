@@ -64,7 +64,8 @@ export async function splitCodingJourney({h,context,width,evidence}) {
  const positions=reports.getByRole('region',{name:'Dated financial budget positions',exact:true});
  for(const [index,policy] of policies.entries()) {
   const row=positions.getByRole('row').filter({hasText:policy.name});
-  await row.getByRole('cell',{name:index===0?'$333.34':'$333.33',exact:true}).waitFor();
+  const reserved=row.locator('td[data-label="Reserved"]');
+  await reserved.filter({hasText:index===0?/^\$333\.34$/:/^\$333\.33$/}).waitFor();
  }
  await positions.screenshot({path:join(evidence,`CODING-001-${width}-reserved.png`)});
  console.log('CODING-001 request split and budget reservations passed at '+width);

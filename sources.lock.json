@@ -996,7 +996,7 @@
       "executable": false
     },
     "scripts/installer/restore-conversion-variance.mjs": {
-      "sha256": "b8d71f9ee1b4b7a5841062ba2232197298a2b07901f093335ed34144e16893c7",
+      "sha256": "717542458f8ab4bbea5fb7953a7b5046024729bf6c914e3715176b1c44a6d7bc",
       "executable": false
     },
     "scripts/installer/restore-cross-team-reviews.mjs": {
@@ -1024,7 +1024,7 @@
       "executable": false
     },
     "scripts/installer/restore-intake.mjs": {
-      "sha256": "b7773cdbc87fc7bd11f479bd16daea798d3d1f7f2eadd4be77abb9eb6ff4da60",
+      "sha256": "6ea84e3fd46ae7f57c7386a52477884eedbd33862c687c53f7dea60c236944a8",
       "executable": false
     },
     "scripts/installer/restore-invoice-evidence.mjs": {
@@ -3864,7 +3864,7 @@
       "executable": false
     },
     "src/purse/intake-fields.ts": {
-      "sha256": "92dce28a471dbfb153667e367471fc74fb24def270c9b839af71241b93a0ff18",
+      "sha256": "385db1883834ceb47addbf235bc4b2cf5aad26ef8390ae3df7c7da3e5e79b546",
       "executable": false
     },
     "src/purse/intake-forms.ts": {
@@ -4452,7 +4452,7 @@
       "executable": false
     },
     "src/purse/split-amounts.mjs": {
-      "sha256": "fbd2b0703c57deac91b8c6e901bcd7974b5afc8f76dcf2d2652624a8fd84972e",
+      "sha256": "39ff2c6f0eb6c612b7fed6facab2b9902331bd71fb636c824e4d3f875f62ef67",
       "executable": false
     },
     "src/purse/stockroom.ts": {
@@ -5744,7 +5744,7 @@
       "executable": false
     },
     "tests/browser-split-coding.mjs": {
-      "sha256": "ee9dc08d2fc7217824c091e3c47e8bcaeeedcb34402374f09d053f983a9bd2b3",
+      "sha256": "8e3ecf5f9c2d5fa9bca88d7f6b268051da8360e2ec3d73eeccd3ead3aced2b64",
       "executable": false
     },
     "tests/browser-stockroom.mjs": {
@@ -6196,7 +6196,7 @@
       "executable": false
     },
     "tests/spend-report.test.mjs": {
-      "sha256": "b985681c6fc76aa77eb1606b87506370519b7e086b08dc616ca8cd61e132d1a3",
+      "sha256": "5b8590941cd7bf7214f02aa8f6c36c86e5317fcfca85ec24b2d9d5cb7f7456bd",
       "executable": false
     },
     "tests/split-coding-fixture.mjs": {

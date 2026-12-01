@@ -6,8 +6,9 @@ export function validateIntake(all,get,check) {
  const fields=list=>Array.isArray(list)&&list.length<=30&&new Set(list.map(f=>f.id)).size===list.length&&list.every((f,index)=>/^[a-z][a-z0-9_]*$/.test(f.id)&&typeof f.label==='string'&&!containsProtectedInput({field:f.id})&&!containsProtectedInput({field:f.label})&&['text','choice','number','date','boolean'].includes(f.type)&&typeof f.active==='boolean'&&Array.isArray(f.options)&&(f.inactiveOptions===undefined||Array.isArray(f.inactiveOptions)&&f.inactiveOptions.every(value=>f.options.includes(value)))&&(!f.when||list.slice(0,index).some(prior=>prior.id===f.when.field&&prior.type==='choice'&&prior.options.includes(f.when.equals))));
  const shares=(list,line)=>{
   check(Array.isArray(list)&&list.length<=20,'intake_splits');if(!list.length)return;
-  const method=list[0].method??'percentage';
-  check(['percentage','amount','quantity','equal'].includes(method)&&list.every(x=>typeof x.costCentre==='string'&&typeof x.project==='string'&&(x.method??'percentage')===method),'intake_split_coding');
+  const methodOf=part=>part.method===undefined?'percentage':part.method;
+  const method=methodOf(list[0]);
+  check(['percentage','amount','quantity','equal'].includes(method)&&list.every(x=>typeof x.costCentre==='string'&&typeof x.project==='string'&&methodOf(x)===method),'intake_split_coding');
   if(method==='percentage'){
    check(list.every(x=>Number.isInteger(x.basisPoints)&&x.basisPoints>0)&&list.reduce((n,x)=>n+x.basisPoints,0)===10000,'intake_split_shares');
   }else check(line,'intake_split_line');
