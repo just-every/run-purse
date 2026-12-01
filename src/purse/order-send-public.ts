@@ -1,8 +1,8 @@
 import { shipmentHistory } from './shipment-references';
 import { notificationInserts } from './notifications';
 import type { Bindings } from '../auth.server';
-import { currentOrderSender, recordOrderResponse } from './order-response';
-import { supplierResponseForm } from './order-response-public';
+import { currentOrderSender, recordAdvanceShipmentNotice, recordOrderResponse } from './order-response';
+import { advanceShipmentForm, supplierResponseForm } from './order-response-public';
 import { poHtml } from './po-content';
 import { orderBytes } from './order-send-document';
 import { hashOrderToken, insertOrderSendRecord, liveOrderLink } from './order-send';
@@ -25,6 +25,13 @@ async function acknowledgmentInput(request: Request) {
     if (request.headers.get('content-type')?.startsWith('application/json')) { try { return JSON.parse(body); } catch { requireThat(false, 'Invalid acknowledgment JSON'); } }
     requireThat(request.headers.get('content-type')?.startsWith('application/x-www-form-urlencoded'), 'Use the acknowledgment form or JSON');
     const form = new URLSearchParams(body);
+    if (form.get('decision') === 'shipment-notice') {
+        return {
+            decision: 'shipment-notice', revision: Number(form.get('revision')), carrier: form.get('carrier'),
+            trackingNumber: form.get('trackingNumber'), expectedArrival: form.get('expectedArrival'),
+            lines: form.getAll('line').map(line => ({ line, quantity: form.get('shipped:' + line) })).filter(input => input.quantity),
+        };
+    }
     return { revision: Number(form.get('revision')), name: form.get('name'), consent: form.get('consent') === 'yes', decision: form.get('decision'), version: Number(form.get('version')), promisedDate: form.get('promisedDate'), note: form.get('note'), ...(['carrier','trackingNumber','correctionOf','shipmentReason'].some(field => form.get(field)) ? { shipment: { carrier: form.get('carrier'), trackingNumber: form.get('trackingNumber'), correctionOf: form.get('correctionOf'), reason: form.get('shipmentReason') } } : {}), lines: form.getAll('line').map(line => ({ line, quantity: form.get('quantity:' + line), unitAmount: form.get('price:' + line) })) };
 }
 export async function supplierOrderChange(request: Request, env: Bindings, token: string, resource?: string, fileIndex?: string) {
@@ -47,10 +54,15 @@ export async function supplierOrderChange(request: Request, env: Bindings, token
             return new Response(orderBytes(file.base64), { headers: { ...headers, 'content-type': 'application/pdf', 'content-disposition': `attachment; filename="${file.name.replace(/[^a-zA-Z0-9._-]/g, '_')}"` } });
         }
         const content = { ...event.content, attachments: [] }, html = poHtml(content), face = html.slice(html.indexOf('<body>') + 6, html.lastIndexOf('</body>'));
-        return page(`<h1>${escape(event.changeLabel)} · approved revision ${event.revision}</h1><p>This private link grants access only to this exact order. It expires ${escape(event.expiresAt)}. Acknowledgment records the link holder's stated name; it does not verify their identity or change this purchase.</p><p><a href="${escape(new URL(request.url).pathname)}/pdf">${event.mode === 'initial' ? 'Download exact purchase-order PDF' : 'Download exact change-order PDF'}</a></p>${event.content.attachments.map((file: Data, index: number) => `<p><a href="${escape(new URL(request.url).pathname)}/original/${index}">Download original: ${escape(file.name)}</a></p>`).join('')}${face}${event.acknowledgment && event.invoiceSubmission===true ? `<p><a href="${escape(new URL(request.url).pathname)}/invoices">Submit an invoice</a></p>` : ''}${event.mode === 'initial' ? supplierResponseForm(event, get(state, 'order', event.order), shipmentHistory(state, event.order)) : event.acknowledgment ? `<section><h2>Revision ${event.revision} acknowledged</h2><p>${escape(event.acknowledgment.name)} · ${escape(event.acknowledgment.at)}</p></section>` : `<section><h2>Acknowledge this exact revision</h2><form method="post"><input type="hidden" name="revision" value="${event.revision}"><input type="hidden" name="decision" value="acknowledge"><label>Your name<input name="name" required maxlength="200" autocomplete="name"></label><label><input type="checkbox" name="consent" value="yes" required> I acknowledge ${escape(event.changeLabel)}, ${escape(event.number)}, approved revision ${event.revision}, including its attached terms.</label><button>Acknowledge revision ${event.revision}</button></form><p>To request a change or reject the order, contact the buyer. This acknowledgment form cannot record proposed commercial changes.</p></section>`}`);
+        const order = get(state, 'order', event.order);
+        return page(`<h1>${escape(event.changeLabel)} · approved revision ${event.revision}</h1><p>This private link grants access only to this exact order. It expires ${escape(event.expiresAt)}. Acknowledgment records the link holder's stated name; it does not verify their identity or change this purchase.</p><p><a href="${escape(new URL(request.url).pathname)}/pdf">${event.mode === 'initial' ? 'Download exact purchase-order PDF' : 'Download exact change-order PDF'}</a></p>${event.content.attachments.map((file: Data, index: number) => `<p><a href="${escape(new URL(request.url).pathname)}/original/${index}">Download original: ${escape(file.name)}</a></p>`).join('')}${face}${event.acknowledgment && event.invoiceSubmission===true ? `<p><a href="${escape(new URL(request.url).pathname)}/invoices">Submit an invoice</a></p>` : ''}${event.mode === 'initial' ? advanceShipmentForm(event, order) + supplierResponseForm(event, order, shipmentHistory(state, event.order)) : event.acknowledgment ? `<section><h2>Revision ${event.revision} acknowledged</h2><p>${escape(event.acknowledgment.name)} · ${escape(event.acknowledgment.at)}</p></section>` : `<section><h2>Acknowledge this exact revision</h2><form method="post"><input type="hidden" name="revision" value="${event.revision}"><input type="hidden" name="decision" value="acknowledge"><label>Your name<input name="name" required maxlength="200" autocomplete="name"></label><label><input type="checkbox" name="consent" value="yes" required> I acknowledge ${escape(event.changeLabel)}, ${escape(event.number)}, approved revision ${event.revision}, including its attached terms.</label><button>Acknowledge revision ${event.revision}</button></form><p>To request a change or reject the order, contact the buyer. This acknowledgment form cannot record proposed commercial changes.</p></section>`}`);
     }
     const body = await acknowledgmentInput(request);
     requireThat(body && typeof body === 'object' && !Array.isArray(body), 'Supplier response object required');
+    if (body.decision === 'shipment-notice') {
+        const shipment = await recordAdvanceShipmentNotice(env, state, revision, event, hash, body);
+        return page(`<h1>Shipment notice recorded</h1><p>${escape(event.number)} · approved revision ${event.revision} · ${escape(shipment.carrier)} · ${escape(shipment.trackingNumber)} · Expected arrival ${escape(shipment.expectedArrival)} · Supplier-reported</p><p><a href="${escape(new URL(request.url).pathname)}#shipment-notice">Return to the purchase order</a></p>`);
+    }
     if (event.mode === 'initial') {
         const response = await recordOrderResponse(env, state, revision, event, hash, body);
         const reference = response.shipment;

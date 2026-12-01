@@ -1,8 +1,10 @@
-import { Details, when, type D } from './shared';
+import { calendarDay, Details, when, type D } from './shared';
 
-export function ShipmentReferences({ entries }: { entries: D[] }) {
+export function ShipmentReferences({ entries, lines }: { entries: D[]; lines: D[] }) {
     const active = entries.filter(entry => !entries.some(next => next.correctionOf === entry.id));
-    const reference = (entry: D) => <>{entry.erasure ? 'Shipment reference withdrawn by personal-data erasure' : <>{entry.carrier} · {entry.trackingNumber}</>} · Supplier-reported · Carrier status unknown · Approved revision {entry.revision} · {when(entry.at)}</>;
+    const reference = (entry: D) => <>{entry.advanceNotice && <>Advance shipment notice · </>}{entry.erasure ? 'Shipment reference withdrawn by personal-data erasure' : <>{entry.carrier} · {entry.trackingNumber}</>} · Supplier-reported · Carrier status unknown · Approved revision {entry.revision} · {when(entry.at)}
+        {entry.advanceNotice && <><div>Expected arrival {calendarDay(entry.expectedArrival)}</div><ul>{entry.lines.map((shipped: D) => <li key={shipped.line}>{lines.find(line => line.id === shipped.line)?.description} · {shipped.quantity} shipped</li>)}</ul></>}
+    </>;
     return <section aria-label="Supplier shipment references"><h4>Supplier shipment references</h4>
         <p>These references do not confirm delivery or record receiving. Purchasing terms and receipt prompts are unchanged.</p>
         {active.length ? <ul className="ruled-list">{active.map(entry => <li key={entry.id}>{reference(entry)}</li>)}</ul> : <p>No supplier shipment references recorded.</p>}

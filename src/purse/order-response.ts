@@ -1,4 +1,4 @@
-import { prepareShipmentReference } from './shipment-references';
+import { prepareAdvanceShipmentNotice, prepareShipmentReference } from './shipment-references';
 import { notificationInserts } from './notifications';
 import type { Bindings } from '../auth.server';
 import { currentDecision } from './approval';
@@ -41,6 +41,39 @@ export function normalizeOrderResponse(body: Data, order: Data, event: Data) {
     return { decision: body.decision, promisedDate, lines, name: text(body.name, 'Your name', 200), note: body.note ? text(body.note, 'Response note', 2000) : null };
 }
 
+function supplierResponseGuards(db: D1Database, state: State, revision: number, event: Data, hash: string) {
+    const decision = currentDecision(state, get(state, 'request', event.request));
+    const proofs = decision.chainProofs ?? [{ actor: decision.actor, version: decision.operatorVersion }];
+    return [
+        db.prepare(`INSERT INTO p_guard SELECT CASE WHEN EXISTS(${liveOrderLink}) AND (SELECT revision FROM p_meta WHERE id=1)=? THEN 1 ELSE 0 END`).bind(hash, Date.now(), revision),
+        db.prepare("INSERT INTO p_guard SELECT CASE WHEN EXISTS(SELECT 1 FROM oa_operators WHERE id=? AND version=? AND status='active') THEN 1 ELSE 0 END").bind(event.actor, event.operatorVersion),
+        ...proofs.map((proof: Data) => db.prepare("INSERT INTO p_guard SELECT CASE WHEN EXISTS(SELECT 1 FROM oa_operators WHERE id=? AND version=? AND status='active') THEN 1 ELSE 0 END").bind(proof.actor, proof.version)),
+    ];
+}
+
+function shipmentInserts(db: D1Database, shipment: Data) {
+    return [
+        insertOrderSendRecord(db, 'shipmentReference', shipment),
+        insertOrderSendRecord(db, 'audit', { ...shipment, id: uid(), action: 'shipment-reference-recorded', record: shipment.order, shipmentReference: shipment.id }),
+    ];
+}
+
+export async function recordAdvanceShipmentNotice(env: Bindings, state: State, revision: number, event: Data, hash: string, body: Data) {
+    const order = get(state, 'order', event.order);
+    const { entry, replay } = prepareAdvanceShipmentNotice(state, order, event, body);
+    try {
+        await env.DB.batch([
+            ...supplierResponseGuards(env.DB, state, revision, event, hash),
+            ...(!replay ? shipmentInserts(env.DB, entry) : []),
+            env.DB.prepare('DELETE FROM p_guard'),
+        ]);
+    } catch (error) {
+        requireThat(!/CHECK constraint|UNIQUE constraint/.test(String(error)), 'Order, authority, link or shipment changed; reload', 409);
+        throw error;
+    }
+    return entry;
+}
+
 /** Supplier input is evidence. Only the authenticated adoption door can create a draft. */
 export async function recordOrderResponse(env: Bindings, state: State, revision: number, event: Data, hash: string, body: Data): Promise<Data> {
     const order = get(state, 'order', event.order), normalized = normalizeOrderResponse(body, order, event), at = new Date().toISOString();
@@ -49,18 +82,14 @@ export async function recordOrderResponse(env: Bindings, state: State, revision:
     const shipment = prepareShipmentReference(state, order, event, response, body);
     if (shipment) response.shipmentReference = shipment.id;
     const acknowledgment = event.acknowledgment ?? { id: event.id, send: event.id, order: event.order, request: event.request, revision: event.revision, changeLabel: event.changeLabel, pdfSha256: event.pdf.sha256, name: response.name, actor: 'supplier-link', identityVerified: false, at };
-    const decision = currentDecision(state, get(state, 'request', event.request));
-    const proofs = decision.chainProofs ?? [{ actor: decision.actor, version: decision.operatorVersion }];
     const previous = state.get('supplierOrderEvidence:' + event.order)?.value;
     const entry = { version: (previous?.version ?? 0) + 1, promisedDate: response.promisedDate, acknowledgedAt: at, source: 'Supplier response ' + response.id + ' · approved revision ' + event.revision + ' · stated identity unverified', response: response.id, revision: event.revision, actor: 'supplier-link', at };
     const evidence = { id: order.id, order: order.id, supplier: order.supplier, ...entry, history: [...(previous?.history ?? []), entry] };
     const notificationRows=await notificationInserts(env.DB,state,!event.acknowledgment?[{kind:'orderAcknowledgment',value:acknowledgment}]:[]);
     try { await env.DB.batch([
-        env.DB.prepare(`INSERT INTO p_guard SELECT CASE WHEN EXISTS(${liveOrderLink}) AND (SELECT revision FROM p_meta WHERE id=1)=? THEN 1 ELSE 0 END`).bind(hash, Date.now(), revision),
-        env.DB.prepare("INSERT INTO p_guard SELECT CASE WHEN EXISTS(SELECT 1 FROM oa_operators WHERE id=? AND version=? AND status='active') THEN 1 ELSE 0 END").bind(event.actor, event.operatorVersion),
-        ...proofs.map((proof: Data) => env.DB.prepare("INSERT INTO p_guard SELECT CASE WHEN EXISTS(SELECT 1 FROM oa_operators WHERE id=? AND version=? AND status='active') THEN 1 ELSE 0 END").bind(proof.actor, proof.version)),
+        ...supplierResponseGuards(env.DB, state, revision, event, hash),
         insertOrderSendRecord(env.DB, 'orderSupplierResponse', response),
-        ...(shipment ? [insertOrderSendRecord(env.DB, 'shipmentReference', shipment), insertOrderSendRecord(env.DB, 'audit', { ...shipment, id: uid(), action: 'shipment-reference-recorded', record: order.id, shipmentReference: shipment.id })] : []),
+        ...(shipment ? shipmentInserts(env.DB, shipment) : []),
         ...notificationRows,
         ...(!event.acknowledgment ? [insertOrderSendRecord(env.DB, 'orderAcknowledgment', acknowledgment), insertOrderSendRecord(env.DB, 'audit', { id: uid(), action: 'order-acknowledged', record: event.order, send: event.id, actor: 'supplier-link', name: acknowledgment.name, identityVerified: false, revision: event.revision, pdfSha256: event.pdf.sha256, at })] : []),
         ...(response.promisedDate ? [env.DB.prepare("INSERT INTO p_records(business,kind,id,revision,value) VALUES('main','supplierOrderEvidence',?,?,?) ON CONFLICT(business,kind,id) DO UPDATE SET revision=excluded.revision,value=excluded.value").bind(order.id, uid(), JSON.stringify(evidence))] : []),

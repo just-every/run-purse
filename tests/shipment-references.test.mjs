@@ -18,6 +18,59 @@ async function unchangedRefusal(h, operation, status) {
     assert.deepEqual(await rows(h), before, 'Refusal must change no purchasing or shipment history');
 }
 
+test('A supplier reports a partial package after acknowledgment without changing the PO receiving balance', async t => {
+    const h = await harness(); t.after(() => h.close()); const f = await shipmentFixture(h);
+    assert.equal((await f.send()).status, 200);
+    const line = f.order.lines[0], trackingNumber = 'synthetic-purse-6605';
+    const form = new URLSearchParams({ decision: 'shipment-notice', revision: '1', carrier: 'UPS', trackingNumber,
+        expectedArrival: '2026-11-10', line: line.id, ['shipped:' + line.id]: '0.500' });
+    const submit = (body = form) => fetch(f.link(), { method: 'POST', headers: { origin: h.origin }, body });
+    assert.doesNotMatch(await (await fetch(f.link())).text(), /Record shipment notice/);
+    await unchangedRefusal(h, submit, 409);
+    assert.equal((await f.respond(f.input({ decision: 'reject', promisedDate: null, shipment: undefined }))).status, 200);
+    assert.doesNotMatch(await (await fetch(f.link())).text(), /Record shipment notice/);
+    await unchangedRefusal(h, submit, 409);
+    assert.equal((await f.respond(f.input({ version: 1 }))).status, 200);
+    assert.match(await (await fetch(f.link())).text(), /Record shipment notice/);
+
+    const json = { decision: 'shipment-notice', revision: 1, carrier: 'UPS', trackingNumber, expectedArrival: '2026-11-10', lines: [{ line: line.id, quantity: '0.5' }] };
+    for (const [input, status] of [
+        [{ revision: 2 }, 409], [{ order: f.initial.id }, 409], [{ expectedArrival: '2026-02-30' }, 400],
+        [{ lines: [] }, 400], [{ lines: [...json.lines, ...json.lines] }, 400],
+        [{ lines: [{ line: f.initial.lines[0].id, quantity: '1' }] }, 409],
+        [{ lines: [{ line: line.id, quantity: '3' }] }, 400],
+    ]) await unchangedRefusal(h, () => f.respond({ ...json, ...input }), status);
+
+    const original = financial(await rows(h)), mailCount = h.messages.length;
+    const before = (await h.state(f.receiver)).data.order.find(order => order.id === f.order.id);
+    const first = await submit();
+    assert.equal(first.status, 200);
+    assert.match(await first.text(), /Shipment notice recorded/);
+    const recorded = await rows(h);
+    assert.equal((await f.respond({ ...json, trackingNumber: trackingNumber.toUpperCase() })).status, 200);
+    assert.deepEqual(await rows(h), recorded, 'Replaying equivalent package details adds no evidence or audit row');
+    await unchangedRefusal(h, () => f.respond({ ...json, expectedArrival: '2026-11-11' }), 409);
+
+    const after = (await h.state(f.receiver)).data.order.find(order => order.id === f.order.id);
+    assert.equal(after.shipmentReferences.length, 2, 'Keeps the acknowledgment reference and one advance notice');
+    const notice = after.shipmentReferences[1];
+    assert.deepEqual({ order: notice.order, revision: notice.revision, advanceNotice: notice.advanceNotice,
+        carrier: notice.carrier, trackingNumber: notice.trackingNumber, expectedArrival: notice.expectedArrival,
+        lines: notice.lines, source: notice.source, carrierStatus: notice.carrierStatus }, {
+        order: f.order.id, revision: 1, advanceNotice: true, carrier: 'UPS', trackingNumber, expectedArrival: '2026-11-10',
+        lines: [{ line: line.id, quantity: '0.5', q: 500 }], source: 'supplier-reported', carrierStatus: 'unknown',
+    });
+    assert.deepEqual(after.positions, before.positions);
+    assert.equal(after.receiptVersion, before.receiptVersion);
+    assert.deepEqual((await h.state()).data.order.find(order => order.id === f.initial.id).shipmentReferences, []);
+    assert.equal(await f.references(f.outsider), undefined);
+    assert.deepEqual(financial(recorded), original);
+    assert.equal(h.messages.length, mailCount);
+    assert.equal(validatePurchasingArchive(recorded), true);
+    assert.equal((await h.send('/api/purse/order-send/' + f.order.id + '/revoke', {}, f.buyer)).status, 200);
+    await unchangedRefusal(h, submit, 410);
+});
+
 test('Supplier acknowledgment captures bounded shipment references, appends corrections and fences unsafe writes without changing purchasing', async t => {
     const h = await harness(); t.after(() => h.close()); const f = await shipmentFixture(h);
     assert.equal((await f.send()).status, 200);
