@@ -2,7 +2,7 @@ import { planD1Import, createD1ImportJob, applyD1ImportBatches, resumeD1Import, 
 import { supplierPublicValue } from './supplier-identity';
 import { targets } from './import-target';
 import { historicalReport } from './procurify-lines';
-import { coupaNamespace, coupaSupplierFormat, coupaSupplierSource } from './coupa-supplier-import';
+import { coupaNamespace, coupaSupplierConflicts, coupaSupplierFormat, coupaSupplierSource } from './coupa-supplier-import';
 import { mappedSource } from './import-mapping';
 import { authority } from './store';
 import { ensureSearchStorage } from './search-storage';
@@ -18,9 +18,11 @@ export async function imports(db: D1Database, s: State, a: Actor, op: string, b:
         const coupa = b.format === coupaSupplierFormat;
         const { source, mapping, report } = coupa ? coupaSupplierSource(s, b) : mappedSource(s, b);
         const ctx = context(mapping.version, coupa ? coupaNamespace : 'procurify'), plan = await planD1Import(source, mapping, ctx);
+        if (coupa) report.unresolved.push(...await coupaSupplierConflicts(db, plan));
         if (op === 'preview')
             return { plan: { ...plan, entries: plan.entries.map(entry => ({ ...entry, effects: entry.effects.map(effect => ({ ...effect, value: effect.targetKind === 'supplier' ? supplierPublicValue(effect.value as Data) : effect.value })) })) }, report };
-        requireThat(report.unresolved.length === 0 && plan.counts.rejected === 0, 'Resolve import errors first', 409);
+        requireThat(report.unresolved.length === 0 && plan.counts.rejected === 0,
+            coupa && report.unresolved.length ? report.unresolved[0] : 'Resolve import errors first', 409);
         requireThat(b.fingerprint === plan.fingerprint, 'Preview changed; review these exact bytes and mapping again', 409);
         const job = await createD1ImportJob(plan, { ...ctx, reviewedFingerprint: b.fingerprint, operationKey: b.operationKey || b.fingerprint });
         return { job: await applyD1ImportBatches(job.id, ctx), report };

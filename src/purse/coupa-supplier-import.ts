@@ -1,4 +1,4 @@
-import { canonicalJson, sha256, type ImportMapping, type SourceBundle } from '../modules/import-kit/src/d1/index';
+import { canonicalJson, sha256, type ImportMapping, type ImportPlan, type SourceBundle } from '../modules/import-kit/src/d1/index';
 import { erasureDigest, pathValue } from './erasure-journal.mjs';
 import { csv } from './import-mapping';
 import { supplierMatches } from './supplier-matching';
@@ -12,6 +12,7 @@ const allowedHeaders = new Set([
     'Preferred Currency', 'Created Date and Time', 'Updated Date and Time', 'Website',
 ]);
 const statuses = new Set(['draft', 'information_requested', 'pending_approval', 'approved', 'declined', 'pending_mapping']);
+const nativeFields = new Set([...requiredHeaders, 'Display Name']);
 
 export function coupaSupplierSource(state: State, input: Data) {
     requireThat(typeof input.csv === 'string' && input.csv.length > 0 && input.csv.length <= 1000000, 'CSV bytes required, maximum 1 MB');
@@ -32,6 +33,7 @@ export function coupaSupplierSource(state: State, input: Data) {
         records: [],
     };
     const suppliers = new Map<string, Data>();
+    const displayNames = new Map<string, string>();
     const previous = new Map<string, { hash: string; record: number }>();
     for (const [index, row] of rows.entries()) {
         const record = index + 2;
@@ -39,9 +41,8 @@ export function coupaSupplierSource(state: State, input: Data) {
         requireThat(/^\d{1,30}$/.test(sourceId), `CSV record ${record}: SIM ID must contain digits`);
         const sourceStatus = row['SIM Status'];
         requireThat(statuses.has(sourceStatus), `CSV record ${record}: unrecognized or blank SIM Status`);
-        const name = text(row['Company Name'], `CSV record ${record}: Company Name`, 100);
-        const dba = row['Display Name']?.trim() ?? '';
-        requireThat(dba.length <= 200, `CSV record ${record}: Display Name exceeds Purse's 200-character limit`);
+        const name = text(row['Company Name'], `CSV record ${record}: Company Name`, 2000);
+        const displayName = row['Display Name']?.trim() ?? '';
         const payloadHash = sha256(canonicalJson(row));
         const seen = previous.get(sourceId);
         requireThat(!seen || seen.hash === payloadHash, `CSV records ${seen?.record} and ${record} have conflicting data for the same SIM ID`);
@@ -51,6 +52,9 @@ export function coupaSupplierSource(state: State, input: Data) {
         });
         if (seen) continue;
         previous.set(sourceId, { hash: payloadHash, record });
+        displayNames.set(sourceId, displayName);
+        // Coupa supports 255 characters; Purse accepts at most 200 for a native DBA.
+        const dba = displayName.length <= 200 ? displayName : '';
         const status = sourceStatus === 'declined' ? 'blocked' : 'pending_review';
         suppliers.set(sourceId, {
             id: `coupa:supplier:${sourceId}`, sourceId, sourceStatus, name, dba, status,
@@ -62,13 +66,15 @@ export function coupaSupplierSource(state: State, input: Data) {
 
     const batch = [...suppliers.values()];
     const batchIds = new Set(batch.map(value => value.id));
-    const candidates = [...all(state, 'supplier').filter(value => !batchIds.has(value.id)), ...batch];
+    const profiles = batch.map(value => ({ ...value, dba: displayNames.get(value.sourceId) }));
+    const candidates = [...all(state, 'supplier').filter(value => !batchIds.has(value.id)), ...profiles];
     const erased = all(state, 'erasureReceipt').flatMap(receipt => receipt.fields);
     const reviewedSuppliers = batch.map(supplier => {
         requireThat(!erased.some(field => field.kind === 'supplier' && field.id === supplier.id &&
             pathValue(supplier, field.path) !== undefined && erasureDigest(pathValue(supplier, field.path)) === field.before),
         'Import source contains erased personal data; supply corrected history', 409);
-        const matches = supplierMatches(state, supplier, candidates).sort((a, b) => a.id.localeCompare(b.id));
+        const displayName = displayNames.get(supplier.sourceId);
+        const matches = supplierMatches(state, { ...supplier, dba: displayName }, candidates).sort((a, b) => a.id.localeCompare(b.id));
         const versions = matches.map(match => [match.id, batchIds.has(match.id) ? null : state.get('supplier:' + match.id)?.revision ?? null]);
         return { supplier, matches, versions };
     });
@@ -84,17 +90,38 @@ export function coupaSupplierSource(state: State, input: Data) {
         version: coupaSupplierFormat + '/v1',
         map: record => {
             const value = suppliers.get(record.sourceId)!;
-            return { effects: [{ targetKind: 'supplier', targetId: value.id, value }] };
+            const unmapped = headers.filter(header => !nativeFields.has(header) && Boolean((record.payload as Record<string, string>)[header]))
+                .map(field => ({ field, reason: 'Retained in the original CSV only' }));
+            if (displayNames.get(record.sourceId) && !value.dba)
+                unmapped.push({ field: 'Display Name', reason: 'Exceeds the 200-character DBA limit. The original value is retained in the CSV.' });
+            return { effects: [{ targetKind: 'supplier', targetId: value.id, value }], unmapped };
         },
     };
     return {
         source, mapping,
         report: {
-            unresolved: [],
+            unresolved: [] as string[],
+            retainedOnly: headers.filter(header => !nativeFields.has(header)),
             suppliers: reviewedSuppliers.map(({ supplier, matches }) => ({
                 id: supplier.sourceId, name: supplier.name, dba: supplier.dba,
+                displayNameRetainedOnly: !supplier.dba && Boolean(displayNames.get(supplier.sourceId)),
                 sourceStatus: supplier.sourceStatus, status: supplier.status, matches,
             })),
         },
     };
+}
+
+export async function coupaSupplierConflicts(db: D1Database, plan: ImportPlan) {
+    const { results } = await db.prepare(`SELECT identity, source_hash, mapping_version
+        FROM ik_sources WHERE identity IN (SELECT value FROM json_each(?))`)
+        .bind(JSON.stringify(plan.entries.map(entry => entry.identity)))
+        .all<{ identity: string; source_hash: string; mapping_version: string }>();
+    const claims = new Map(results.map(row => [row.identity, row]));
+    return plan.entries.flatMap(({ identity, source }) => {
+        const claim = claims.get(identity);
+        if (!claim) return [];
+        if (claim.source_hash !== source.payloadHash) return [`SIM ID ${source.sourceId} differs from its retained import. Keep the existing supplier or undo its original batch before importing changed data.`];
+        if (claim.mapping_version !== plan.mappingVersion) return [`SIM ID ${source.sourceId} was imported with an earlier mapping. Open its retained batch to resume or undo it.`];
+        return [];
+    });
 }

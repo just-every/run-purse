@@ -92,7 +92,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "8cf47fa3b84f2a8d1264281204c71e641765cb73bd45e3423f0c072597f2a1c3",
+      "sha256": "d67404ead9a5e3828f29e1dc92a4645bd33211e6ec6eee8c9edf50d38a91bca9",
       "executable": false
     },
     "agent-surface.json": {
@@ -124,7 +124,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "acf5bb2ed328fd2f882366764732ed219c9615fcd3cdf1cdd65f202a575537c2",
+      "sha256": "63dbb64b813c92d008775fb4f5e5756b1f524b4d5af84b53ae4b907f203e3367",
       "executable": false
     },
     "DEMO.md": {
@@ -168,7 +168,7 @@
       "executable": false
     },
     "docs/move-in.md": {
-      "sha256": "b49cea89c3d4412282f852d2c76ebb054942435c2f74c8a3e56770cc983202bf",
+      "sha256": "eb7a01a8bfa666fa4367fe23319f5477019dc36fe83b05ad842c6e7207237f45",
       "executable": false
     },
     "docs/orders.md": {
@@ -3704,7 +3704,7 @@
       "executable": false
     },
     "src/purse/coupa-supplier-import.ts": {
-      "sha256": "d2ad5750d1f3e2267ee70cb09cc83f3481f37079862bec1cfc0a0c0860d2ff7d",
+      "sha256": "c8b9a4c4e228bdc20e0c6472c170f7a51f9fb3b3b46a118d60f5058e7072b310",
       "executable": false
     },
     "src/purse/cross-team-reviews.ts": {
@@ -3864,7 +3864,7 @@
       "executable": false
     },
     "src/purse/imports.ts": {
-      "sha256": "a06a8647e2bccc00fa0748ddf8730a1bffbe4c6f7b5deb7b99face417b3561a9",
+      "sha256": "2e5ed0ab95ef5efac904c9ac9809049861d07ae7d1a4be331b73f3fb509c803f",
       "executable": false
     },
     "src/purse/intake-fields.ts": {
@@ -4956,7 +4956,7 @@
       "executable": false
     },
     "src/ui/coupa-supplier-import.tsx": {
-      "sha256": "1f54525b259f571b27e238b94deecacc3826700ce3e7de28981c353b593ab436",
+      "sha256": "80efdf50b346abd4f8c182b702c2f26f95eb7b8f9b0543a74acc0867e8a54093",
       "executable": false
     },
     "src/ui/deposits.tsx": {
@@ -4996,7 +4996,7 @@
       "executable": false
     },
     "src/ui/imports.tsx": {
-      "sha256": "3a06e7a17c9f62805ea2812caaa85982554f0d0e9c7f629a90f5567c3b245e6b",
+      "sha256": "8628293b380ad6cf820471b6e352cd7b7c0a851be64c7b22cc26dc9afaf9d072",
       "executable": false
     },
     "src/ui/intake-settings.tsx": {
@@ -5543,6 +5543,10 @@
       "sha256": "62bd17d075ffa4e8885ea7b77df5a97e8be41372b43fae8600ae36cf0a1625f6",
       "executable": false
     },
+    "tests/browser-coupa-supplier-import.mjs": {
+      "sha256": "f3bf1e863e14f87cecc81fc7ce8017f048c8bde8394ed1aa89aeaf71ceb8521b",
+      "executable": false
+    },
     "tests/browser-cross-team-reviews.mjs": {
       "sha256": "24f60efc1c59cdab7b5b240f95e1e3f9fde537cb5e4c73dffb6dca372d934762",
       "executable": false
@@ -5828,7 +5832,7 @@
       "executable": false
     },
     "tests/coupa-supplier-import.test.mjs": {
-      "sha256": "161cdda73b8c7af0814f02e5f57643e3477e4d24640292d5491aaf04ceaeb100",
+      "sha256": "7c4eee683141be91c0d789c23c0b9b20d6e4d10058b69ed1dc7240d4fc22bcb1",
       "executable": false
     },
     "tests/cross-team-reviews-fixture.mjs": {

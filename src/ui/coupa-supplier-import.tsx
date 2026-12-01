@@ -1,6 +1,25 @@
 import { useState } from 'react';
 import { Details, Form, Table, call, type D } from './shared';
 
+export function CoupaImportOriginals({ status }: { status?: D }) {
+    if (status?.job.namespace !== 'coupa') return null;
+    return <section className="record" aria-label="Coupa source files">
+        <h4>Coupa source files</h4>
+        <ul className="ruled-list">{status.originals.map((file: D) => <li key={file.key}>
+            {file.name}{' '}
+            {file.original.status === 'retained' ? <button type="button" onClick={() => {
+                const bytes = Uint8Array.from(atob(file.original.base64), character => character.charCodeAt(0));
+                const url = URL.createObjectURL(new Blob([bytes], { type: 'text/csv' }));
+                const link = document.createElement('a');
+                link.href = url;
+                link.download = file.name;
+                link.click();
+                setTimeout(() => URL.revokeObjectURL(url), 1000);
+            }}>Download original CSV</button> : '· Original unavailable'}
+        </li>)}</ul>
+    </section>;
+}
+
 export function CoupaSupplierImport({ reload }: { reload: () => Promise<void> }) {
     const [review, setReview] = useState<D>();
     const [job, setJob] = useState<D>();
@@ -42,7 +61,7 @@ export function CoupaSupplierImport({ reload }: { reload: () => Promise<void> })
     }
 
     return <Details label="Import suppliers from Coupa">
-        <p>Upload the Coupa Supplier Information CSV. Include SIM ID, SIM Status and Company Name. You can also include RecordType, Supplier ID, Supplier Number, Display Name, Preferred Currency, Created Date and Time, Updated Date and Time, and Website.</p>
+        <p>Upload the Coupa Supplier Information CSV with SIM ID, SIM Status and Company Name. The optional columns are RecordType, Supplier ID, Supplier Number, Display Name, Preferred Currency, Created Date and Time, Updated Date and Time, and Website. Export the supplier profile only.</p>
         <Form label="Preview Coupa suppliers" onSubmit={async input => { if (!busy) await preview(input.file); }}>
             <label>Coupa Supplier Information CSV
                 <input name="file" type="file" accept=".csv,text/csv" required disabled={busy}
@@ -51,17 +70,23 @@ export function CoupaSupplierImport({ reload }: { reload: () => Promise<void> })
         </Form>
         {review && <section aria-label="Coupa supplier review">
             <h3>Review Coupa suppliers</h3>
-            <p>{review.plan.counts.input} CSV records · {review.plan.counts.unique} suppliers · {review.plan.counts.duplicates} repeats</p>
+            <p>{review.plan.counts.input} CSV records · {review.plan.counts.unique} distinct SIM IDs · {review.plan.counts.duplicates} repeats</p>
+            {review.report.retainedOnly.length > 0 && <p>Kept in the original CSV only: {review.report.retainedOnly.join(', ')}.</p>}
+            {review.report.unresolved.length > 0 && <ul className="ruled-list" aria-label="Coupa import conflicts">
+                {review.report.unresolved.map((issue: string) => <li key={issue}>{issue}</li>)}
+            </ul>}
             <Table heads={['SIM ID', 'Supplier', 'Coupa status', 'Purse status', 'Possible matches']}>
                 {review.report.suppliers.map((supplier: D) => <tr key={supplier.id}>
                     <td>{supplier.id}</td>
-                    <td>{supplier.name}{supplier.dba && <div>{supplier.dba}</div>}</td>
+                    <td>{supplier.name}{supplier.dba && <div>{supplier.dba}</div>}
+                        {supplier.displayNameRetainedOnly && <div>Display Name exceeds the DBA limit and stays in the original CSV.</div>}
+                    </td>
                     <td>{supplier.sourceStatus.replaceAll('_', ' ')}</td>
                     <td>{supplier.status === 'blocked' ? 'Blocked' : 'Pending review'}</td>
                     <td>{supplier.matches.map((match: D) => match.name).join(', ') || 'None'}</td>
                 </tr>)}
             </Table>
-            <button className="btn-primary" disabled={busy} onClick={commit}>Commit reviewed Coupa suppliers</button>
+            <button className="btn-primary" disabled={busy || review.report.unresolved.length > 0} onClick={commit}>Commit reviewed Coupa suppliers</button>
         </section>}
         {job && <p role="status">Batch {job.id} · {job.state} · {job.checkpoint}/{job.total}. Open the retained batch to resume or undo it.</p>}
         {error && <p role="alert">{error}</p>}
