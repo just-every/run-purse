@@ -100,3 +100,32 @@ test('Supplier group conversion fences complete-request variance, required budge
  const held=await f.create(),heldOrders=(await f.convert(held)).supplierOrders;const sourceBefore=(await h.state()).data;await cmd('issue',{id:heldOrders[0].id,revision:1,reason:'Stale group revision refused'},buyer,409);assert.deepEqual((await h.state()).data,sourceBefore);await cmd('member',{email:groupMail(8102),name:'Revoked purchase approver',roles:['requester'],active:true});const revoked=(await h.state()).data;await cmd('issue',{id:heldOrders[0].id,revision:2,reason:'Revoked approval cannot issue any group'},buyer,409);assert.deepEqual((await h.state()).data,revoked);await cmd('member',{email:groupMail(8102),name:'Current purchase approver',roles:['approver'],active:true});await cmd('member',{email:groupMail(8103),name:'Revoked buyer',roles:['requester'],active:true});const unchanged=(await h.state()).data;await cmd('issue',{id:heldOrders[0].id,revision:2,reason:'Revoked issue refused'},buyer,403);await cmd('convert',{id:refused.id,revision:1,conversionEdits:f.edits(refused)},buyer,403);assert.deepEqual((await h.state()).data,unchanged);
  assert.equal(validatePurchasingArchive((await h.db.prepare('SELECT * FROM p_records').all()).results),true);
 });
+
+test('An approver line supplier correction reserves and issues the exact tax for each line budget', async t => {
+ const h=await harness(); t.after(()=>h.close());
+ const {cmd,draft,policies,suppliers,requester,approver,buyer}=await supplierGroupsFixture(h);
+ await cmd('policy',{...policies[0],editRules:{goods:{allowed:['supplier']}}});
+ const request=await cmd('request',{...draft,taxMinor:6000,
+  lines:draft.lines.map((line,index)=>({...line,lineTaxMinor:index===0?6000:0}))},requester);
+ await cmd('submit',{id:request.id,revision:1},requester);
+ const positions=async()=>{
+  const budgets=(await h.state()).data.periodBudgets;
+  return policies.map(policy=>{
+   const budget=budgets.find(row=>row.id===policy.id);
+   return [budget.reservedMinor,budget.committedMinor];
+  });
+ };
+ assert.deepEqual(await positions(),[[63600,0],[42400,0]]);
+ const patch={id:request.id,revision:1,reason:'Source the second item separately',
+  changes:{lines:[{id:request.lines[1].id,supplier:suppliers[1].id}]}};
+ await cmd('approver-edit',patch,buyer,403);
+ const edited=await cmd('approver-edit',patch,approver);
+ await cmd('approver-edit',patch,approver,409);
+ assert.deepEqual(await positions(),[[66000,0],[40000,0]]);
+ await cmd('decision',{id:request.id,revision:edited.revision,decision:'approved',reason:'Reviewed both line suppliers and taxes'},approver);
+ const issued=await cmd('convert',{id:request.id,revision:edited.revision,issue:true},buyer);
+ assert.deepEqual(issued.supplierOrders.map(order=>[order.supplier,order.taxMinor,order.totalMinor,order.status]),
+  [[suppliers[0].id,6000,66000,'issued'],[suppliers[1].id,0,40000,'issued']]);
+ assert.deepEqual(await positions(),[[0,66000],[0,40000]]);
+ assert.equal(validatePurchasingArchive((await h.db.prepare('SELECT * FROM p_records').all()).results),true);
+});

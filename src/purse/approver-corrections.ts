@@ -1,5 +1,5 @@
 import { supplier } from './admin';
-import { requireGroupable } from './po-supplier-groups';
+import { hasSupplierGroups, requireGroupable } from './po-supplier-groups';
 import { lapsedSupplierDocuments } from './supplier-documents';
 import { date, get, requireThat, requirePermission, text, type Actor, type Data, type State } from './types';
 
@@ -20,15 +20,20 @@ export function correctApprovalFields(s: State, a: Actor, request: Data, changes
             if(field==='costCentre')requireThat(business.costCentres.includes(normalized),'Use a configured department');
             if(field==='location')requireThat(business.locations.includes(normalized),'Use a configured location');
             if(field==='project')requireThat(business.projects.includes(normalized),'Use a configured project');
-            const prior = field === 'supplier' && line ? before.supplier ?? request.supplier : before[field];
-            if (prior === normalized && !(field === 'supplier' && line && (target.supplier ?? next.supplier) !== normalized)) continue;
-            target[field]=normalized;
+            let prior = before[field] ?? null;
             if (field === 'supplier') {
-                target.supplierSnapshot = supplierIdentity(supplier(s, normalized));
-                requireThat(!lapsedSupplierDocuments(s, normalized).length, 'Required supplier document has lapsed; refresh and review it before a new PO', 409);
+                if (line) prior ??= request.supplier;
+                // A simultaneous header change can alter an inherited supplier before this override.
+                if ((target.supplier ?? next.supplier) !== normalized || prior !== normalized) {
+                    target.supplierSnapshot = supplierIdentity(supplier(s, normalized));
+                    requireThat(!lapsedSupplierDocuments(s, normalized).length, 'Required supplier document has lapsed; refresh and review it before a new PO', 409);
+                    target.supplier = normalized;
+                }
+            } else if (prior !== normalized) {
+                target[field] = normalized;
             }
             if (prior === normalized) continue;
-            differences.push({field:line?'lines.'+line.id+'.'+field:field, ...(line?{line:line.id,lineDescription:line.description,codingField:field}:{}),before:prior??null,after:normalized});
+            differences.push({field:line?'lines.'+line.id+'.'+field:field, ...(line?{line:line.id,lineDescription:line.description,codingField:field}:{}),before:prior,after:normalized});
         }
     };
     const {lines,...header}=changes; correct(next,request,header);
@@ -51,12 +56,14 @@ export function correctApprovalFields(s: State, a: Actor, request: Data, changes
         if(line.catalogue)requireThat(get(s,'catalogue',line.catalogue).supplier===(line.supplier??next.supplier),'Catalogue supplier must match; return the request to change its catalogue item',409);
     }
     const destinations = new Set<string>(next.lines.map((line:Data) => line.supplier ?? next.supplier));
-    if (Array.from(destinations).some(id => id !== next.supplier)) {
+    const lineSupplierChange = differences.some(change => change.codingField === 'supplier');
+    // The buyer's pending conversion must retain its exact line evidence until it is decided.
+    requireThat(!request.buyerConversion || (!lineSupplierChange && !hasSupplierGroups(request)), 'Complete the pending buyer conversion review before correcting line suppliers', 409);
+    if (destinations.size > 1 || !destinations.has(next.supplier)) {
         requireGroupable(s, next);
-        requireThat(!request.buyerConversion, 'Complete the pending buyer conversion review before changing line suppliers', 409);
         // Conversion uses the header identity when every line has the same destination.
         if (destinations.size === 1) {
-            requireThat(header.supplier === undefined, 'Choose the same header supplier as the sole line destination', 409);
+            requireThat(next.supplier === request.supplier, 'Choose the same header supplier as the sole line destination', 409);
             correct(next, request, {supplier: next.lines[0].supplier});
         }
     }

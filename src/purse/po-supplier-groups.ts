@@ -1,4 +1,4 @@
-import { all, get, requireThat, type Data, type State } from './types';
+import { all, Fault, get, requireThat, type Data, type State } from './types';
 export function apportionSupplied(amount: number, weights: number[]) {
     const sum=weights.reduce((total,weight)=>total+BigInt(weight),0n),denominator=sum||BigInt(weights.length);
     const parts=weights.map((weight,index)=>{const numerator=BigInt(amount)*(sum?BigInt(weight):1n);return {index,value:Number(numerator / denominator),remainder:numerator%denominator};});
@@ -61,7 +61,7 @@ export function supplierGroupRestriction(s: State, request: Data) {
 }
 export function requireGroupable(s: State, request: Data) {
     const restriction = supplierGroupRestriction(s, request);
-    if (restriction) requireThat(false, restriction, 409);
+    if (restriction) throw new Fault(409, restriction);
 }
 export function supplierGroupOrders(s: State, order: Data) {
     return all(s, 'order').filter(candidate => candidate.request === order.request && candidate.supplierGroup?.key === order.supplierGroup.key).sort((a,b) => a.supplierGroup.index - b.supplierGroup.index);

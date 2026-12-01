@@ -92,7 +92,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "80ee036095194cefbbb40315fce033c9f6083973389dd2118e92f4779886ac96",
+      "sha256": "8642c9a2e8a2b0b97395eeddd8b7df3e6048fb810ca80cbcd820d7eab4c6a1ad",
       "executable": false
     },
     "agent-surface.json": {
@@ -124,7 +124,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "219a90b02bb1f5de6872ceb3f30cb637277973a274384c4adf807c5ed7c7e592",
+      "sha256": "792f3306c417789ffa4396533953d6cab258f04e8824d95799c451ee9ed1149f",
       "executable": false
     },
     "DEMO.md": {
@@ -980,7 +980,7 @@
       "executable": false
     },
     "scripts/installer/restore-approval-chain.mjs": {
-      "sha256": "2de71c104ffd445936b03f12a6bfe659cb00735f9522db87fa4aae0985ed3df1",
+      "sha256": "3e47bfa1a1eee953559fef6fe4da387bb1e6532fed16eadcda4e2cc4cc632df5",
       "executable": false
     },
     "scripts/installer/restore-budget-disposition.mjs": {
@@ -3508,7 +3508,7 @@
       "executable": false
     },
     "src/purse/access-projection.ts": {
-      "sha256": "3644c4668b292bef0d9ceba9869cd0ac80b24e9b1f524d55ec60a082da3fb7ed",
+      "sha256": "87d8a6a2585f50e914c1b3d80320c289092a29c19c92ec1484857a2870ed7561",
       "executable": false
     },
     "src/purse/access-records.ts": {
@@ -3620,7 +3620,7 @@
       "executable": false
     },
     "src/purse/approver-corrections.ts": {
-      "sha256": "3a8b73cdc96fd1a085acce686f275c55b77b53d4c4c072bf37054cbb9c4fbed8",
+      "sha256": "046c2cf7b927a8e5ab9f5220b47697e11f5bb3046715c14ad20897e80c64b18e",
       "executable": false
     },
     "src/purse/audit-log.ts": {
@@ -4136,7 +4136,7 @@
       "executable": false
     },
     "src/purse/po-supplier-groups.ts": {
-      "sha256": "1e62c3c45a9ba6edecab84c10c220b3821b4d6db385005c14beaf46a3a4f3403",
+      "sha256": "55dca69153f3095796cc31119c5f52796fafdff9cad7f9cbf6100361baa68896",
       "executable": false
     },
     "src/purse/policy-match.ts": {
@@ -5080,7 +5080,7 @@
       "executable": false
     },
     "src/ui/pending-header-edit.tsx": {
-      "sha256": "c707713f28fbdaa6454d7c73f2de207f60be86e665c0f627f2bdb68895ff8e0e",
+      "sha256": "5976bb4a6ca645132a36d8d20efd79eaa6e4ade99a80a972484d42c9b9448946",
       "executable": false
     },
     "src/ui/performance-report.tsx": {
@@ -6056,7 +6056,7 @@
       "executable": false
     },
     "tests/po-supplier-groups.test.mjs": {
-      "sha256": "02aa473cf9e1d8d9faa834752a105a5cbe305d49f5bc5805846a1316e55205de",
+      "sha256": "7217d19bc4782b09e38674f524695969a85580aab89f70fb253920957f0efe07",
       "executable": false
     },
     "tests/private-schedule.mjs": {
