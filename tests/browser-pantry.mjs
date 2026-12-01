@@ -33,6 +33,12 @@ try {for(const width of [1440,390]) {
   const amount=report.getByRole('row').filter({hasText:'FIELD-840'}),missing=report.getByRole('row').filter({hasText:'FIELD-841'});
   await amount.getByRole('cell').filter({hasText:/^Bill amount differs$/}).waitFor();await amount.getByRole('cell').filter({hasText:/^\$255\.00$/}).waitFor();
   await missing.getByRole('cell').filter({hasText:/^Missing posted bill$/}).waitFor();await snap('tie-out-differences');
+  await f.command('changePostedBillDate',{billId:sync.externalId,date:'2026-11-01'});
+  await runReport();
+  const dateDifference=amount.getByRole('cell').filter({hasText:'Bill falls in a different period'});
+  await dateDifference.getByText('Purse date Fri Oct 23, 2026').waitFor();
+  await dateDifference.getByText('Pantry date Sun Nov 1, 2026').waitFor();
+  await snap('tie-out-date-difference');
   const revoked=page.waitForResponse(r=>r.url().endsWith('/connection/revoke'));await panel.getByRole('button',{name:'Revoke Pantry connection',exact:true}).click();assert.equal((await revoked).status(),200);await panel.getByText(/Revoked/).waitFor();assert.equal(await row.getByRole('button',{name:'Refresh payment status',exact:true}).isDisabled(),true);await snap('revoked');
   assert.equal(await report.count(),0,'Revoking the connection clears the report');
   const deleted=page.waitForResponse(r=>r.url().endsWith('/connection/delete'));await panel.getByRole('button',{name:'Delete Pantry credential',exact:true}).click();assert.equal((await deleted).status(),200);await panel.getByRole('button',{name:'Connect Pantry',exact:true}).waitFor();await snap('deleted');assert.deepEqual(errors,[]);

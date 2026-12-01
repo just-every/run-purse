@@ -18,7 +18,11 @@ try {
  await call(october,undefined,h.owner,409);
  await call('/connection',connection,'',401);await call('/connection',connection,f.requester,403);
  await call('/connection',{...connection,confirmed:false},h.owner,400);await call('/connection',{...connection,currency:'AUD'},h.owner,400);
+ await call('/connection',{...connection,token:'invalid-fixture-credential'});
+ await call('/tie-out?from=2026-09-01&through=2026-09-30',undefined,h.owner,401);
+ await call('/connection/delete',{});
  await call('/connection',connection);
+ assert.deepEqual((await call('/tie-out?from=2026-09-01&through=2026-09-30')).differences,[]);
  for(const path of ['/tie-out','/tie-out?from=2026-02-30&through=2026-10-31','/tie-out?from=2026-11-01&through=2026-10-31']) await call(path,undefined,h.owner,400);
  const stored=await h.db.prepare("SELECT * FROM p_pantry_credentials WHERE id='main'").first();assert.ok(!JSON.stringify(stored).includes(ready.token),'Pantry secret is encrypted');
  await h.configureMail({PROTECTED_DATA_KEY:'b'.repeat(64),PROTECTED_DATA_PREVIOUS_KEY:'a'.repeat(64)});
@@ -41,12 +45,26 @@ try {
  assert.deepEqual(matching.differences,[]);
  assert.deepEqual(matching.totals,{bills:{count:1,purseMinor:25000,pantryMinor:25000},payments:{purseMinor:10000,pantryMinor:10000}});
  assert.ok(!JSON.stringify(matching).includes(ready.token));
- const later=await f.command('pay',{vendorId:first.externalVendorId,billId:first.externalId,amount:'150.00',date:'2026-10-24'});
+ await f.command('changePostedBillDate',{billId:first.externalId,date:'2026-11-01'});
+ const dateDifference={kind:'bill-date',invoice:invoice.id,reference:invoice.reference,externalId:first.externalId,purseDate:'2026-10-23',pantryDate:'2026-11-01'};
+ const octoberDrift=await call(october);
+ assert.deepEqual(octoberDrift.totals.bills,{count:1,purseMinor:25000,pantryMinor:0});
+ assert.deepEqual(octoberDrift.differences,[{...dateDifference,purseMinor:25000,pantryMinor:null}]);
+ const novemberDrift=await call('/tie-out?from=2026-11-01&through=2026-11-30');
+ assert.deepEqual(novemberDrift.totals.bills,{count:0,purseMinor:0,pantryMinor:25000});
+ assert.deepEqual(novemberDrift.differences,[{...dateDifference,purseMinor:null,pantryMinor:25000}]);
+ await f.command('changePostedBillDate',{billId:first.externalId,date:'2026-10-23'});
+ const later=await f.command('pay',{vendorId:first.externalVendorId,billId:first.externalId,amount:'150.00',allocated:'125.00',date:'2026-10-24'});
  const paymentOnly=await call('/tie-out?from=2026-10-24&through=2026-10-24');
- assert.deepEqual(paymentOnly.totals,{bills:{count:0,purseMinor:0,pantryMinor:0},payments:{purseMinor:0,pantryMinor:15000}});
- assert.deepEqual(paymentOnly.differences,[{kind:'unrecorded-payment',invoice:invoice.id,reference:invoice.reference,externalId:first.externalId,paymentId:later.id,purseMinor:null,pantryMinor:15000}]);
+ assert.deepEqual(paymentOnly.totals,{bills:{count:0,purseMinor:0,pantryMinor:0},payments:{purseMinor:0,pantryMinor:12500}});
+ assert.deepEqual(paymentOnly.differences,[{kind:'unrecorded-payment',invoice:invoice.id,reference:invoice.reference,externalId:first.externalId,paymentId:later.id,purseMinor:null,pantryMinor:12500}]);
  assert.equal((await call('')).syncs[0].returned.paidMinor,10000,'Tie-out reads ledger drift without applying a payment return');
  assert.equal((await h.state()).data.cashRequirements.bills[0].amountMinor,15000,'Tie-out leaves AP-003 cash planning untouched');
+ assert.equal((await call('/refresh',{invoice:invoice.id})).sync.returned.openMinor,2500);
+ await f.command('allocate',{paymentId:later.id,billId:first.externalId,amount:'25.00'});
+ assert.deepEqual((await call(october)).differences,[
+  {kind:'payment-amount',invoice:invoice.id,reference:invoice.reference,externalId:first.externalId,paymentId:later.id,purseMinor:12500,pantryMinor:15000},
+ ]);
  const settled=(await call('/refresh',{invoice:invoice.id})).sync;assert.equal(settled.returned.paymentStatus,'paid');assert.equal(settled.returned.reconciliationStatus,'unknown');
  assert.equal((await h.state()).data.cashRequirements.bills.length,0);await call('/refresh',{invoice:invoice.id});assert.equal((await h.state()).data.cashRequirements.weeks.length,0,'Repeated payment return never creates another liability or payment');
  await f.command('reverse',{journalId:paid.journal_id});

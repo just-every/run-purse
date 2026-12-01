@@ -9,6 +9,7 @@ async function request<T = D>(path='',body?:D): Promise<T> {
 const differenceLabels = {
     'missing-bill': 'Missing posted bill',
     'bill-amount': 'Bill amount differs',
+    'bill-date': 'Bill falls in a different period',
     'missing-payment': 'Payment missing in Pantry',
     'unrecorded-payment': 'Payment not yet reflected in Purse',
     'payment-amount': 'Payment amount differs',
@@ -23,7 +24,7 @@ function PantryTieOut({ origin, timeZone }: { origin: string; timeZone: string }
     const amount = (minor: number | null) => minor === null ? '—' : money(minor, report!.currency);
     return <section aria-label="Month-end bill tie-out">
         <h4>Month-end bill tie-out</h4>
-        <p>Compare cash-planning-approved USD purchase order bills by invoice date and active payment allocations by payment date in the connected Pantry book.</p>
+        <p>Compare cash-planning-approved native USD purchase order bills by each book’s invoice date and active allocations by payment date. Imported bills, deposit bills and credits are outside this report.</p>
         <Form label="Run tie-out" onSubmit={async ({ from, through }) => {
             setReport(undefined);
             const query = new URLSearchParams({ from, through });
@@ -41,7 +42,10 @@ function PantryTieOut({ origin, timeZone }: { origin: string; timeZone: string }
             {report.differences.length > 0 && <Table heads={['Bill', 'Difference', 'Purse', 'Pantry', 'Pantry − Purse']} figures={['Purse', 'Pantry', 'Pantry − Purse']}>
                 {report.differences.map(row => <tr key={JSON.stringify([row.invoice, row.kind, row.paymentId])}>
                     <td>{row.reference}{row.externalId && <p><a href={origin + '/app/sales/bill/' + encodeURIComponent(row.externalId)} target="_blank" rel="noreferrer">Open Pantry bill</a></p>}</td>
-                    <td>{differenceLabels[row.kind]}{row.pantryStatus && <> ({row.pantryStatus})</>}</td>
+                    <td>{differenceLabels[row.kind]}{row.pantryStatus && <> ({row.pantryStatus})</>}
+                        {row.purseDate && <div>Purse date {calendarDay(row.purseDate)}</div>}
+                        {row.pantryDate && <div>Pantry date {calendarDay(row.pantryDate)}</div>}
+                    </td>
                     <td className="figure">{amount(row.purseMinor)}</td>
                     <td className="figure">{amount(row.pantryMinor)}</td>
                     <td className="figure">{amount((row.pantryMinor ?? 0) - (row.purseMinor ?? 0))}</td>

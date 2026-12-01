@@ -16,9 +16,14 @@ try {
  await new Promise(resolve=>{process.once('disconnect',resolve);process.once('SIGTERM',resolve);process.on('message',async message=>{
   try {
    let result;
-   if(message.action==='pay')result=await h.command('payment.record',{direction:'paid',contactId:message.vendorId,date:message.date??'2026-10-23',amount:message.amount,method:'ach',bankAccountId:bank.id,allocations:[{targetId:message.billId,amount:message.amount}]});
+   if(message.action==='pay')result=await h.command('payment.record',{direction:'paid',contactId:message.vendorId,date:message.date??'2026-10-23',amount:message.amount,method:'ach',bankAccountId:bank.id,allocations:[{targetId:message.billId,amount:message.allocated??message.amount}]});
+   else if(message.action==='allocate')result=await h.command('payment.allocate',{paymentId:message.paymentId,allocations:[{targetId:message.billId,amount:message.amount}]});
    else if(message.action==='reverse')result=await h.command('journal.reverse',{id:message.journalId,date:'2026-10-24',memo:'Returned payment correction'});
    else if(message.action==='postBill')result=await h.command('bill.save',message.bill);
+   else if(message.action==='changePostedBillDate'){
+    // Simulate an out-of-band bill date correction on the disposable ledger.
+    await h.db.prepare('UPDATE pt_bills SET bill_date = ? WHERE id = ?').bind(message.date,message.billId).run();
+   }
    else if(message.action==='changePostedBillAmount'){
     // Deliberate drift in the disposable peer. Pantry refuses edits to posted bills.
     await h.db.batch([
