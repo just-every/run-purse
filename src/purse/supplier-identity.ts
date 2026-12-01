@@ -49,5 +49,5 @@ export function canonicalSupplier(s: State, id: string) {
 /** Standalone reviews and rejected or erased proposal history never confer purchasing authority. */
 export function hasSupplierReviewHold(s: State, id: string) {
     const proposal = s.get('supplierProposal:' + id)?.value;
-    return Boolean(proposal && (proposal.source === 'standalone' || proposal.status !== 'pending' || proposal.erasure));
+    return Boolean(proposal && (proposal.source === 'standalone' || proposal.status !== 'pending' || proposal.erasure || proposal.onboardingInvitedAt || proposal.onboarding));
 }

@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react';
+import { SupplierOnboarding } from './supplier-onboarding';
 import { call, Details, Field, Form, when, type D } from './shared';
 
 export function ProposalMatches({review,onChoose}:{review:D;onChoose:(id:string)=>void}) {
@@ -10,7 +11,7 @@ export function ProposalMatches({review,onChoose}:{review:D;onChoose:(id:string)
         </p>)}
     </div>;
 }
-export function SupplierProposals({data,actor,mutate,onChoose}:{data:D;actor:D;mutate:(op:string,b:D)=>Promise<any>;onChoose:(id:string)=>void}) {
+export function SupplierProposals({data,actor,mutate,reload,onChoose}:{data:D;actor:D;mutate:(op:string,b:D)=>Promise<any>;reload:()=>Promise<void>;onChoose:(id:string)=>void}) {
     const checkedVersion=useRef(0);
     const [review,setReview]=useState<D>(),[input,setInput]=useState<D>(),[chosen,setChosen]=useState('');
     return <section className="panel" aria-label="Supplier proposals"><h3>Supplier proposals</h3>
@@ -28,6 +29,7 @@ export function SupplierProposals({data,actor,mutate,onChoose}:{data:D;actor:D;m
         </Details>}
         {(data.supplierProposal??[]).map((proposal:D)=><section key={proposal.id} aria-label={'Supplier review '+proposal.name}>
             <h4>{proposal.name}</h4><p>Status: {proposal.status} · {proposal.holder} · Since {when(proposal.statusSince)}</p>
+            {proposal.onboardingStatus&&<p>Onboarding · {proposal.onboardingStatus}</p>}
             <p>{proposal.activationHold}</p><p>Needed because: {proposal.reason}</p>
             <p>Proposed contact: {proposal.contactName} · {proposal.contactEmail}</p>
             {proposal.review&&<p>Rejection reason: {proposal.reviewReason}</p>}
@@ -37,6 +39,10 @@ export function SupplierProposals({data,actor,mutate,onChoose}:{data:D;actor:D;m
             </Form>}
         </section>)}
         {!(data.supplierProposal??[]).length&&<p>No supplier proposals in your scope.</p>}
+        {data.supplierOnboarding?.length > 0 && <section aria-label="Supplier onboarding">
+            <h3>Supplier onboarding</h3>
+            {data.supplierOnboarding.map((entry:D) => <SupplierOnboarding key={entry.id} entry={entry} mutate={mutate} reload={reload}/>)}
+        </section>}
     </section>;
 }
 export function RequestSupplierReview({request}:{request:D}) {

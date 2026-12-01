@@ -28,7 +28,7 @@ function metadata(b: Data): Data {
     requireThat(typeof b.required === 'boolean', 'Required document must be true or false');
     requireThat(Array.isArray(b.reminderDays) && b.reminderDays.every((days: unknown) => Number.isSafeInteger(days) && Number(days) >= 0 && Number(days) <= 365), 'Reminder days must be whole numbers from 0 through 365');
     requireThat(b.refreshEveryDays == null || (Number.isSafeInteger(b.refreshEveryDays) && b.refreshEveryDays > 0 && b.refreshEveryDays <= 3650), 'Refresh cycle must be a positive whole number up to 3650 days');
-    return { type: b.type, required: b.required, expires: expiry(b.expires),
+    return { type: b.type, required: b.required, expires: b.type === 'w9' && b.required === false && b.expires === '' ? '' : expiry(b.expires),
         reminderDays: [...new Set<number>(b.reminderDays)], refreshEveryDays: b.refreshEveryDays ?? null };
 }
 
@@ -59,7 +59,7 @@ export function supplierDocuments(s: State, a: Actor, op: string, b: Data): Data
     }
     const reviewed = !previous || op === 'review-supplier-document' || file !== previous.attachment || values.expires !== previous.expires;
     const review = reviewed ? { actor: a.id, at: now, attachment: file, expires: values.expires, submission: submission?.id ?? null } : previous.review;
-    const result: Data = { ...previous, ...values, supplier: supplier.id, attachment: file, version: (previous?.version ?? 0) + 1,
+    const result: Data = { ...previous, ...values, supplier: supplier.id, attachment: file, onboardingEvidence: previous?.onboardingEvidence || get(s, 'attachment', file).onboardingEvidence, version: (previous?.version ?? 0) + 1,
         createdBy: previous?.createdBy ?? a.id, createdAt: previous?.createdAt ?? now, updatedBy: a.id, updatedAt: now,
         reviewedBy: reviewed ? a.id : previous!.reviewedBy, reviewedAt: reviewed ? now : previous!.reviewedAt,
         review, history: history(previous) };

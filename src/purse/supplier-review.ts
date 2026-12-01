@@ -1,5 +1,8 @@
 import { canonicalJson, sha256 } from '../modules/import-kit/src/d1/index';
 import { proposedSupplier, proposalChoices, mayReadProposal } from './supplier-proposals';
+import { unrestrictedPermission } from './access-records';
+import { duplicateReview } from './supplier-matching';
+import { supplierDocuments } from './supplier-documents';
 import { all, audit, can, get, put, requireThat, text, uid, type Actor, type Data, type State } from './types';
 
 function affectedRequests(s: State, id: string) {
@@ -13,13 +16,66 @@ function reviewBasis(s: State, proposal: Data) {
         ['request','order','commitment','decision'].includes(row.kind) && (ids.has(row.id) || ids.has(row.value.request)));
     return sha256(canonicalJson(rows.sort((a,b)=>(a.kind+':'+a.id).localeCompare(b.kind+':'+b.id)).map(row=>[row.kind,row.id,row.revision])));
 }
+export function mayReviewOnboarding(s: State, a: Actor) {
+    return !a.agent && unrestrictedPermission(s, a, 'procurement.manage');
+}
+
+export function onboardingCandidate(proposal: Data, supplier: Data) {
+    return proposal.status === 'pending' && !proposal.erasure && supplier.status === 'proposed' && !supplier.mergedInto;
+}
+
+function independentReviewer(a: Actor, proposal: Data) {
+    return proposal.requester !== a.id && proposal.requesterEmail !== a.email;
+}
+
+function onboardingView(s: State, a: Actor, proposal: Data) {
+    const supplier = get(s, 'supplier', proposal.supplier);
+    const { onboarding } = proposal;
+    const pending = onboardingCandidate(proposal, supplier);
+    const possibleMatches = onboarding && !proposal.erasure
+        ? duplicateReview(s, { ...onboarding.business, id: supplier.id, matching: supplier.matching }).matches
+        : [];
+    return { id: proposal.id, name: proposal.name, invitedAt: proposal.onboardingInvitedAt, status: proposal.status,
+        onboarding: proposal.erasure ? undefined : onboarding, possibleMatches,
+        version: proposal.version ?? 1, basis: reviewBasis(s, proposal),
+        mayInvite: pending && !onboarding && !supplier.protectedOnFile?.tin, mayReview: pending && Boolean(onboarding && !onboarding.reviewedAt) && independentReviewer(a, proposal) };
+}
+
+export function visibleSupplierOnboarding(s: State, a: Actor) {
+    return mayReviewOnboarding(s, a) ? all(s, 'supplierProposal')
+        .filter(p => p.onboardingInvitedAt || onboardingCandidate(p, get(s, 'supplier', p.supplier)))
+        .map(p => onboardingView(s, a, p)) : [];
+}
+
+function reviewOnboarding(s: State, a: Actor, b: Data) {
+    requireThat(mayReviewOnboarding(s, a), 'Unrestricted procurement permission required', 403);
+    const proposal = get(s, 'supplierProposal', text(b.id, 'Supplier proposal', 200));
+    const supplier = get(s, 'supplier', proposal.supplier), { onboarding } = proposal;
+    requireThat(independentReviewer(a, proposal), 'The proposer cannot review their own onboarding', 403);
+    requireThat(onboardingCandidate(proposal, supplier) && onboarding && !onboarding.reviewedAt, 'Onboarding is no longer pending review', 409);
+    requireThat(b.version === (proposal.version ?? 1) && b.basis === reviewBasis(s, proposal), 'Supplier review changed; reload and review again', 409);
+    requireThat(b.confirm === true, 'Confirm you reviewed the signed W-9 and certificate of insurance');
+    const reason = text(b.reason, 'Review reason');
+    const insurance = supplierDocuments(s, a, 'supplier-document', { supplier: supplier.id, version: 0, type: 'insurance',
+        attachment: onboarding.insurance, expires: b.insuranceExpiry, required: true, reminderDays: [] })!;
+    const w9 = supplierDocuments(s, a, 'supplier-document', { supplier: supplier.id, version: 0, type: 'w9',
+        attachment: onboarding.w9, expires: '', required: false, reminderDays: [] })!;
+    put(s, 'supplierProposal', proposal.id, { ...proposal, version: (proposal.version ?? 1) + 1,
+        onboarding: { ...onboarding, reviewedAt: new Date().toISOString(), reviewedBy: a.id, reason,
+            insuranceDocument: insurance.id, w9Document: w9.id } });
+    audit(s, a, 'supplier-onboarding-review', proposal.id, { w9: w9.id, insurance: insurance.id });
+    return onboardingView(s, a, get(s, 'supplierProposal', proposal.id));
+}
+
 export function proposalView(s: State, a: Actor, proposal: Data) {
     requireThat(mayReadProposal(s,a,proposal),'Proposal outside your scope',403);
-    return {...proposal, reviewReason:proposal.review?s.get('supplierProposalReview:'+proposal.review)?.value.reason:undefined, statusSince:proposal.review?s.get('supplierProposalReview:'+proposal.review)?.value.at:proposal.at, basis:reviewBasis(s,proposal), holder:proposal.status==='pending'?'Native owner review':'Review complete',
+    const { onboarding, onboardingInvitedAt, ...summary } = proposal;
+    return {...summary, onboardingStatus: onboarding?.reviewedAt ? 'Reviewed' : onboarding ? 'Submitted for private review' : onboardingInvitedAt ? 'Invited' : undefined, reviewReason:proposal.review?s.get('supplierProposalReview:'+proposal.review)?.value.reason:undefined, statusSince:proposal.review?s.get('supplierProposalReview:'+proposal.review)?.value.at:proposal.at, basis:reviewBasis(s,proposal), holder:proposal.status==='pending'?'Native owner review':'Review complete',
         mayReject:a.owner && proposal.requester!==a.id && proposal.requesterEmail!==a.email && !proposal.erasure && proposal.status==='pending',
-        activationHold:'Onboarding and verified-bank prerequisites remain unproved. Activation is unavailable.'};
+        activationHold: onboarding ? 'Vendor approval and bank verification are required before activation.' : 'Onboarding and verified-bank prerequisites remain unproved. Activation is unavailable.'};
 }
 export function supplierReview(s: State, a: Actor, op: string, b: Data): Data | undefined {
+    if(op==='supplier-onboarding-review')return reviewOnboarding(s,a,b);
     if(op==='supplier-proposal-choices')return proposalChoices(s,a,b);
     if(op==='supplier-propose')return proposalView(s,a,get(s,'supplierProposal',proposedSupplier(s,a,b,'standalone')));
     if(op!=='supplier-proposal-reject')return;
