@@ -3703,6 +3703,10 @@
       "sha256": "3816138918129e1be2885bab515eb131f8c1988a4822ece19a09886f989771d4",
       "executable": false
     },
+    "src/purse/coupa-supplier-import.ts": {
+      "sha256": "db7bab67d7e658672d48b0152fbb8cd70fb04804394e4ecfa4dba90777bccbf3",
+      "executable": false
+    },
     "src/purse/cross-team-reviews.ts": {
       "sha256": "e5c4f8572aad6753842f748134e2f9463da8a36e7488abaa3e6977ea4ebcdba3",
       "executable": false
@@ -3844,7 +3848,7 @@
       "executable": false
     },
     "src/purse/import-custody.ts": {
-      "sha256": "b07758392e9bb7e4688f65b9aee55728dcd10c42dab1ca71826703b71bfb9c5c",
+      "sha256": "56d859dd131ba508694dd4dd851a601f6f1fbe27afad651d4f2a4b98e706367b",
       "executable": false
     },
     "src/purse/import-invoice.ts": {
@@ -3860,7 +3864,7 @@
       "executable": false
     },
     "src/purse/imports.ts": {
-      "sha256": "7b6cdfa05c1bc803bc1000134435a9c894c93e464ab2ed944833c0a0b9e131dc",
+      "sha256": "a06a8647e2bccc00fa0748ddf8730a1bffbe4c6f7b5deb7b99face417b3561a9",
       "executable": false
     },
     "src/purse/intake-fields.ts": {
@@ -4292,11 +4296,11 @@
       "executable": false
     },
     "src/purse/restored-imports.d.mts": {
-      "sha256": "4c8a703129f519d9af050c8e48fee5b24b3c91e278f68f5bde552c136926fa0a",
+      "sha256": "eb6572e463a8fdf2d1f44ffbd5b57ff9b0263a6e8de6d13c9a4c28b12bde799b",
       "executable": false
     },
     "src/purse/restored-imports.mjs": {
-      "sha256": "74971ecf7f9e4fb82e43d152bbabf81c784c041cbbdcc54c7678b0e287cb2f7b",
+      "sha256": "db35678192768de7c0ab9289a0712708a4f30cecf45dd62e1c5b834f91899117",
       "executable": false
     },
     "src/purse/rfq-api.ts": {
@@ -5885,6 +5889,10 @@
     },
     "tests/fixtures/boulder-logo.png": {
       "sha256": "3f3b219b93837ba8ebb5ff4d418e2b5bea06598b0fab56aa3d8df683dc386138",
+      "executable": false
+    },
+    "tests/fixtures/coupa-supplier-information.csv": {
+      "sha256": "70e7ffdc3127fae18b678fcad78ae8100ef2bfd8cde0ec9634b07e92deb02f4c",
       "executable": false
     },
     "tests/fixtures/denver-logo.png": {

@@ -2,18 +2,22 @@ import { planD1Import, createD1ImportJob, applyD1ImportBatches, resumeD1Import, 
 import { supplierPublicValue } from './supplier-identity';
 import { targets } from './import-target';
 import { historicalReport } from './procurify-lines';
+import { coupaNamespace, coupaSupplierFormat, coupaSupplierSource } from './coupa-supplier-import';
 import { mappedSource } from './import-mapping';
 import { authority } from './store';
 import { ensureSearchStorage } from './search-storage';
-import { claimImport, importAuthorization } from './import-custody';
+import { claimImport, importAuthorization, findImportJob } from './import-custody';
 import { can, requireThat, type Actor, type State, type Data } from './types';
 export async function imports(db: D1Database, s: State, a: Actor, op: string, b: Data) {
     can(s, a, 'owner');
     // Import-kit writes bypass store.save, including restored-batch reversal.
     if (['commit', 'resume', 'undo'].includes(op)) await ensureSearchStorage(db);
-    const context = (version: string): D1ImportContext => ({ destination: 'main', reversalPolicy:'preserve-conflicts', namespace: 'procurify', mappingVersion: version, storage: { database: db as any, targets }, authorization: { principalId: a.id, predicate: () => authority(a, true) }, batchSize: 20, maxBatches: 2 });
+    const context = (version: string, namespace = 'procurify'): D1ImportContext => ({ destination: 'main', reversalPolicy:'preserve-conflicts', namespace, mappingVersion: version, storage: { database: db as any, targets }, authorization: { principalId: a.id, predicate: () => authority(a, true) }, batchSize: 20, maxBatches: 2 });
     if (op === 'preview' || op === 'commit') {
-        const { source, mapping, report } = mappedSource(s, b), ctx = context(mapping.version), plan = await planD1Import(source, mapping, ctx);
+        requireThat(b.format === undefined || b.format === coupaSupplierFormat, 'Unknown import format');
+        const coupa = b.format === coupaSupplierFormat;
+        const { source, mapping, report } = coupa ? coupaSupplierSource(s, b) : mappedSource(s, b);
+        const ctx = context(mapping.version, coupa ? coupaNamespace : 'procurify'), plan = await planD1Import(source, mapping, ctx);
         if (op === 'preview')
             return { plan: { ...plan, entries: plan.entries.map(entry => ({ ...entry, effects: entry.effects.map(effect => ({ ...effect, value: effect.targetKind === 'supplier' ? supplierPublicValue(effect.value as Data) : effect.value })) })) }, report };
         requireThat(report.unresolved.length === 0 && plan.counts.rejected === 0, 'Resolve import errors first', 409);
@@ -23,7 +27,8 @@ export async function imports(db: D1Database, s: State, a: Actor, op: string, b:
     }
     requireThat(typeof b.id === 'string' && typeof b.mappingVersion === 'string', 'Job and mapping version required');
     if (op === 'claim') return claimImport(db, a, b);
-    const ctx = { ...context(b.mappingVersion), authorization: await importAuthorization(db, a, b.id) };
+    const storedJob = await findImportJob(db, b);
+    const ctx = { ...context(b.mappingVersion, storedJob?.namespace), authorization: await importAuthorization(db, a, b.id) };
     if (op === 'resume')
         return resumeD1Import(b.id, ctx);
     if (op === 'undo')
