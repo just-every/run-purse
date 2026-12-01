@@ -5872,7 +5872,7 @@
       "executable": false
     },
     "tests/browser-spend-report.mjs": {
-      "sha256": "159b6491608ca09cfd8de386d6fde1495e3829b8967c512790228625b0e18266",
+      "sha256": "97ae0700284b7d75c8475c699bf67326b40f0b6ee7f80c7228aeb1d0bbe1a073",
       "executable": false
     },
     "tests/browser-split-coding.mjs": {
