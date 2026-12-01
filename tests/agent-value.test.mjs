@@ -199,6 +199,24 @@ test('Recurring consolidation scenarios recompute from native sources, require i
  const erasedRows=(await h.db.prepare('SELECT * FROM p_records').all()).results;for(const personal of [finance.email,finance.id])assert.ok(!JSON.stringify(erasedRows).includes(personal),'No scenario consent actor or email remains: '+personal);
  assert.deepEqual((await h.state()).data.recurringScenarioConsent.map(c=>({id:c.id.replace(/erased-[a-f0-9-]+/,'x'),hash:c.hash,role:c.role,at:c.at})),consentsBefore.map(c=>({...c,id:c.id.replace(/erased-[a-f0-9-]+/,'x')})));
  assert.equal(validatePurchasingArchive(erasedRows),true,'Erased consent lineage still validates');
+
+ const {creditDocument}=await import('./supplier-credits-fixture.mjs');
+ const order=f.orders[0],line=order.lines[0].id,invoiceDate=f.dates.from;
+ const returned=await h.command('receipt',{order:order.id,line,quantity:'1',event:'return',reason:'One returned license'});
+ const rma=await h.command('rma-prepare',{receipt:returned.id,reason:'Returned license recorded'});
+ const memo=await h.command('supplier-credit-capture',{rma:rma.id,reference:'SW-RETURN',creditDate:invoiceDate,currency:'USD',
+  amountMinor:2500,source:'Supplier original',document:await creditDocument('SW-RETURN','25.00')});
+ const reviewed=await h.command('supplier-credit-review',{id:memo.id,version:memo.version,sourceHash:memo.document.sha256,consent:true,reason:'Reviewed exact memo'});
+ const invoice=await h.command('invoice',{order:order.id,reference:'SW-PARTIAL',source:'Supplier bill',invoiceDate,
+  document:await creditDocument('SW-PARTIAL','200.00','Invoice'),allocations:[{line,quantity:'10',amountMinor:20000}]});
+ const terms=await h.command('payable-terms',{invoice:invoice.id,invoiceDate,term:'Net 30',version:0,reason:'Confirmed invoice terms'});
+ await h.command('approve-payable',{invoice:invoice.id,version:terms.version,reason:'Reviewed partial bill'});
+ const {creditVersion}=(await h.state()).data.invoice.find(row=>row.id===invoice.id);
+ await h.command('supplier-credit-apply',{credit:reviewed.id,version:reviewed.version,invoice:invoice.id,invoiceVersion:creditVersion,
+  amountMinor:2500,reason:'Apply credit to partial bill'});
+ const credited=await h.command('recurring-scenario-prepare',input);
+ assert.equal(credited.snapshot.baseline.bills.find(row=>row.invoice===invoice.id).amountMinor,17500);
+ assert.equal(validatePurchasingArchive((await h.db.prepare('SELECT * FROM p_records').all()).results),true,'Snapshot restores the balance after credit');
 });
 
 test('Assigned agreement and budget owners approve recorded-term forecasts before one exact human notice and separate cancellation records',async t=>{

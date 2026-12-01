@@ -3,6 +3,7 @@ import {recordedRenewalForecast, recurringDraftText} from './recurring-forecast.
 import {assignedAgreementOwner,scenarioBudgetOwners,scenarioConsentAuthority,scenarioApprovals} from './recurring-scenario-authority';
 import { purchaseTypes, requireAgentPolicies } from './agent-governance';
 import { cashRequirements, cashRequirementsFromRecords } from './cash-requirements';
+import { invoiceCreditApplied } from './invoices';
 import { canonicalValue, valueDigest } from './agent-value-evidence';
 import { canonicalSupplier } from './supplier-identity';
 import { rejectProtectedInput } from './protected-input';
@@ -121,10 +122,13 @@ function snapshot(s: State, a: Actor, input: Data, checkScope=true) {
         sources.push(source(s, 'commitment', row.id, pick(row, 'request,revision,currency,amountMinor,event,at,policy,budgetAllocations')));
     for (const invoice of all(s, 'invoice').filter(r => lineageIds.has(r.order))) {
         if(checkScope){requirePermission(s, a, 'invoice.read', invoice); requirePermission(s, a, 'cash.read', invoice);}
+        const creditAppliedMinor = invoiceCreditApplied(s, invoice.id);
         sources.push(source(s, 'invoice', invoice.id, { ...pick(invoice, 'reference,order,currency,totalMinor'), hasSourcePayment: Boolean(invoice.sourcePayment),
             flags: (invoice.flags ?? []).map((r: Data) => pick(r, 'id,code')), riskReviews: (invoice.riskReviews ?? []).map((r: Data) => pick(r, 'flag')),
             allocations: (invoice.allocations ?? []).map((r: Data) => pick(r, 'line,q,amountMinor')),
-            ...(invoice.pantry ? { pantry: pick(invoice.pantry, 'status,openMinor,dueDate,discountDate') } : {}) }));
+            ...(creditAppliedMinor ? { creditAppliedMinor } : {}),
+            ...(invoice.pantry ? { pantry: pick(invoice.pantry, creditAppliedMinor
+                ? 'status,openMinor,paidMinor,dueDate,discountDate' : 'status,openMinor,dueDate,discountDate') } : {}) }));
         for (const payable of all(s, 'payable').filter(r => r.invoice === invoice.id))
             sources.push(source(s, 'payable', payable.id, pick(payable, 'invoice,version,approvedAt,approvedMinor,invoiceDate,term,dueDate,discountDate,discountPercent')));
     }

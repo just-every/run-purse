@@ -1124,7 +1124,7 @@
       "executable": false
     },
     "scripts/installer/restore-recurring-scenarios.mjs": {
-      "sha256": "71c55b041cf071ebf787af896da41541932ef1a6b23f5510956b96bf80807d1b",
+      "sha256": "496542cd850d59ced45d6c71298241d45516b68b9415d3954571b2061e8f8415",
       "executable": false
     },
     "scripts/installer/restore-rfq.mjs": {
@@ -4276,7 +4276,7 @@
       "executable": false
     },
     "src/purse/recurring-scenarios.ts": {
-      "sha256": "e31801ce05a1213a6a180b1a06f2b956905ba7d9d12113ed6db91e7f59e50f1c",
+      "sha256": "e5e793bab6231db29293ccf604b5e02bd1edd143f9575a85bfb236fdbb11f4b6",
       "executable": false
     },
     "src/purse/recurring-schedule.ts": {
@@ -5404,7 +5404,7 @@
       "executable": false
     },
     "tests/agent-value.test.mjs": {
-      "sha256": "2fc36bdf2a3078b997cd2ef09a2b8917e5e17401474fc51bb5babe09213e3d96",
+      "sha256": "feb062204fef84306845fba620bd0a4404b625a3aeeb4c3ffe45b0fda2114506",
       "executable": false
     },
     "tests/agreement-reading.test.mjs": {

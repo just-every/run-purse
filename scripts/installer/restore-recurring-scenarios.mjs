@@ -19,7 +19,7 @@ const fields = {
  policy: 'name,approver,budgetOwner,active', supplier: 'name,mergedInto', recurringSeries: 'order,request,agreement,status,version,nextDate,endDate,maxOrders,generatedCount',
  order: 'number,request,revision,status,currency,totalMinor,issuedAt,needDate,supplier,amendedBy,lines', request: 'title,revision,status,valuePromise,policy',
  orderClosure: 'order,active,lines', cashExpectation: 'order,version,expectedDate',
- commitment: 'request,revision,currency,amountMinor,event,at,policy,budgetAllocations', invoice: 'reference,order,currency,totalMinor,hasSourcePayment,flags,riskReviews,allocations,pantry', payable: 'invoice,version,approvedAt,approvedMinor,invoiceDate,term,dueDate,discountDate,discountPercent',
+ commitment: 'request,revision,currency,amountMinor,event,at,policy,budgetAllocations', invoice: 'reference,order,currency,totalMinor,hasSourcePayment,flags,riskReviews,allocations,pantry,creditAppliedMinor', payable: 'invoice,version,approvedAt,approvedMinor,invoiceDate,term,dueDate,discountDate,discountPercent',
  valueSeatImport: 'request,revision,provider,periodStart,periodEnd,activeRule,sha256,seatCount,activeSeats,provenance',
  valueConfirmation: 'request,revision,usefulness,at,run,runVersion', supplierIssue: 'supplier,order,category,status,at',
  supplierOrderEvidence: 'order,supplier,version,promisedDate,acknowledgedAt', receipt: 'order,line,event,q,quantity,at,valueMinor,mode,percentage,milestone',
@@ -107,10 +107,14 @@ export function validateRecurringScenarios(all, get, check, rows = []) {
    if(ref.kind==='receipt')fail(str(ref.value.order,200)&&str(ref.value.line,200)&&['receive','return','cancel','reject'].includes(ref.value.event)&&money(ref.value.q)&&instant(ref.value.at)&&(ref.value.valueMinor===undefined||money(ref.value.valueMinor)),'receipt_inputs');
    if(ref.kind==='invoice'){
     const v=ref.value;fail(typeof v.hasSourcePayment==='boolean','invoice_payment_marker');
+    if (v.creditAppliedMinor !== undefined) {
+     fail(money(v.creditAppliedMinor) && v.creditAppliedMinor <= v.totalMinor
+      && v.creditAppliedMinor <= sum(all('supplierCreditApplication').filter(row => row.invoice === ref.id).map(row => row.amountMinor)), 'invoice_credit');
+    }
     for(const row of array(v.flags,10000,'invoice_flags')){shape(row,'id,code','invoice_flag');fail(str(row.id,200)&&str(row.code,200),'invoice_flag_value');}
     for(const row of array(v.riskReviews,10000,'invoice_reviews')){shape(row,'flag','invoice_review');fail(str(row.flag,200),'invoice_review_value');}
     for(const row of array(v.allocations,10000,'invoice_allocations')){shape(row,'line,q,amountMinor','invoice_allocation');fail(str(row.line,200)&&money(row.q)&&money(row.amountMinor),'invoice_allocation_value');}
-    if(v.pantry){shape(v.pantry,'status,openMinor,dueDate,discountDate','invoice_pantry');fail(['draft','posted','void'].includes(v.pantry.status)&&money(v.pantry.openMinor)&&day(v.pantry.dueDate)&&(v.pantry.discountDate==null||day(v.pantry.discountDate)),'invoice_pantry_value');}
+    if(v.pantry){shape(v.pantry,'status,openMinor,paidMinor,dueDate,discountDate','invoice_pantry');fail(['draft','posted','void'].includes(v.pantry.status)&&money(v.pantry.openMinor)&&day(v.pantry.dueDate)&&(v.pantry.discountDate==null||day(v.pantry.discountDate))&&(!v.creditAppliedMinor||money(v.pantry.paidMinor)&&v.pantry.paidMinor<=v.totalMinor),'invoice_pantry_value');}
    }
    if (ref.kind === 'request' && ref.value.valuePromise != null) {
     const p = ref.value.valuePromise; shape(p, 'kind,seats,needDate,amountMinor,currency', 'promise');
@@ -174,7 +178,14 @@ export function validateRecurringScenarios(all, get, check, rows = []) {
   shape(proposed, 'billsMinor,forecastMinor,commitmentsMinor,cashMinor', 'proposed'); shape(s.effect,'cashMinor,commitmentsMinor','effect');
   array(baseline.bills,100000,'bills'); array(baseline.forecast,100,'forecast'); array(baseline.commitmentRows,100,'commitment_rows');
   const eligible=s.sources.filter(r=>r.kind==='payable'&&r.value.approvedAt).filter(r=>{const invoice=cited('invoice',r.value.invoice);return !invoice.flags.some(f=>!invoice.riskReviews.some(review=>review.flag===f.id));});
-  const expectedBills=eligible.map(r=>{const p=r.value,i=cited('invoice',p.invoice),dueDate=i.pantry?.dueDate??p.dueDate,amountMinor=i.pantry?.status==='posted'?i.pantry.openMinor:p.approvedMinor;return {invoice:p.invoice,order:i.order,amountMinor,dueDate,week:weekday(dueDate),hasSourcePayment:i.hasSourcePayment};}).filter(r=>!r.hasSourcePayment&&r.amountMinor>0&&r.dueDate>=c.from&&r.dueDate<=c.to).map(({hasSourcePayment,...row})=>row);
+  const expectedBills = eligible.map(({ value: p }) => {
+   const invoice = cited('invoice', p.invoice), dueDate = invoice.pantry?.dueDate ?? p.dueDate;
+   const credit = invoice.creditAppliedMinor ?? 0;
+   const openMinor = invoice.pantry?.status === 'posted'
+    ? Math.min(invoice.pantry.openMinor, invoice.totalMinor - credit - (invoice.pantry.paidMinor ?? 0))
+    : p.approvedMinor - credit;
+   return { invoice: p.invoice, order: invoice.order, amountMinor: Math.max(0, openMinor), dueDate, week: weekday(dueDate), hasSourcePayment: invoice.hasSourcePayment };
+  }).filter(r => !r.hasSourcePayment && r.amountMinor > 0 && r.dueDate >= c.from && r.dueDate <= c.to).map(({ hasSourcePayment, ...row }) => row);
   fail(equal([...baseline.bills].sort((a,b)=>a.invoice.localeCompare(b.invoice)),expectedBills.sort((a,b)=>a.invoice.localeCompare(b.invoice))),'bill_recomputation');
   const billIds = new Set();
   for (const bill of baseline.bills) {
