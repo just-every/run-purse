@@ -19,7 +19,9 @@ async function fixture(t,options={}) {
     const supplier=await cmd('supplier',{name:'Canyon Procurement Supplies',status:'preferred',reason:'Reviewed supplier',contacts:[{name:'Supplier contact',email:'synthetic-purse-805@example.test'}]});
     const item=await cmd('catalogue',{supplier:supplier.id,currency:'USD',description:'Studio supply kit',unitMinor:10000,category:'Hardware',project:'Operations',approved:true,unit:'kit'});
     const rule={purchaseType:'catalogue',supplier:'*',currency:'USD',version:0,enabled:true,maxMinor:100000,consent:true,reason:'Owner authorizes exact approved internal generation; buyer sends separately'};
-    const fields=(title,quantity='1')=>({title,supplier:supplier.id,currency:'USD',needDate:'2026-12-01',location:'Denver',costCentre:'IT',terms:'Net 30',lines:[{catalogue:item.id,quantity,project:'Operations'}]});
+    // Keep this issuance fixture outside the receipt reminder window.
+    const needDate = new Date(Date.now() + 30 * 86_400_000).toISOString().slice(0, 10);
+    const fields=(title,quantity='1')=>({title,supplier:supplier.id,currency:'USD',needDate,location:'Denver',costCentre:'IT',terms:'Net 30',lines:[{catalogue:item.id,quantity,project:'Operations'}]});
     const approve=async input=>{const r=await cmd('request',input,requester);await cmd('submit',{id:r.id,revision:r.revision},requester);await cmd('decision',{id:r.id,revision:r.revision,decision:'approved',reason:'Independent exact source approval'},approver);return r;};
     const tick=async()=>{const response=await h.mf.dispatchFetch(h.origin+'/cdn-cgi/local/scheduled?time='+(Date.now()+1000));assert.equal(response.status,200,await response.text());};
     return {h,cmd,requester,approver,buyer,supplier,item,rule,fields,approve,tick};

@@ -92,7 +92,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "39553f5a273d202f9b8ab434e44c018ae53c7e8cc52b054d3c4bfac4ed099481",
+      "sha256": "29da5a3012894182f67e0b0219e2eab52e5c82a668eb725fda7fb1130fa39bb3",
       "executable": false
     },
     "agent-surface.json": {
@@ -108,7 +108,7 @@
       "executable": false
     },
     "API.md": {
-      "sha256": "38d6f82dc62a5c97c0ed7017718a3f6d092965cdde2bfa66818eee1eb3419c8b",
+      "sha256": "704126c661e51a463f25c0084e832456b1b4200a1d6f48ad367ebaf8b43e8b89",
       "executable": false
     },
     "base-copies.json": {
@@ -124,7 +124,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "41789f8a1022b730072f4ad895c4963f8a6a4c6e65f9a2b2d321a55aaa522881",
+      "sha256": "45de30193065b32dbac7763827fe8a4a6e4bbe9383b35fc5e1a9ee1512a4be41",
       "executable": false
     },
     "DEMO.md": {
@@ -4120,7 +4120,7 @@
       "executable": false
     },
     "src/purse/po-generation-schedule.ts": {
-      "sha256": "8bc41a6aed68ee22549d351b1ccaeda764f58d115fcec8983d50e87d840bdc14",
+      "sha256": "b5ce2a7ba3704cee87c7f63874dc643163451e8445bfede19d00c3d13a8ef77b",
       "executable": false
     },
     "src/purse/po-generation.ts": {
@@ -4280,7 +4280,7 @@
       "executable": false
     },
     "src/purse/recurring-schedule.ts": {
-      "sha256": "b14ab5f80a425c63d73a6387423d92ff3e3a76fa22c6589d504bd52d1b78b04e",
+      "sha256": "2123f6010d560b1c2395275a9cdf263d92a0ef210f6f884171cb2d93f062c3a9",
       "executable": false
     },
     "src/purse/report-exports.ts": {
@@ -6068,7 +6068,7 @@
       "executable": false
     },
     "tests/po-generation.test.mjs": {
-      "sha256": "a2776221899cd0cbdec9f6d00ef85e6761bee04f397a845feb9bbd1fc508ea71",
+      "sha256": "39d2f0b017a8ece7dcd9e7e5727c3265004ec9273789b5479d87edbe8dcde31d",
       "executable": false
     },
     "tests/po-supplier-groups-fixture.mjs": {
@@ -6100,7 +6100,7 @@
       "executable": false
     },
     "tests/purchasing-webhooks.test.mjs": {
-      "sha256": "052b9731faf51a3957a435a206b5facada72d65d71fdacb58a8b512a2d8bd12a",
+      "sha256": "33c74f3a43621ed5d95a89c490ba1a8fe34d6420a7fc775ee318f0d60acfd60a",
       "executable": false
     },
     "tests/purse-harness.mjs": {
@@ -6304,7 +6304,7 @@
       "executable": false
     },
     "tests/webhook-worker.ts": {
-      "sha256": "5d86c9c6b63825c38ae81669d63af054e7087a48b4baff37144854fcea848ff7",
+      "sha256": "a76e7ec405e2d7979ae798d862f5c3eb0fb55427488efc14832a1732a3043c8c",
       "executable": false
     },
     "tsconfig.json": {

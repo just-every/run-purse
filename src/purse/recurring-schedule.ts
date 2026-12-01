@@ -5,6 +5,7 @@ import { recurringRenewal } from './recurring-renewal';
 import { nextMonth } from './recurring-orders';
 import { ledger } from './requests';
 import { receiptDay } from './receipt-routing';
+import { purchasingWebhookOutbox } from './webhook-outbox';
 import { all, audit, Fault, put, uid, type Actor, type Data, type State } from './types';
 
 async function nativeAuthority(env: Bindings, series: Data) {
@@ -60,7 +61,7 @@ export async function runRecurringOrders(original: Bindings, now=Date.now()) {
         const statements=[env.DB.prepare('INSERT INTO p_guard SELECT CASE WHEN (SELECT revision FROM p_meta WHERE id=1)=? THEN 1 ELSE 0 END').bind(revision)];
         if(event.status==='generated') for(const identity of [{id:state.get('order:'+series.order)!.value.approvalActor,version:state.get('order:'+series.order)!.value.approvalVersion,owner:0},{id:series.owner,version:series.ownerVersion,owner:1},{id:series.authorization.actor,version:series.authorization.operatorVersion,owner:series.authorization.owner?1:0}]) statements.push(env.DB.prepare("INSERT INTO p_guard SELECT CASE WHEN EXISTS(SELECT 1 FROM oa_operators WHERE id=? AND version=? AND status='active' AND (?=0 OR role='owner')) THEN 1 ELSE 0 END").bind(identity.id,identity.version,identity.owner));
         for(const [key,row]of state)if(before.get(key)?.revision!==row.revision)statements.push(env.DB.prepare('INSERT INTO p_records(business,kind,id,revision,value) VALUES(?,?,?,?,?) ON CONFLICT(business,kind,id) DO UPDATE SET revision=excluded.revision,value=excluded.value').bind(row.business,row.kind,row.id,row.revision,JSON.stringify(row.value)));
-        statements.push(env.DB.prepare('DELETE FROM p_guard'));
+        statements.push(...purchasingWebhookOutbox(env.DB, before, state), env.DB.prepare('DELETE FROM p_guard'));
         try {await env.DB.batch(statements);events.push({...event,id:eventId,series:series.id});} catch(error) {if(!String(error).includes('CHECK constraint'))throw error;}
     }
     return {events};

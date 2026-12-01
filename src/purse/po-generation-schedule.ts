@@ -4,6 +4,7 @@ import { orders } from './orders';
 import { sendOrderChange } from './order-send';
 import { generationReadiness, generationRule } from './po-generation';
 import { poGenerationAuthority, poGenerationNativeGuards, type NativePoProof } from './po-generation-authority';
+import { purchasingWebhookOutbox } from './webhook-outbox';
 import { all, audit, Fault, get, put, type Data } from './types';
 
 /** Generation and its deterministic request/revision claim commit together.
@@ -39,7 +40,7 @@ export async function runPoGeneration(original: Bindings,now=Date.now()): Promis
         const statements=[guard(),...poGenerationNativeGuards(env.DB,proofs)];
         for (const [key,row] of state) if (before.get(key)?.revision !== row.revision) statements.push(env.DB.prepare('INSERT INTO p_records(business,kind,id,revision,value) VALUES(?,?,?,?,?) ON CONFLICT(business,kind,id) DO UPDATE SET revision=excluded.revision,value=excluded.value')
             .bind(row.business,row.kind,row.id,row.revision,JSON.stringify(row.value)));
-        statements.push(...poGenerationNativeGuards(env.DB,proofs),env.DB.prepare('DELETE FROM p_guard'));
+        statements.push(...purchasingWebhookOutbox(env.DB, before, state), ...poGenerationNativeGuards(env.DB,proofs),env.DB.prepare('DELETE FROM p_guard'));
         try { await env.DB.batch(statements);events.push(get(state,'poGenerationEvent',id)); }
         catch(error) { if (!/CHECK constraint/.test(String(error))) throw error; }
     }
