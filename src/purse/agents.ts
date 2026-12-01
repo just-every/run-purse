@@ -14,10 +14,12 @@ const words = (value: string) => (value.toLowerCase().match(/[\p{L}\d]+/gu) ?? [
 const numberWords = ['one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'];
 const nonItems = new Set(['need', 'want', 'buy', 'purchase', 'order', 'please', 'some', 'the', 'our', 'new', 'for', 'with', 'and', ...numberWords.map(word => words(word)[0])]);
 
-function eligibleCatalogue(s: State, a: Actor, item: Data) {
-    if (!item.approved || !currentPrice(item) || !catalogueAllows(s, a, item)) return false;
-    try { supplier(s, item.supplier); return true; }
+function purchasingSupplier(s: State, id: string) {
+    try { return supplier(s, id); }
     catch (error) { if (error instanceof Fault) return false; throw error; }
+}
+function eligibleCatalogue(s: State, a: Actor, item: Data) {
+    return item.approved && currentPrice(item) && catalogueAllows(s, a, item) && purchasingSupplier(s, item.supplier);
 }
 function historicalPurchase(s: State, a: Actor, kind: 'order' | 'request', row: Data) {
     if (row.entity && row.entity !== 'main') return false;
@@ -56,10 +58,14 @@ export function draftPurchaseNeed(s: State, a: Actor, input: Data) {
     const description = text(input.description, 'Purchase description', 500);
     const business = get(s, 'business', 'main');
     const tokens = words(description);
+    const phrase = ' ' + tokens.join(' ') + ' ';
     const terms = new Set(tokens.filter(word => word.length >= 3 && !nonItems.has(word) && /\p{L}/u.test(word)));
     const score = (value: string) => new Set(words(value).filter(word => terms.has(word))).size;
     const item = all(s, 'catalogue').filter(row => business.currencies.includes(row.currency) && eligibleCatalogue(s, a, row))
-        .map(row => ({ row, score: score(row.description + ' ' + (row.partNumber ?? '')) }))
+        .map(row => {
+            const sku = words(row.partNumber ?? '').join(' ');
+            return { row, score: sku && phrase.includes(' ' + sku + ' ') ? terms.size + 1 : score(row.description) };
+        })
         .filter(match => match.score > 0)
         .sort((left, right) => right.score - left.score || left.row.description.localeCompare(right.row.description) || left.row.id.localeCompare(right.row.id))[0]?.row;
     const history = (['order', 'request'] as const).flatMap(kind => all(s, kind)
@@ -70,26 +76,32 @@ export function draftPurchaseNeed(s: State, a: Actor, input: Data) {
                 : score(line.description) > 0);
             return line ? [{ kind, row, line }] : [];
         }));
-    const purchases = history.filter(({ kind, row }) => kind === 'order' || !history.some(other => other.kind === 'order' && other.row.request === row.id))
+    const orderedRequests = new Set(history.filter(source => source.kind === 'order').map(source => source.row.request));
+    const purchases = history.filter(({ kind, row }) => kind === 'order' || !orderedRequests.has(row.id))
         .sort((left, right) => (right.row.issuedAt ?? right.row.needDate ?? '').localeCompare(left.row.issuedAt ?? left.row.needDate ?? '')
             || left.row.id.localeCompare(right.row.id)).slice(0, 3);
     const past = purchases[0];
     const category = item?.category ?? past?.line.category ?? '';
     const controls = requireAgentPolicies(s, intakeAgent, purchaseTypes({ lines: [{ category }] }));
     const itemWords = new Set(words(item?.description ?? past?.line.description ?? ''));
-    const inferred = tokens.find((word, index) => itemWords.has(tokens[index + 1]) && (/^\d+$/.test(word) || numberWords.includes(word)));
+    const datePattern = /\b\d{4}-\d{2}-\d{2}\b/g;
+    const quantityTokens = description.toLowerCase().replace(datePattern, ' ').match(/[\p{L}]+|\d+(?:\.\d+)?/gu) ?? [];
+    const inferred = quantityTokens.find((word, index) => itemWords.has(words(quantityTokens[index + 1] ?? '')[0])
+        && (/^\d+(?:\.\d+)?$/.test(word) || numberWords.includes(word)));
     const count = input.quantity ?? (inferred && (numberWords.includes(inferred) ? String(numberWords.indexOf(inferred) + 1) : inferred));
     if (count === undefined) return { question: 'How many do you need?' } as const;
     quantity(count);
-    const suppliedDate = description.match(/\b\d{4}-\d{2}-\d{2}\b/)?.[0];
+    const suppliedDate = description.match(datePattern)?.[0];
     let needDate = '';
     if (suppliedDate) {
         try { needDate = date(suppliedDate); }
         catch (error) { if (!(error instanceof Fault)) throw error; }
     }
     const configured = (choices: string[], ...candidates: string[]) => candidates.find(value => choices.includes(value)) ?? (choices.length === 1 ? choices[0] : '');
+    const pastSupplier = past && purchasingSupplier(s, past.row.supplier);
     const fields = {
-        title: description, supplier: item?.supplier ?? '', currency: configured(business.currencies, item?.currency),
+        title: description, supplier: item?.supplier ?? (pastSupplier ? pastSupplier.id : ''),
+        currency: configured(business.currencies, item?.currency, past?.row.currency),
         location: configured(business.locations, item?.location, past?.row.location),
         costCentre: configured(business.costCentres, item?.costCentre, past?.row.costCentre), needDate, terms: '',
         freightAmount: '0', taxAmount: '0',

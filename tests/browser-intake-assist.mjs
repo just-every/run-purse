@@ -7,11 +7,11 @@ export async function intakeAssistJourney({ h, context, width, evidence, request
     const approver = await h.member(approverEmail, ['approver']);
     const outsider = await h.member('another-requester@example.test', ['requester']);
     const finance = await h.member('equipment-finance@example.test', ['finance-viewer']);
-    await cmd('policy', { name: 'Equipment authority', currency: 'USD', category: 'Equipment', project: 'Office',
+    await cmd('policy', { name: 'Equipment authority', currency: 'USD', category: 'Laptop hardware', project: 'Office',
         approver: approverEmail, limitMinor: 1000000, budgetMinor: 5000000,
         approvalSteps: [{ email: 'synthetic-purse-1602@example.test', minMinor: 400000 }] });
     const laptop = await cmd('catalogue', { description: 'Engineering Laptop 14 inch', partNumber: 'LT-14', supplier: supplier.id,
-        currency: 'USD', unitMinor: 129900, category: 'Equipment', project: 'Office', approved: true });
+        currency: 'USD', unitMinor: 129900, category: 'Laptop hardware', project: 'Office', approved: true });
     const oldPurchase = async (title, cookie) => {
         const request = await cmd('request', { title, supplier: supplier.id, currency: 'USD', needDate: '2026-11-01',
             location: 'Denver', costCentre: 'Operations', terms: 'Historical supplier terms',
@@ -34,10 +34,18 @@ export async function intakeAssistJourney({ h, context, width, evidence, request
     assert.equal((await h.send(commandPath, { description })).status, 401);
     await cmd('intake-assist', { description }, finance, 403);
     await cmd('intake-assist', { description }, requester, 409);
-    const control = { agent: 'AGENT-001', purchaseType: 'equipment', enabled: true, version: 0, cadenceDays: 1,
-        maxChases: 2, reason: 'Enable local drafting of equipment requests' };
-    await cmd('agent-policy', control);
-    await cmd('intake-assist', { description, quantity: '3', supplierBankAccount: 'synthetic-protected-value' }, requester, 400);
+    const ownerDevice = await context(h.owner, width);
+    const settingsPage = await ownerDevice.newPage();
+    await settingsPage.goto(h.origin + '/app?tab=Settings');
+    const controls = settingsPage.getByRole('region', { name: 'Agent controls', exact: true });
+    await controls.getByLabel('Native agent').selectOption('AGENT-001');
+    await controls.getByLabel('Agent purchase type').fill('Laptop hardware');
+    await controls.getByLabel('Agent state').selectOption('yes');
+    await controls.getByLabel('Agent control reason').fill('Enable local drafting of equipment requests');
+    await controls.getByRole('button', { name: 'Save agent controls' }).click();
+    await controls.getByRole('row').filter({ hasText: 'Request drafting' }).getByText('Enabled', { exact: true }).waitFor();
+    await cmd('intake-assist', { description, quantity: '3', bankAccount: 'synthetic-protected-value' }, requester, 400);
+    await cmd('intake-assist', { description, quantity: '3', submit: true }, requester, 400);
 
     const device = await context(requester, width);
     const page = await device.newPage();
@@ -115,11 +123,20 @@ export async function intakeAssistJourney({ h, context, width, evidence, request
     const inferred = await cmd('intake-assist', { description: 'Order three laptops for 2026-12-15' }, requester);
     assert.equal(inferred.draft.fields.lines[0].quantity, '3');
     assert.equal(inferred.draft.fields.needDate, '2026-12-15');
+    const decimal = await cmd('intake-assist', { description: 'Order 2.5 laptops' }, requester);
+    assert.equal(decimal.draft.fields.lines[0].quantity, '2.5');
     await cmd('catalogue', { ...current, unitMinor: 149900 });
     const saved = await cmd('intake-draft', { id: inferred.draft.id, version: inferred.draft.version,
         fields: { ...inferred.draft.fields, terms: 'Reviewed quote' } }, requester);
     assert.ok(saved.assistance.unavailable);
     await cmd('intake-complete', { id: saved.id, version: saved.version, consent: true }, requester, 409);
+    await page.reload();
+    await panel.getByRole('button', { name: 'Resume Order three laptops for 2026-12-15', exact: true }).click();
+    await sources.getByText('Some original sources changed or are unavailable.', { exact: false }).waitFor();
+    await draftForm.getByRole('button', { name: 'Review current catalogue price' }).click();
+    assert.equal(await draftForm.getByLabel('Unit price', { exact: true }).inputValue(), '1499.00');
+    await draftForm.getByRole('button', { name: 'Preview approval route' }).click();
+    await route.getByText('Predicted from current policy. Submission checks it again.').waitFor();
     await cmd('agent-pause', { agent: 'AGENT-001', reason: 'Pause after local review' });
     await cmd('intake-assist', { description, quantity: '3' }, requester, 409);
     console.log('AGENT-001 assisted drafting and explicit submission passed at ' + width);

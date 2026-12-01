@@ -29,7 +29,7 @@ function checkDraftPrices(s: State, draft: Data) {
         if (!line.catalogue) continue;
         const item = get(s, 'catalogue', line.catalogue);
         requireThat(moneyInput(line, 'unitAmount', 'unitMinor', 'Unit price') === item.unitMinor,
-            'Catalogue price changed. Choose the item again to review the current price.', 409);
+            'Catalogue price changed. Reload the draft and review the current price.', 409);
     }
 }
 

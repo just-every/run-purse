@@ -12,6 +12,8 @@ export function AnswerFields({definitions,value,change}:{definitions:D[];value:D
 function DescribePurchase({ onDraft }: { onDraft: (draft: D, route: D) => void }) {
     const [description, setDescription] = useState(''), [question, setQuestion] = useState(''), [quantity, setQuantity] = useState('');
     const [error, setError] = useState(''), [busy, setBusy] = useState(false);
+    const answer = useRef<HTMLInputElement>(null);
+    useEffect(() => { if (question && !busy) answer.current?.focus(); }, [question, busy]);
     return <form className="record-form" aria-label="Draft from a description" onSubmit={async event => {
         event.preventDefault();
         setBusy(true); setError('');
@@ -27,10 +29,10 @@ function DescribePurchase({ onDraft }: { onDraft: (draft: D, route: D) => void }
                 onChange={event => { setDescription(event.target.value); setQuestion(''); setQuantity(''); setError(''); }}/>
         </label>
         {question && <label className="field">{question}
-            <input required inputMode="decimal" value={quantity} disabled={busy} onChange={event => setQuantity(event.target.value)}/>
+            <input ref={answer} required inputMode="decimal" value={quantity} disabled={busy} onChange={event => setQuantity(event.target.value)}/>
         </label>}
         <div className="form-end">
-            <button type="submit" disabled={busy}>{busy ? 'Preparing…' : question ? 'Use quantity and draft' : 'Draft my request'}</button>
+            <button type="submit" className="btn-primary" disabled={busy}>{busy ? 'Preparing…' : question ? 'Use quantity and draft' : 'Draft my request'}</button>
         </div>
         {error && <p className="wide" role="alert">{error}</p>}
     </form>;

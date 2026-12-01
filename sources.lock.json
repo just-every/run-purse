@@ -104,7 +104,7 @@
       "executable": false
     },
     "AGENTS.md": {
-      "sha256": "ce3277c71cb80fda96335143f2aa1597ff8eccfd3b1f9ffd213149ef3b450b05",
+      "sha256": "fd94c7455f03418a5b6ed165b71b62bdbb7749a4d0944ee6c72f3c30ac1e12c7",
       "executable": false
     },
     "API.md": {
@@ -424,7 +424,7 @@
       "executable": false
     },
     "package.json": {
-      "sha256": "41638986e0a84f91c40e0888727b14506dcf6802dc13f850b3635d75e491d4c5",
+      "sha256": "002b6ac22366e68ff9811283b8fb87db3abbeed147b770e0c83f22da0271269b",
       "executable": false
     },
     "packaging.json": {
@@ -3568,7 +3568,7 @@
       "executable": false
     },
     "src/purse/agents.ts": {
-      "sha256": "b06d4cf63110a1d3e856fa713a06289477a3f3e19ca6b45e344479d1bb6d4ba0",
+      "sha256": "5e012f7ffaf10810a898d7ee5752ab107cc1770352ace3e46ac2289cb082ed49",
       "executable": false
     },
     "src/purse/agreement-awards.ts": {
@@ -3824,7 +3824,7 @@
       "executable": false
     },
     "src/purse/guided-intake.ts": {
-      "sha256": "96513dade5ae711d4cdbcb69f18d104af70724787c0bcff9c3122b04495346a5",
+      "sha256": "dcd68ba8c700f3c3c0bb7d87bbb476239d38de62841ab00fc8199fcee72c9446",
       "executable": false
     },
     "src/purse/identity-authority.ts": {
@@ -4980,7 +4980,7 @@
       "executable": false
     },
     "src/ui/guided-intake.tsx": {
-      "sha256": "0bcdcec1e43723ec43ae1de465401aa956957031f58438b2a68f9608abea2498",
+      "sha256": "ec7e9fa7435f72ab68638c342320a8d06a9c9a658d180000c29513efc29b86c9",
       "executable": false
     },
     "src/ui/import-history.tsx": {
@@ -5576,7 +5576,7 @@
       "executable": false
     },
     "tests/browser-intake-assist.mjs": {
-      "sha256": "1be6f53187490042e93805c6e34c757e35d191cc03550818398f73d6d4fb09e7",
+      "sha256": "a5be3d604fec1cdacfa493391a74e94233dd8da1aee1d57aff24a6fd7dfa7a41",
       "executable": false
     },
     "tests/browser-intake.mjs": {
