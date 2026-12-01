@@ -899,13 +899,13 @@ Changing a saved definition or its email schedule requires a non-auditor grant.
   omitted; opening that definition directly is refused.
 - `POST /api/purse/saved-reports` with `{name,filters}` saves the last applied
   filters. Supported keys are `from`, `through`, `groupBy`, `department`,
-  `project`, `location`, `supplier`, `category`, `glAccount` and the native form
+  `project`, `location`, `supplier`, `category`, `glAccount`, `entity` and the native form
   dimension keys advertised by the current spend report. Dates are inclusive.
   Unavailable filter values and unsupported fields are refused.
 - The same POST with `{id,version,name,filters}` replaces a private definition;
   `{id,version,remove:true}` removes it. A stale version returns 409.
 - `GET /api/purse/saved-reports/:id/view` returns
-  `{definition,report,schedule,mailAvailable}`, with the report freshly computed
+  `{definition,report,schedule,mailAvailable,mailSuppressed}`, with the report freshly computed
   from current records. The final native-session and revision fence
   also covers downloads at the same path ending in `csv` or `xlsx`.
 - `POST /api/purse/saved-reports/:id/schedule` takes the definition's `version`,
@@ -936,7 +936,7 @@ Deleting or erasing a view clears its installation-local schedule. A restored
 installation requires a fresh schedule.
 
 CSV delivery uses the configured Resend, SendGrid or Cloudflare sender.
-Development mail is suppressed. Scoped OData under API-001, the authorized
+The view shows when development mail is suppressed. Scoped OData under API-001, the authorized
 scheduled Google Sheets connection and full CODING-001 and CODING-002
 qualification remain REPORT-002 gaps.
 

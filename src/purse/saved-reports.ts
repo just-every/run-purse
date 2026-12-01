@@ -28,9 +28,16 @@ function nextDelivery(now: number, cadence: Cadence) {
 
 function reportSender(env: Bindings) {
     // The managed RER relay accepts messages without attachments only.
-    if (!env.MAIL_PROVIDER || !['development', 'resend', 'sendgrid', 'cloudflare'].includes(env.MAIL_PROVIDER)) return;
+    const provider = env.MAIL_PROVIDER;
+    if (provider === 'development') {
+        if (env.AUTH_LOCAL !== 'true' && env.RER_DEMO !== '1') return;
+    } else {
+        if (provider !== 'resend' && provider !== 'sendgrid' && provider !== 'cloudflare') return;
+        if (!env.MAIL_API_KEY?.trim()) return;
+        if (provider === 'cloudflare' && !/^[a-f0-9]{32}$/i.test(env.MAIL_ACCOUNT_ID ?? '')) return;
+    }
     const sender = operatorMail(env);
-    if (sender?.from) return { ...sender, from: sender.from };
+    if (sender?.from?.trim()) return { ...sender, from: sender.from, suppressed: provider === 'development' };
 }
 
 function scheduleView(row?: Schedule | null) {
@@ -133,10 +140,12 @@ savedReportsApi.get('/api/purse/saved-reports/:id/:format', async c => {
     requireThat(['view', 'csv', 'xlsx'].includes(format), 'Unknown report format', 404);
     // Every download uses the same fresh native scope and final revision fence as report reads.
     const report = currentReport(state, a, definition);
+    const sender = format === 'view' ? reportSender(c.env) : undefined;
     const result = format === 'view' ? c.json({
         definition, report,
         schedule: scheduleView(await c.env.DB.prepare("SELECT * FROM p_saved_report_schedules WHERE business='main' AND report_id=?").bind(definition.id).first<Schedule>()),
-        mailAvailable: Boolean(reportSender(c.env)),
+        mailAvailable: Boolean(sender),
+        mailSuppressed: sender?.suppressed ?? false,
     }) : reportExport(report, format);
     await readFence(c.env.DB, a, revision);
     return result;
@@ -176,11 +185,12 @@ export async function runSavedReportDeliveries(env: Bindings, now: number) {
                 ...(recipient ? [recipient.id, recipient.version, recipient.email, recipient.role] : [])).run();
         if (claim.meta.changes !== 1 || !delivery || !sender) continue;
         try {
+            const text = `Attached is the current CSV for your saved view “${delivery.name}”. Manage delivery under Reports in Purse.`;
+            const html = '<p>' + text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;') + '</p>';
             const message = {
                 deliveryId: `saved-report:${slot.report_id}:${slot.next_at}`,
                 from: sender.from, to: [delivery.recipient.email], subject: 'Your Purse spend report',
-                text: `Attached is the current CSV for your saved view “${delivery.name}”. Manage delivery under Reports in Purse.`,
-                html: '', headers: {},
+                text, html, headers: {},
                 attachments: [{ filename: 'purse-report.csv', contentType: 'text/csv', content: delivery.content }],
             };
             await sender.send(message);

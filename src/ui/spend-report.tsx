@@ -10,7 +10,7 @@ export function SpendReport({ data }: { data: D }) {
     async function savedList() { const result = await call('saved-reports'); setSaved(result.definitions); setMaySave(result.maySave); }
     async function openSaved(id: string) {
         const result = await call('saved-reports/' + id + '/view');
-        setReport(result.report); setFilters(result.definition.filters); setSelected({ ...result.definition, schedule: result.schedule, mailAvailable: result.mailAvailable }); setDetail(undefined); setError(''); setFormVersion(value => value + 1);
+        setReport(result.report); setFilters(result.definition.filters); setSelected({ ...result.definition, schedule: result.schedule, mailAvailable: result.mailAvailable, mailSuppressed: result.mailSuppressed }); setDetail(undefined); setError(''); setFormVersion(value => value + 1);
     }
     async function load(filters: D = {}) {
         const params = new URLSearchParams(Object.entries(filters).filter(([, v]) => v !== ''));
@@ -38,7 +38,7 @@ export function SpendReport({ data }: { data: D }) {
                 {maySave && <section aria-label="Scheduled CSV email">
                     <h4>Scheduled CSV email</h4>
                     {selected.mailAvailable
-                        ? <p className="quiet">CSV reports go to your sign-in email. Weekly runs are on Mondays, and monthly runs are on the first of each month, at 9:00 am UTC.</p>
+                        ? <p className="quiet">{selected.mailSuppressed ? 'This workspace suppresses outgoing email.' : 'CSV reports go to your sign-in email.'} Weekly runs are on Mondays, and monthly runs are on the first of each month, at 9:00 am UTC.</p>
                         : <p className="quiet">CSV delivery requires an attachment-capable mail sender.</p>}
                     <p role="status">{selected.schedule.nextAt ? <>Next scheduled run {when(selected.schedule.nextAt, 'UTC')} UTC</> : 'Email delivery is off.'}</p>
                     {(selected.mailAvailable || selected.schedule.cadence !== 'off') &&

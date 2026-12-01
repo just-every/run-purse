@@ -139,3 +139,52 @@ test('Scheduled saved reports mail the current scoped CSV once per due slot and 
  assert.equal((await h.send(path(monthly)+'/csv',undefined,finance)).status,403);
  await tick('2027-02-01T09:00:00Z');assert.equal(mail().length,3,'Revoked report permission suppresses delivery');
 });
+
+test('Saved report scheduling checks mail configuration and sends a CSV through SendGrid', async t => {
+ const messages = [];
+ const f = await savedReportFixture({
+  worker: 'tests/accrual-worker.ts',
+  clock: '2026-11-27T16:00:00Z',
+  mailRequest: async request => {
+   if (request.url !== 'https://api.sendgrid.com/v3/mail/send') return;
+   messages.push(await request.json());
+   return new Response(null, { status: 202 });
+  },
+ });
+ t.after(() => f.close());
+ const { h, finance } = f;
+ const { value: definition } = await f.save({ groupBy: 'entity' }, '<Research & Operations>');
+ const path = '/api/purse/saved-reports/' + definition.id;
+ const view = async () => (await h.send(path + '/view', undefined, finance)).value;
+ const schedule = () => h.send(path + '/schedule', { version: definition.version, scheduleVersion: 0, cadence: 'weekly' }, finance);
+ await h.configureMail({ MAIL_PROVIDER: 'cloudflare', MAIL_ACCOUNT_ID: '' });
+ assert.equal((await view()).mailAvailable, false);
+ assert.equal((await schedule()).status, 409);
+ await h.configureMail({ MAIL_PROVIDER: 'development' });
+ assert.equal((await view()).mailSuppressed, true);
+ await h.configureMail({ MAIL_PROVIDER: 'sendgrid', MAIL_API_KEY: '' });
+ assert.equal((await view()).mailAvailable, false);
+ assert.equal((await schedule()).status, 409);
+ await h.configureMail({ MAIL_API_KEY: 'synthetic-sendgrid-test' });
+ assert.equal((await view()).mailAvailable, true);
+ assert.equal((await view()).mailSuppressed, false);
+ const result = await schedule();
+ assert.equal(result.status, 200);
+ const csv = await h.mf.dispatchFetch(h.origin + path + '/csv', { headers: { cookie: finance } });
+ assert.equal(csv.status, 200);
+ const due = Date.parse(result.value.nextAt);
+ for (const time of [due, due + 3_600_000]) {
+  const response = await h.mf.dispatchFetch(h.origin + '/cdn-cgi/local/scheduled?time=' + time);
+  assert.equal(response.status, 200, await response.text());
+ }
+ assert.equal(messages.length, 1);
+ const [message] = messages;
+ assert.deepEqual(message.personalizations, [{ to: [{ email: reportMail(4101) }] }]);
+ assert.deepEqual(message.content.map(part => part.type), ['text/plain', 'text/html']);
+ assert.match(message.content[1].value, /&lt;Research &amp; Operations&gt;/);
+ assert.equal(message.attachments.length, 1);
+ const [attachment] = message.attachments;
+ assert.equal(attachment.filename, 'purse-report.csv');
+ assert.equal(attachment.type, 'text/csv');
+ assert.deepEqual(Buffer.from(attachment.content, 'base64'), Buffer.from(await csv.arrayBuffer()));
+});
