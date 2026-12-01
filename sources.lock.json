@@ -3852,7 +3852,7 @@
       "executable": false
     },
     "src/purse/import-mapping.ts": {
-      "sha256": "df8035bebac1e6a00dd9915b672923d2228a515863073fd61b2c0c803dd234a7",
+      "sha256": "da2bdc34d380319ef7f2f36e2071f205e4d31e1a8694fe32ca080c55ad6ff56a",
       "executable": false
     },
     "src/purse/import-target.ts": {
@@ -4144,7 +4144,11 @@
       "executable": false
     },
     "src/purse/procurify-lines.ts": {
-      "sha256": "b89cd3f8eaca7b7dd99d28145fcb8b59fab2bdbc2e8647744f0d5d95f394388e",
+      "sha256": "ce9df197d0bd58f76a9ccf91330efb95e708bf32bf8a50b4295057ff870d5111",
+      "executable": false
+    },
+    "src/purse/procurify-vendors.ts": {
+      "sha256": "50b1894468250bf926fb13fdd1d96287b50d2674c6ba831be53dbd06552df1bc",
       "executable": false
     },
     "src/purse/protected-archive-codec.ts": {
@@ -4988,7 +4992,7 @@
       "executable": false
     },
     "src/ui/imports.tsx": {
-      "sha256": "3a06e7a17c9f62805ea2812caaa85982554f0d0e9c7f629a90f5567c3b245e6b",
+      "sha256": "d27e65cf2dad1e031f8a9208992b985cc86b9ca4ec88e6b4dde1586d427460d2",
       "executable": false
     },
     "src/ui/intake-settings.tsx": {
@@ -5897,6 +5901,10 @@
     },
     "tests/fixtures/ofac.csv": {
       "sha256": "e90c2af204e19547e55c30a33fb5c82510dbdc2fb145132de91195a9fb594f89",
+      "executable": false
+    },
+    "tests/fixtures/procurify-vendors.csv": {
+      "sha256": "00188dad4e47005e8792c5a13dbdf2091b710e2e9d47dd719b63ef99105b2b35",
       "executable": false
     },
     "tests/fixtures/quote-scan.png": {

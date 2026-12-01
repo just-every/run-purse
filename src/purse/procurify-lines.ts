@@ -13,7 +13,8 @@ export function historicalGroups(records: Data[], col: Columns) {
             requireThat(col(row, 'lineId').length > 0 && col(row, 'lineId').length <= 2000 && group.rows.every(r => col(r, 'lineId')), 'Every multi-line row needs an exact lineId');
             requireThat(!group.rows.some(r => col(r, 'lineId') === col(row, 'lineId')), 'Duplicate historical line identity');
             requireThat(group.rows.every(r => headerFields.every(field => col(r, field) === col(row, field))), 'Conflicting historical header fields');
-        } else if (group.rows.length) requireThat(canonicalJson(group.rows[0]) === canonicalJson(row), 'Conflicting historical source identity');
+        } else if (group.rows.length) requireThat(canonicalJson(group.rows[0]) === canonicalJson(row),
+            `Conflicting historical source identity on CSV rows ${group.positions[0]} and ${index + 2}`);
         group.rows.push(row); group.positions.push(index + 2); groups.set(key, group);
     });
     return [...groups.values()];
