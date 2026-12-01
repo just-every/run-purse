@@ -17,7 +17,9 @@ try { for(const width of widths) {
         const supplier=await cmd('supplier',{name:'Canyon Studio Supplies',status:'preferred',reason:'Reviewed studio supplier',contacts:[{name:'Studio supplier',email:['synthetic-purse-813','example.test'].join('@')}]});
         await cmd('policy',{name:'Studio budget',currency:'USD',category:'*',project:'*',approver:'synthetic-purse-812@example.test',limitMinor:1000000,budgetMinor:5000000});
         const item=await cmd('catalogue',{supplier:supplier.id,currency:'USD',description:'Studio kit',unitMinor:10000,category:'Hardware',project:'Operations',approved:true});
-        const approve=async(title,quantity)=>{const r=await cmd('request',{title,supplier:supplier.id,currency:'USD',needDate:'2026-12-01',location:'Denver',costCentre:'IT',terms:'Net 30',lines:[{catalogue:item.id,quantity,project:'Operations'}]},requester);await cmd('submit',{id:r.id,revision:1},requester);await cmd('decision',{id:r.id,revision:1,decision:'approved',reason:'Approved exact source'},approver);return r;};
+        // Keep receiving reminders outside the scheduled PO generation check.
+        const needDate = new Date(Date.now() + 30 * 86_400_000).toISOString().slice(0, 10);
+        const approve=async(title,quantity)=>{const r=await cmd('request',{title,supplier:supplier.id,currency:'USD',needDate,location:'Denver',costCentre:'IT',terms:'Net 30',lines:[{catalogue:item.id,quantity,project:'Operations'}]},requester);await cmd('submit',{id:r.id,revision:1},requester);await cmd('decision',{id:r.id,revision:1,decision:'approved',reason:'Approved exact source'},approver);return r;};
         const ready=await approve('One studio kit','1'),manual=await approve('Manual review kit purchase','11');
         context=await nativeWebContext(browser,h,width,bundle.outputFiles[0].text);const page=await context.newPage(),errors=[];page.on('pageerror',error=>errors.push(error.message));
         await page.goto(h.origin+'/app?tab=Settings');const settings=page.getByRole('region',{name:'PO generation rules',exact:true});await settings.getByText('Add a PO generation rule',{exact:true}).click();

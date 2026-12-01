@@ -5652,7 +5652,7 @@
       "executable": false
     },
     "tests/browser-po-generation.mjs": {
-      "sha256": "a821c75989bfcb371816cc10e813318d4789b01168f650f9d63508ad1f11345d",
+      "sha256": "436e612bf30a13b3066bcb8fc919aee747aefbfcbd9f5e7c992b644994cdb843",
       "executable": false
     },
     "tests/browser-po-kinds.mjs": {
@@ -6052,7 +6052,7 @@
       "executable": false
     },
     "tests/po-generation.test.mjs": {
-      "sha256": "a2776221899cd0cbdec9f6d00ef85e6761bee04f397a845feb9bbd1fc508ea71",
+      "sha256": "75f77efef7c7d2b75eeac173ecd911abcbb2cf3379b4b308c9e7a74fae26d389",
       "executable": false
     },
     "tests/po-supplier-groups-fixture.mjs": {
