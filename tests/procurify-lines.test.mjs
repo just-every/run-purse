@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {join} from 'node:path';
 import {createHash} from 'node:crypto';
+import {readFile} from 'node:fs/promises';
 import {createPortability} from '@runeditrun/rer/modules/portability';
 import {exportArchive,importArchive} from '@runeditrun/rer/modules/portability/files';
 import portability from '../scripts/installer/portability.mjs';
@@ -9,6 +10,72 @@ import {validatePurchasingArchive} from '../scripts/installer/restore-validation
 import {harness} from './purse-harness.mjs';
 import {reauthenticateErasure} from './erasure-flow.mjs';
 import {input,configure,importCall,ids,email} from './procurify-lines-fixture.mjs';
+
+test('Procurify Vendors CSV imports reviewed suppliers once and keeps originals in the owning installation', async t => {
+    const destination = await harness();
+    t.after(() => destination.close());
+    const other = await harness();
+    t.after(() => other.close());
+    const fixture = await readFile(new URL('./fixtures/procurify-vendors.csv', import.meta.url), 'utf8');
+    const source = { format: 'procurify-vendors', filename: 'vendors.csv', csv: '\uFEFF' + fixture.replaceAll('\n', '\r\n') };
+    const call = (op, body, expected, cookie) => importCall(destination, op, body, expected, cookie);
+    const suppliers = async installation => (await installation.state()).data.supplier.filter(supplier => supplier.imported);
+
+    await call('preview', source, 401, '');
+    const requester = await destination.member(email(9100), ['requester']);
+    await call('preview', source, 403, requester);
+    const preview = await call('preview', source);
+    assert.equal(preview.report.fixtureOnly, false);
+    assert.equal(preview.report.inputRows, 15);
+    assert.equal(preview.plan.counts.duplicates, 2);
+    assert.equal(preview.plan.counts.effects, 13);
+    assert.equal(preview.report.supplierDuplicates.length, 2);
+    assert.deepEqual(await suppliers(destination), []);
+    assert.equal(await destination.db.prepare('SELECT COUNT(*) AS total FROM ik_jobs').first('total'), 0);
+
+    const invalid = [
+        [source.csv.replace('External ID', 'Supplier Code'), /Expected the Vendors CSV/],
+        [source.csv.replace('青空計測,', ' ,'), /Vendor CSV row 4: Name is required/],
+        [source.csv.replace('00043', '00042'), /Conflicting historical source identity on CSV rows 5 and 6/],
+        [source.csv.replace('"Nord & Vale, Inc."', '"Nord & Vale, Inc."!'), /after closing CSV quote/],
+    ];
+    for (const [csv, message] of invalid) {
+        const response = await call('preview', { ...source, csv }, 400);
+        assert.match(response.error, message);
+    }
+    const approved = { ...source, fingerprint: preview.plan.fingerprint };
+    await call('commit', { ...approved, csv: source.csv + '\r\n' }, 409);
+    await call('commit', approved, 403, requester);
+    await importCall(other, 'commit', approved, 401, destination.owner);
+    await importCall(other, 'commit', approved, 409);
+    assert.deepEqual(await suppliers(other), []);
+    assert.equal(await other.db.prepare('SELECT COUNT(*) AS total FROM ik_jobs').first('total'), 0);
+
+    const { job } = await call('commit', approved);
+    assert.equal(job.state, 'completed');
+    const records = await suppliers(destination);
+    assert.equal(records.length, 13);
+    assert.ok(records.every(supplier => supplier.status === 'pending_review'));
+    const nord = records.find(supplier => supplier.sourceId === 'vendors:external-id:00041');
+    assert.equal(nord.name, 'Nord & Vale, Inc.');
+    assert.equal(nord.address, '14 "Foundry" Lane, Unit 5, Cambridge, MA, 02139, United States');
+    assert.equal(nord.phone, '+1 617-555-0101');
+    assert.deepEqual(nord.contacts, [{ name: 'Ana Núñez', email: 'orders@nord-vale.example' }]);
+    const atelier = records.find(supplier => supplier.sourceId === 'vendors:name:Atelier Montréal');
+    assert.equal(atelier.phone, '+1 514-555-0102');
+    assert.deepEqual(atelier.contacts, [{ name: 'Atelier Montréal', email: 'ventes@atelier-mtl.example' }]);
+    assert.deepEqual(records.find(supplier => supplier.name === '青空計測').contacts, []);
+    assert.equal((await call('commit', approved)).job.id, job.id);
+    assert.deepEqual(await suppliers(destination), records);
+
+    const ref = { id: job.id, mappingVersion: job.mappingVersion };
+    const { originals } = await call('status', ref);
+    assert.equal(Buffer.from(originals[0].original.base64, 'base64').toString('utf8'), source.csv);
+    assert.notEqual((await other.send('/api/purse/import/status', ref, other.owner)).status, 200);
+    assert.deepEqual(await suppliers(other), []);
+    await call('undo', ref);
+    assert.deepEqual(await suppliers(destination), []);
+});
 
 test('Reviewed historical multi-line migration reconciles exact source identities, stays inert and continues safely through undo, restore and erasure', async t => {
     const h=await harness();t.after(()=>h.close());await configure(h);

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {build} from 'esbuild';
-import {mkdir} from 'node:fs/promises';
+import {mkdir,readFile} from 'node:fs/promises';
 import {join,resolve} from 'node:path';
 import {harness} from './purse-harness.mjs';
 import {nativeWebContext} from './native-web-fixture.mjs';
@@ -29,5 +29,20 @@ try {
     await page.reload();await page.getByRole('button',{name:'Open batch',exact:true}).click();const retained=page.getByRole('region',{name:'Historical import reconciliation',exact:true});await retained.getByRole('heading',{name:'Historical reconciliation',exact:true}).waitFor();await retained.getByText('Historical source identities and fields',{exact:true}).click();await retained.locator('summary').filter({hasText:'synthetic-purse-order'}).click();await retained.screenshot({path:join(evidence,'IMPORT-001-retained-1440.png')});
     await phone.reload();await phone.getByRole('button',{name:'Open batch',exact:true}).click();const mobileRetained=phone.getByRole('region',{name:'Historical import reconciliation',exact:true});await mobileRetained.getByRole('heading',{name:'Historical reconciliation',exact:true}).waitFor();await mobileRetained.getByText('Historical source identities and fields',{exact:true}).click();await mobileRetained.locator('summary').filter({hasText:'synthetic-purse-order'}).click();assert.equal(await phone.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);await mobileRetained.screenshot({path:join(evidence,'IMPORT-001-retained-390.png')});
     const undo=page.waitForResponse(r=>r.url().endsWith('/import/undo'));await page.getByRole('button',{name:'Undo untouched imported records',exact:true}).click();assert.equal((await undo).status(),200);await page.getByRole('heading',{name:'Undo disposition report',exact:true}).waitFor();assert.equal((await h.state()).data.order.length,0);assert.equal((await h.state()).data.importField.length,0);
+    const format=page.getByLabel('CSV format',{exact:true});
+    await format.selectOption('procurify-vendors');
+    assert.equal(await page.getByLabel('Date convention',{exact:true}).count(),0);
+    const vendorCsv=await readFile(new URL('./fixtures/procurify-vendors.csv',import.meta.url));
+    await page.getByLabel('CSV file',{exact:true}).setInputFiles({name:'vendors.csv',mimeType:'text/csv',buffer:vendorCsv});
+    const vendorPreview=page.waitForResponse(r=>r.url().endsWith('/import/preview'));
+    await page.getByRole('button',{name:'Preview without writes',exact:true}).click();
+    assert.equal((await vendorPreview).status(),200);
+    await page.getByText('Suppliers in this batch',{exact:true}).click();
+    await page.getByText('Nord & Vale, Inc.',{exact:true}).waitFor();
+    const vendorCommit=page.waitForResponse(r=>r.url().endsWith('/import/commit'));
+    await page.getByRole('button',{name:'Commit reviewed batch',exact:true}).click();
+    assert.equal((await vendorCommit).status(),200);
+    assert.equal((await h.state()).data.supplier.filter(s=>s.sourceId?.startsWith('vendors:')).length,13);
+    console.log('Procurify Vendors CSV upload and reviewed commit passed');
     console.log('IMPORT-001 historical import public web journey passed at 1440; changed screens and phone smoke passed at 390');
 } finally {for(const context of contexts)await context.close();await browser.close();await h.close();}

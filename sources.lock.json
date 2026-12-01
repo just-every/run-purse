@@ -92,7 +92,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "d4573740697a796303070480cf5f07d8b7fd59a363d2dcedfc381bc0fccbacd0",
+      "sha256": "d52b92eb824f5dfaad66c11a16925dccaa9b52e381bc3ae9d1212f500f782d20",
       "executable": false
     },
     "agent-surface.json": {
@@ -108,7 +108,7 @@
       "executable": false
     },
     "API.md": {
-      "sha256": "b98d999a495fe19319e43adcf7a70794737fe1be8a72a2b93198584e724b9f9c",
+      "sha256": "c5328bdf0d778e3a093e0ff08ae2b98fb4d56eb9b186ea659b901367decd72d3",
       "executable": false
     },
     "base-copies.json": {
@@ -124,7 +124,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "40dc3eaaab421458e898eed94e94ac0a0994ed213dc50c609304532967d905b5",
+      "sha256": "0109a5daa4333015b3d464e09f6df3a83cdc50f3425aa1ded143ea8131e3aaf3",
       "executable": false
     },
     "DEMO.md": {
@@ -200,7 +200,7 @@
       "executable": false
     },
     "IMPORTING.md": {
-      "sha256": "ca5617732218722215ff8d8c16de382cac1ebf0b8cfa87b980c2e25b65d10879",
+      "sha256": "045829e0adc27ccfa73a629e5c04313cd38a9f2a77bbe6c3bbf8fdf433f103b8",
       "executable": false
     },
     "LICENSE": {
@@ -3852,11 +3852,11 @@
       "executable": false
     },
     "src/purse/import-mapping.ts": {
-      "sha256": "da2bdc34d380319ef7f2f36e2071f205e4d31e1a8694fe32ca080c55ad6ff56a",
+      "sha256": "ee86f56469f8ac88fffaa9dfbd624d794a7a1e5062cf9bdbbad7948fd178f95e",
       "executable": false
     },
     "src/purse/import-target.ts": {
-      "sha256": "361c50f4275f24add2e978ee0d2e687aad0707f0cd44706a1948b46fc525d074",
+      "sha256": "8dfcb8ef5ec06817155a84012bdd9ff3778c227fb7ee9df6c0876637d55298b1",
       "executable": false
     },
     "src/purse/imports.ts": {
@@ -4992,7 +4992,7 @@
       "executable": false
     },
     "src/ui/imports.tsx": {
-      "sha256": "d27e65cf2dad1e031f8a9208992b985cc86b9ca4ec88e6b4dde1586d427460d2",
+      "sha256": "8fdcae324c7ac55d050762d2d6b00d6c11c9f0afa5f767b7a37de6c447b54fe6",
       "executable": false
     },
     "src/ui/intake-settings.tsx": {
@@ -5664,7 +5664,7 @@
       "executable": false
     },
     "tests/browser-procurify-lines.mjs": {
-      "sha256": "0643c06534d31b1825009df116b6c59cc0c0783636d52d2a4f318e3f176fd2d7",
+      "sha256": "ba00ba79a831f87b11f1d2a16f75cf59639e471d7037f7ee11da44969785dabb",
       "executable": false
     },
     "tests/browser-protected-web.mjs": {
@@ -6076,7 +6076,7 @@
       "executable": false
     },
     "tests/procurify-lines.test.mjs": {
-      "sha256": "d1e02db5d53e87064bec01e5f5956b1f6f8747b77c23f56588860f863605e727",
+      "sha256": "d652c89cf8f601f2186f2f6b207eaa5dea003c3283798bdeb7770812802275a8",
       "executable": false
     },
     "tests/protected-value-assertions.mjs": {

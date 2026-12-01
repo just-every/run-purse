@@ -39,7 +39,7 @@ export function mappedSource(s: State, b: Data) {
     requireThat(typeof b.csv === 'string' && b.csv.length > 0 && b.csv.length <= 1000000, 'CSV bytes required, maximum 1 MB');
     requireThat(b.format === undefined || b.format === 'procurify-vendors', 'Unknown CSV import format');
     const vendors = b.format === 'procurify-vendors';
-    const original = b.csv, config = vendors ? { format: b.format, statuses: { 'not provided': 'active' } } : b.mapping ?? {};
+    const original = b.csv, config = vendors ? { format: b.format, statuses: { 'not provided': 'pending_review' } } : b.mapping ?? {};
     const columns = config.columns ?? {};
     const { headers, records: inputRecords } = parseCsv(vendors ? original.replace(/^\uFEFF/, '') : original);
     requireThat(inputRecords.length <= 300, 'Import at most 300 rows per reviewed batch');
@@ -162,10 +162,14 @@ export function mappedSource(s: State, b: Data) {
     }
     const supplierDuplicates: Data[] = [];
     const batchSuppliers = [...values.values()].filter(v => v.id.startsWith('procurify:supplier:'));
-    const candidates = [...all(s, 'supplier').filter(v => !batchSuppliers.some(b => b.id === v.id)), ...batchSuppliers];
+    const batchSupplierIds = new Set(batchSuppliers.map(v => v.id));
+    const candidates = [...all(s, 'supplier').filter(v => !batchSupplierIds.has(v.id)), ...batchSuppliers];
     for (const value of batchSuppliers) {
         const matches = supplierMatches(s, value, candidates);
-        const versions = matches.map(m => [m.id, s.get('supplier:' + m.id)?.revision ?? sha256(canonicalJson(candidates.find(c => c.id === m.id)))]);
+        const versions = matches.map(match => {
+            const revision = batchSupplierIds.has(match.id) ? undefined : s.get('supplier:' + match.id)?.revision;
+            return [match.id, revision ?? sha256(canonicalJson(candidates.find(candidate => candidate.id === match.id)))];
+        });
         value.duplicateCheck = { matches, versions };
         if (matches.length) supplierDuplicates.push({ sourceId: value.sourceId, supplier: value.id, matches });
     }
