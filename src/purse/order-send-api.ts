@@ -33,7 +33,7 @@ orderSendApi.get('/api/purse/order-send/:order', async c => {
     requirePermission(state, a, 'po.read', order);
     const attempts = orderSendAttempts(state, order.id), event = attempts.at(-1);
     const request = event && get(state, 'request', order.request);
-    const canResend = Boolean(event && request && canResendOrderChange(event) && request.status === 'approved' && request.revision === order.revision
+    const canResend = Boolean(event && request && event.revision === order.revision && canResendOrderChange(event) && request.status === 'approved' && request.revision === order.revision
         && (order.status === 'issued' || order.status === 'cancelled' && order.cancellation)
         && allowed(state, a, 'po.issue', order) && allowed(state, a, 'po.issue', request));
     await readFence(c.env.DB, a, revision);

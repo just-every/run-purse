@@ -35,7 +35,8 @@ export async function supplierInvoiceApproval(s: State, a: Actor, op: string, b:
         requireThat(a.owner, 'Current native owner must consent to automatic invoice approval', 403);
         const order = get(s, 'order', b.order), event = orderSendAttempts(s, order.id).at(-1);
         requireThat(event, 'Supplier send attempt not found', 404);
-        requireThat(b.revision === order.revision && b.version === (event.invoiceApprovalRule?.version ?? 0), 'Order or approval rule changed; reload', 409);
+        requireThat(b.revision === order.revision && b.version === (event.invoiceApprovalRule?.version ?? 0)
+            && (b.send === event.id || b.send === undefined && !event.previousSend), 'Order, supplier link or approval rule changed; reload', 409);
         requireThat(typeof b.enabled === 'boolean' && b.consent === true, 'Explicit standing approval consent required');
         if (b.enabled) {
             requireSupplierInvoiceOrder(s, event);

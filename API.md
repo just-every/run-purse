@@ -699,14 +699,23 @@ execution and Slack/Teams transports/qualification remain PO-012 gaps.
 `POST /api/purse/order-send` accepts `{order,revision,recipient,consent:true,reason}`
 from a current scoped buyer for an exact issued native approved amendment or
 cancellation. It freezes the numbered change content, PDF and applicable original
-terms/certificate, claims one send attempt, then invokes the configured native mail
+terms/certificate, claims the first send attempt, then invokes the configured native mail
 adapter. It reports provider acceptance, suppression, refusal or uncertainty;
-provider acceptance is never called mailbox delivery. An uncertain attempt cannot
-be silently retried. This does not send initial POs or adopted historical POs.
+mailbox delivery remains unconfirmed. Adopted historical POs are ineligible.
 
-`GET /api/purse/order-send/:order` gives scoped PO readers the safe current outcome
-and exact acknowledged revision. `POST /api/purse/order-send/:order/revoke` lets a
-current scoped buyer withdraw link access. The random, hashed, seven-day supplier
+`POST /api/purse/order-send/:order/resend` takes
+`{revision,previousSend,reason,consent:true,recipient?}`. A current scoped buyer
+can resend after a failed or uncertain attempt or an unacknowledged expiry.
+`previousSend` must identify the latest attempt. Omit `recipient` to use that
+attempt's contact. The claim withdraws the old link and creates one replacement
+attempt with the same PDF, content hash and originals. The replacement starts
+with document-only access. Each attempt retains its own outcome and nothing
+retries automatically.
+
+`GET /api/purse/order-send/:order` gives scoped PO readers the current outcome,
+exact acknowledged revision and attempt history. `POST /api/purse/order-send/:order/revoke`
+lets a current scoped buyer withdraw link access. Supply `{send}` to target the
+specific attempt currently shown. The random, hashed, seven-day supplier
 link reads only that exact approved change and its PDF/originals, and accepts a
 reasoned acknowledgment. Supplier-stated identity remains unverified. Expiry,
 withdrawal, superseding revisions and source erasure refuse the link; archives

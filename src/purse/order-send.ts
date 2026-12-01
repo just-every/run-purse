@@ -45,7 +45,7 @@ export async function sendOrderChange(env: Bindings, actor: Actor, body: Data, {
     requireThat(!order.supplierSnapshot?.contactErased && !order.supplierSnapshot?.erasure, 'Supplier contact was erased; renew the purchase with a current contact', 409);
     const attempts = orderSendAttempts(state, order.id), previous = attempts.at(-1);
     if (resendOf) {
-        requireThat(mode === 'change' && !standing && previous?.id === resendOf, 'Choose the latest send attempt for this exact change order; reload', 409);
+        requireThat(mode === 'change' && !standing && previous?.id === resendOf && previous.revision === order.revision, 'Choose the latest send attempt for this exact change order; reload', 409);
         requireThat(canResendOrderChange(previous), 'Resend requires a failed or uncertain send or an expired unacknowledged link', 409);
     } else {
         requireThat(!previous, 'This exact order version already has a send attempt. Review its outcome before resending.', 409);

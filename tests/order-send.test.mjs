@@ -92,12 +92,33 @@ test('Native current buyer scope, exact approval and claim-before-send prevent s
     assert.equal((await h.send('/auth/signout',{},f.buyer)).status,204);assert.equal((await f.send()).status,401,'Revoked native session refuses the send door');
 });
 
-test('Real supplier-link expiry and explicit withdrawal fence read, original and acknowledgment doors without restoring bearer authority', async t => {
-    const h=await harness();t.after(()=>h.close());const f=await orderSendFixture(h);
+test('PO-004 resends an expired unacknowledged link and a rejected send, and lets the buyer withdraw the replacement', async t => {
+    let attempts = 0;
+    const h = await harness({ mail: message => {
+        if (message.subject.startsWith('Change order ') && ++attempts === 2) return new Response(null, { status: 422 });
+        return Response.json({ id: crypto.randomUUID() });
+    } });
+    t.after(()=>h.close());const f=await orderSendFixture(h);
     const started=Date.now(),expiresAt=new Date(started+4000).toISOString(),sent=await f.send({expiresAt});assert.equal(sent.status,200,JSON.stringify(sent.value));const link=orderLink(h);assert.equal((await publicGet(h,link)).status,200);
+    assert.equal((await resend(h, f, sent.value)).status, 409);
     await delay(Math.max(0,Date.parse(expiresAt)-Date.now()+30));
     for(const suffix of ['', '/pdf','/original/0'])assert.equal((await publicGet(h,link.href+suffix)).status,410);assert.equal((await ack(h,link,2)).status,410);
-    const revoke=await h.send('/api/purse/order-send/'+f.order.id+'/revoke',{},f.buyer);assert.equal(revoke.status,200);
+    assert.equal((await h.send(sendPath(f), undefined, f.buyer)).value.canResend, true);
+    const failed = await resend(h, f, sent.value);
+    assert.equal(failed.status, 200, JSON.stringify(failed.value));
+    assert.equal(failed.value.status, 'rejected');
+    assert.equal(failed.value.recipient, sent.value.recipient);
+    const replacement = await resend(h, f, failed.value);
+    assert.equal(replacement.status, 200, JSON.stringify(replacement.value));
+    assert.equal(replacement.value.status, 'accepted');
+    assert.equal(replacement.value.attempt, 3);
+    const messages = h.messages.filter(message => message.subject.startsWith('Change order '));
+    const newLink = new URL(messages[2].text.match(/http:\/\/[^\s]+\/api\/purse\/order-link\/[^\s]+/)[0]);
+    assert.equal((await publicGet(h, newLink)).status, 200);
+    assert.equal((await h.send(sendPath(f) + '/revoke', { send: sent.value.id }, f.buyer)).status, 409);
+    const revoke=await h.send(sendPath(f)+'/revoke',{ send: replacement.value.id },f.buyer);assert.equal(revoke.status,200);
+    for (const suffix of ['', '/pdf', '/original/0']) assert.equal((await publicGet(h, newLink.href + suffix)).status, 410);
+    assert.equal((await ack(h, newLink, f.order.revision)).status, 410);
     const rows=(await h.db.prepare('SELECT * FROM p_records').all()).results;assert.equal(validatePurchasingArchive(rows),true);
     assert.ok(!JSON.stringify(rows).includes(link.pathname.split('/').at(-1)),'Bearer token never enters portable domain rows');
 });
@@ -130,8 +151,12 @@ test('PO-004 resend after uncertain mail claims once, replaces the link and reta
         [{ recipient: 'bad address' }, f.buyer, 400],
         [{ revision: 1 }, f.buyer, 409],
     ]) assert.equal((await resend(h, f, sent.value, body, cookie)).status, status);
+    await h.command('member', { email: 'synthetic-purse-2805@example.test', name: 'Denver buyer', grants: [{ role: 'buyer', scope: { locations: ['Denver'] } }] });
+    assert.equal((await resend(h, f, sent.value, {}, f.outsider)).status, 403);
     assert.equal(attempts, 1);
 
+    const invoiceGrant = { send: sent.value.id, revision: f.order.revision, enabled: true, reason: 'Authorize the current supplier link only', consent: true };
+    assert.equal((await h.send(sendPath(f) + '/invoice-consent', invoiceGrant, h.owner)).status, 200);
     await h.command('po-profile', { ...f.profile, legalName: 'Later edit to buyer profile', version: f.profile.version });
     const recipient = 'corrected-contact@example.test';
     const competing = await Promise.all([resend(h, f, sent.value, { recipient }), resend(h, f, sent.value, { recipient })]);
@@ -142,6 +167,8 @@ test('PO-004 resend after uncertain mail claims once, replaces the link and reta
     assert.equal(next.pdfSha256, sent.value.pdfSha256);
     assert.equal(next.contentSha256, sent.value.contentSha256);
     assert.equal(next.recipient, recipient);
+    assert.equal(next.invoiceSubmission, false);
+    assert.equal((await h.send(sendPath(f) + '/invoice-consent', invoiceGrant, h.owner)).status, 409);
     assert.equal((await resend(h, f, sent.value)).status, 409);
     assert.equal((await resend(h, f, next)).status, 409, 'An accepted unexpired attempt is not eligible');
     assert.equal(attempts, 2);
@@ -169,6 +196,16 @@ test('PO-004 resend after uncertain mail claims once, replaces the link and reta
     const rows = (await h.db.prepare('SELECT * FROM p_records').all()).results;
     assert.equal(validatePurchasingArchive(rows), true);
     for (const link of [oldLink, newLink]) assert.ok(!JSON.stringify(rows).includes(link.pathname.split('/').at(-1)));
+
+    await reauthenticateErasure(h);
+    const meta = await h.send('/api/purse/erasure', undefined, h.owner);
+    const preview = await h.send('/api/purse/erasure/preview', { kind: 'contact', id: f.supplier.id, email: sent.value.recipient, revision: meta.value.revision }, h.owner);
+    assert.equal(preview.status, 200);
+    const erased = await h.send('/api/purse/erasure/execute', { ...preview.value.subject, revision: preview.value.revision, review: preview.value.review, fingerprint: preview.value.fingerprint, consent: true }, h.owner);
+    assert.equal(erased.status, 200);
+    assert.equal((await publicGet(h, newLink.href + '/pdf')).status, 410, 'Erasing the first contact withdraws the shared frozen files from the replacement');
+    const erasedRows = (await h.db.prepare('SELECT * FROM p_records').all()).results;
+    assert.equal(validatePurchasingArchive(erasedRows), true);
 });
 
 async function initialOrderFixture(h) {

@@ -114,7 +114,7 @@ export function visible(s: State, a: Actor, protectedViews?: Map<string, Data>) 
     data.orderAdoption = a.owner ? all(s, 'orderAdoption').filter(adoption => orderIds.has(adoption.order)) : [];
     data.supplierInvoiceRules = a.owner ? data.order.flatMap((order: Data) => {
         const event = orderSendAttempts(s, order.id).at(-1);
-        return event ? [{order:event.order,revision:event.revision,invoiceSubmission:event.invoiceSubmission===true,invoiceApprovalRule:event.invoiceApprovalRule}] : [];
+        return event ? [{send:event.id,order:event.order,revision:event.revision,invoiceSubmission:event.invoiceSubmission===true,invoiceApprovalRule:event.invoiceApprovalRule}] : [];
     }) : [];
     data.supplierInvoiceSubmission=all(s,'supplierInvoiceSubmission').filter(row=>invoiceIds.has(row.invoice));
     data.payable = all(s, 'payable').filter(payable => invoiceIds.has(payable.invoice) && ['cash.read', 'payable.terms', 'payable.approve']
@@ -131,7 +131,7 @@ export function visible(s: State, a: Actor, protectedViews?: Map<string, Data>) 
     data.orderChaseEvent = all(s, 'orderChaseEvent').filter(record => orderIds.has(record.order));
     data.order = data.order.map((order: Data) => {
         const acknowledgment = orderSendAttempts(s, order.id).at(-1)?.acknowledgment;
-        return { ...order, ...(acknowledgment ? { supplierChangeAcknowledgment: { revision: acknowledgment.revision, at: acknowledgment.at } } : {}) };
+        return { ...order, ...(acknowledgment?.revision === order.revision ? { supplierChangeAcknowledgment: { revision: acknowledgment.revision, at: acknowledgment.at } } : {}) };
     });
     data.supplierOrderEvidence = all(s, 'supplierOrderEvidence').filter(evidence => orderIds.has(evidence.order)
         && ['procurement.manage', 'performance.read'].some(permission => allowed(s, a, permission, get(s, 'order', evidence.order))));

@@ -11,7 +11,11 @@ import { nativeWebContext } from './native-web-fixture.mjs';
 import { orderSendFixture, orderLink, orderMessage } from './order-send-fixture.mjs';
 
 export async function orderSendJourney(browser, bundle, width, evidence) {
-    const h=await harness(),contexts=[];let restored;
+    let attempts = 0;
+    const h=await harness({ mail: message => {
+        if (message.subject.startsWith('Change order ') && ++attempts === 1) return new Response(null, { status: 503 });
+        return Response.json({ id: crypto.randomUUID() });
+    } }),contexts=[];let restored;
     try {
         const f=await orderSendFixture(h),errors=[];
         const open=async cookie=>{const context=await nativeWebContext(browser,h,width,bundle,cookie);contexts.push(context);const page=await context.newPage();page.on('pageerror',error=>errors.push(error.message));return page;};
@@ -24,11 +28,40 @@ export async function orderSendJourney(browser, bundle, width, evidence) {
         await panel.getByLabel('Supplier change-order contact',{exact:true}).fill('synthetic-purse-2820@example.test');
         await panel.getByLabel('Change-order send reason',{exact:true}).fill('Buyer reviewed the requester date correction');
         await panel.getByRole('checkbox').check();
-        const accepted=buyer.waitForResponse(response=>response.url().endsWith('/api/purse/order-send')&&response.request().method()==='POST');
-        await panel.getByRole('button',{name:'Send exact change order',exact:true}).click();assert.equal((await accepted).status(),200);
-        await panel.getByText('Mail provider accepted this change order. Mailbox delivery is not confirmed.',{exact:false}).waitFor();
+        const first=buyer.waitForResponse(response=>response.url().endsWith('/api/purse/order-send')&&response.request().method()==='POST');
+        await panel.getByRole('button',{name:'Send exact change order',exact:true}).click();assert.equal((await first).status(),200);
+        await panel.getByText(/The send outcome is uncertain/).waitFor();
+        const oldLink = orderLink(h);
+        await requester.goto(h.origin+'/app?tab=Requests');
+        await requester.getByRole('article').filter({hasText:'synthetic-purse-2815'}).getByRole('button',{name:'Open request',exact:true}).click();
+        const requesterPanel=requester.getByRole('region',{name:'Supplier change order',exact:true});
+        await requesterPanel.getByText(/The send outcome is uncertain/).waitFor();
+        assert.equal(await requesterPanel.getByText('Resend approved change order',{exact:true}).count(),0);
+
+        await panel.getByText('Resend approved change order',{exact:true}).click();
+        const contact=panel.getByLabel('Supplier contact for resend',{exact:true});
+        assert.equal(await contact.inputValue(),'synthetic-purse-2820@example.test');
+        await contact.fill('corrected-change-contact@example.test');
+        await panel.getByLabel('Resend reason',{exact:true}).fill('Buyer confirmed the corrected supplier contact');
+        const consent=panel.getByLabel(/I authorize resending this exact approved revision/);
+        assert.equal(await consent.isChecked(),false);
+        const action=panel.getByRole('button',{name:'Resend exact change order',exact:true});
+        await action.click();
+        assert.equal(attempts,1,'Browser requires fresh consent');
+        await consent.check();
+        const accepted=buyer.waitForResponse(response=>response.url().endsWith('/resend')&&response.request().method()==='POST');
+        await action.click();
+        const result=await accepted;assert.equal(result.status(),200,await result.text());
+        await panel.getByText(/^Mail provider accepted this change order.*Attempted/).waitFor();
+        assert.equal(await panel.getByText('Resend approved change order',{exact:true}).count(),0);
+        await panel.getByText('Send history (2 attempts)',{exact:true}).click();
+        await panel.getByText(/synthetic-purse-2820@example.test.*The send outcome is uncertain/).waitFor();
+        await panel.getByText(/corrected-change-contact@example.test.*Mail provider accepted/).waitFor();
+        assert.equal((await fetch(oldLink)).status,410);
         await buyer.screenshot({path:join(evidence,`PO-004-buyer-sent-${width}.png`),fullPage:true});
-        const link=orderLink(h),supplierContext=await browser.newContext({viewport:{width,height:1000}});contexts.push(supplierContext);const supplier=await supplierContext.newPage();
+        const sent=h.messages.filter(message=>message.subject.startsWith('Change order '));
+        assert.deepEqual(sent[1].attachments,sent[0].attachments);
+        const link=new URL(sent[1].text.split(/\s+/).find(word=>word.startsWith(h.origin+'/api/purse/order-link/'))),supplierContext=await browser.newContext({viewport:{width,height:1000}});contexts.push(supplierContext);const supplier=await supplierContext.newPage();
         await supplier.goto(link.href);await supplier.getByRole('heading',{name:'Change order 1 · approved revision 2',exact:true}).waitFor();
         const pdf=await supplierContext.request.get(link.href+'/pdf');assert.equal(pdf.status(),200);assert.deepEqual(await pdf.body(),Buffer.from(orderMessage(h).attachments[0].content,'base64'));
         await writeFile(join(evidence,`PO-004-supplier-${width}.pdf`),await pdf.body());
@@ -40,8 +73,8 @@ export async function orderSendJourney(browser, bundle, width, evidence) {
         await panel.getByRole('button',{name:'Refresh supplier acknowledgment',exact:true}).click();await panel.getByText(/Supplier acknowledged Change order 1, approved revision 2/).waitFor();
         await buyer.locator('section.panel').filter({has:buyer.getByRole('heading',{name:'Supplier follow-up',exact:true})}).getByText(/Supplier acknowledged approved revision 2/).waitFor();
         await buyer.screenshot({path:join(evidence,`PO-004-buyer-acknowledged-${width}.png`),fullPage:true});
-        await requester.goto(h.origin+'/app?tab=Requests');await requester.getByRole('article').filter({hasText:'synthetic-purse-2815'}).getByRole('button',{name:'Open request',exact:true}).click();
-        const requesterPanel=requester.getByRole('region',{name:'Supplier change order',exact:true});await requesterPanel.getByText(/Supplier acknowledged Change order 1, approved revision 2/).waitFor();
+        await requesterPanel.getByRole('button',{name:'Refresh supplier acknowledgment',exact:true}).click();
+        await requesterPanel.getByText(/Supplier acknowledged Change order 1, approved revision 2/).waitFor();
         assert.equal(await requesterPanel.getByText('Send approved change order',{exact:true}).count(),0,'Requester reads current acknowledgment without buyer send authority');
         await requester.screenshot({path:join(evidence,`PO-012-requester-acknowledged-${width}.png`),fullPage:true});
         for(const page of [buyer,requester,supplier])assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false,'No overflow at '+width);
