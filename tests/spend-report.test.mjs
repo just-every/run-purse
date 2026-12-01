@@ -222,3 +222,35 @@ test('CODING-001 native HTTP preserves exact amount, quantity and equal splits a
  archived.value=JSON.stringify(corrupted);
  assert.throws(()=>validatePurchasingArchive(archive),/intake_split_amounts/);
 });
+
+test('Dated split budgets preserve exact cents through charges and a same-total buyer conversion',async t=>{
+ const h=await harness();t.after(()=>h.close());
+ const {requester,approver,input,line,allocations,balances,policies}=await splitCodingFixture(h);
+ const create=(details,parts,extra={})=>h.command('request',{...input,...extra,lines:[{...line,...details,allocations:parts}]},requester);
+ const submit=request=>h.command('submit',{id:request.id,revision:request.revision},requester);
+ const reserves=async()=>(await balances()).map(row=>row.reservedMinor);
+
+ // Half-up rounds four 1.5-cent shares to 2 each. Two shares must give back a cent.
+ const parts=allocations('equal');
+ const small=await create({unitAmount:'0.04'},[...parts,parts[0]],{freightMinor:2});
+ assert.deepEqual(small.lines[0].allocations.map(part=>part.amountMinor),[1,1,1,1]);
+ await submit(small);
+ assert.deepEqual(await reserves(),[2,2,2]);
+
+ const split=allocations('quantity',Array.from({length:3},()=>({quantityMilli:1})));
+ const request=await create({quantity:'0.003',unitAmount:'33333.33'},split);
+ await submit(request);
+ assert.deepEqual(await reserves(),[3336,3335,3335]);
+ await h.command('decision',{id:request.id,revision:request.revision,decision:'approved',reason:'Reviewed exact allocation'},approver);
+ const order=await h.command('convert',{id:request.id,revision:request.revision,conversionEdits:{
+  lines:[{id:request.lines[0].id,quantity:'0.004',unitMinor:2500000}],reason:'Accept the supplier quantity and price change',
+ }});
+ assert.equal(order.totalMinor,request.totalMinor);
+ assert.deepEqual(order.lines[0].allocations.map(part=>part.amountMinor),[5000,2500,2500]);
+ assert.deepEqual(await reserves(),[5002,2502,2502]);
+ const {data}=await h.state();
+ const revision=data.commitment.find(event=>event.request===request.id&&event.revision===order.revision);
+ assert.equal(revision.amountMinor,0);
+ assert.deepEqual(revision.budgetAllocations,policies.map((policy,index)=>({policy:policy.id,amountMinor:[1666,-833,-833][index]})));
+ assert.equal(validatePurchasingArchive((await h.db.prepare('SELECT * FROM p_records').all()).results),true);
+});

@@ -18,7 +18,9 @@ export function reviseForConversion(s: State, a: Actor, previous: Data, edit: Da
     next.policy = candidate.id;
     const balance = all(s,'commitment').filter(event => event.request === previous.id && event.policy === next.policy && event.currency === next.currency).reduce((sum,event)=>sum+event.amountMinor,0);
     const grouped=hasSupplierGroups(next);
-    const inBudget = reservationAvailable(s,next,Math.max(0,approvalAmount(next,s)-balance)) && (!grouped || !budgetOwnerSteps(s,next,approvalAmount(next,s)).length);
+    const reallocates = candidate.budgetPeriod && !next.amends && next.lines.some((line: Data) => line.allocations?.length);
+    const target = approvalAmount(next,s);
+    const inBudget = reservationAvailable(s,next,Math.max(0,target-balance)) && (!(grouped || reallocates) || !budgetOwnerSteps(s,next,target).length);
     const sameRoute=!previous.approvalRoute||JSON.stringify(routeFor(candidate,next))===JSON.stringify(previous.approvalRoute);
     const carry = edit.variance.withinLimit && candidate.id === previous.policy && sameRoute && inBudget;
     next.buyerConversion = { ...structuredClone(edit.variance), carried: [], renewed: [], routing: carry ? 'carried' : !inBudget ? 'budget-owner' : 'renewal' };
@@ -26,8 +28,8 @@ export function reviseForConversion(s: State, a: Actor, previous: Data, edit: Da
         next.buyerConversion.carried = carryApprovalDecisions(s,a,previous,next);
         next.status = 'approved';
         put(s,'request',next.id,next);
-        const delta = approvalAmount(next,s)-balance;
-        if(delta||grouped) ledger(s,a,next,delta,'buyer-conversion-reservation');
+        const delta = target-balance;
+        if(delta||grouped||reallocates) ledger(s,a,next,delta,'buyer-conversion-reservation');
     } else {
         requireThat(inBudget || candidate.overBudget==='owner' || budgetOwnerSteps(s,next,approvalAmount(next,s)).length,'Edited purchase exceeds the budget and budget-owner review is not configured',409);
         next.status='pending';
