@@ -78,8 +78,8 @@ reachable, run the exact checkout pins through npm and retry in that shell:
 
 ```sh
 npm install --prefix "$HOME/.rer/pnpm/manual-10.12.4" --no-save pnpm@10.12.4
-export PATH="$HOME/.local/bin:$HOME/.rer/pnpm/manual-10.12.4/node_modules/.bin:$PATH"
-npm exec --yes --package=node@22.20.0 -- sh
+purse_node_path=$(npm exec --yes --package=node@22.20.0 -- sh -c 'command -v node')
+export PATH="$(dirname "$purse_node_path"):$HOME/.local/bin:$HOME/.rer/pnpm/manual-10.12.4/node_modules/.bin:$PATH"
 node --version
 pnpm --version
 rer install
@@ -126,8 +126,9 @@ rer dev --detach --json 2>&1 | node --input-type=module -e '
 
 Both forms of the signed-in link contain a credential. In a remote workspace,
 open the link privately in a browser on the same machine and confirm first-run
-setup there. To check readiness without signing in, request `/health` at the
-app origin.
+setup there. In dev, open that link before visiting `/signin` in a fresh browser
+profile so the local persona picker can identify that browser. To check
+readiness without signing in, request `/health` at the app origin.
 
 Local sign-in is one click through the `RER_OPEN` link. Mail is silently suppressed; no captured-mail viewer is served. `rer demo` opens a disposable populated copy as Purse Demo and leaves owner state unchanged. See DEMO.md.
 
@@ -148,16 +149,16 @@ and new port. A refusal for a busy port names the process or checkout that
 holds it and gives that exact command with a free port.
 
 Heavy work (install, setup, build, verify) waits in a machine-wide gate in
-`~/.rer/jobs` when 3 jobs are running or available memory is at or below
+`~/.rer/jobs` by default when 3 jobs are running or available memory is at or below
 2 GiB. Available memory is what the OS can
 reclaim (macOS: free, inactive, speculative and purgeable pages from
 `vm_stat`; Linux: `MemAvailable`), not the small "free" counter. A waiting
 message gives the queue position, the jobs ahead with their checkout paths and
 the available memory against the floor. Change the floor with
 `RER_JOBS_MIN_FREE_MEMORY_BYTES` (bytes; 0 turns it off). Dev and preview
-servers have their own memory floor, described next. Dev's startup steps can
-still queue for a heavy-work slot. On a single-slot machine, finish other
-checkouts' verification before starting a dev server that is applying migrations.
+servers have their own memory floor, described next. Dev migrations and
+preview rebuilds can wait for a heavy-work slot. On a single-slot machine,
+finish other checkouts' verification before starting one of these operations.
 
 Missing non-interactive setup answers exit 3 and name the manifest fields.
 Read `rer-setup.json` and pass a private, mode-0600 JSON object keyed by those

@@ -3,9 +3,11 @@ const queued=await queuedEntrypoint(import.meta.url,'verify:runtime');if(queued!
 import assert from 'node:assert/strict'
 import { spawn, execFileSync } from 'node:child_process'
 import { createServer } from 'node:net'
-import { readFile, mkdtemp, writeFile, rm } from 'node:fs/promises'
+import { mkdtemp, writeFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { readBranding } from '../scripts/installer/branding.mjs'
 
 const socket = createServer()
 await new Promise(resolve => socket.listen(0, '127.0.0.1', resolve))
@@ -36,8 +38,16 @@ try {
   assert.equal(document.status, 200)
   assert.equal(document.headers.get('x-rer-document'), 'lobby')
   assert.deepEqual(await (await fetch(origin + '/setup/state')).json(), { state: 'unclaimed' })
-  const branding = JSON.parse(await readFile(new URL('../src/branding.json', import.meta.url)))
-  assert.ok((await document.text()).includes(branding.name))
+  const branding = await readBranding(fileURLToPath(new URL('..', import.meta.url)))
+  const html = await document.text()
+  const entities = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }
+  const name = branding.name.replace(/[&<>"']/g, character => entities[character])
+  assert.ok(html.includes(`data-rer-name>${name}</span>`))
+  const themePath = html.match(/<link rel="stylesheet" href="(\/(?:rer|purse)-theme\.css)">/)?.[1]
+  assert.ok(themePath, 'The installed lobby links its brand stylesheet')
+  const theme = await fetch(origin + themePath)
+  assert.equal(theme.status, 200)
+  assert.ok((await theme.text()).toLowerCase().includes(branding.primaryColor.toLowerCase()))
   for (const path of ['/missing', '/health/extra', '/api', '/api/missing']) {
     assert.equal((await fetch(`${origin}${path}`)).status, 404, path)
   }
