@@ -13,6 +13,7 @@ export function periodBudgetPosition(s: State, policy: Data) {
   const ledger=events.filter(event=>event.request===request.id&&event.currency===policy.currency).reduce((sum,event)=>sum+eventBudgetPortion(event,policy.id),0);
   const orders=allOrders.filter(order=>orderHasRequest(order,request.id)).map(order=>order.sourceRequests
    ? sourceOrderFace(order,request,order.sourceRequests.find((source:Data)=>source.request===request.id)) : order);
+  const allocations = orders.filter(order => order.sourceRequests && order.issuedAt);
   const faceBudget = (order: Data) => {
    if (!order.sourceRequests) return budgetPortion(s,order,order.totalMinor,policy.id);
    const lines = order.lines.map((line: Data) => ({ ...line, totalMinor: line.sourceBudgetMinor }));
@@ -57,13 +58,17 @@ export function periodBudgetPosition(s: State, policy: Data) {
   if(!issued) sources.push({request:request.id,title:request.title,order:null,number:null,reservedMinor:0,committedMinor:0,actualMinor,invoiceIds:bills.map(bill=>bill.id),depositIds:deposits.map(deposit=>deposit.id)});
   else sources.push({request:request.id,title:request.title,order:issued.id,number:issued.number,reservedMinor,committedMinor,actualMinor,invoiceIds:bills.map(bill=>bill.id),depositIds:deposits.map(deposit=>deposit.id)});
   }
-  if(sources.length>start) {
-   const reservedMinor=Math.max(0,ledger-exposure);
-   if (latest?.sourceRequests && reservedMinor) sources.push({
+  if (allocations.length) {
+   // Goods already received are still a financial exposure until billed. They
+   // must not absorb the independently reserved share of unissued source lines.
+   const issuedLines = new Set(allocations.flatMap(order => order.lines.map((line: Data) => line.sourceLine)));
+   const amounts = budgetApportion(request.totalMinor, request.lines.map((line: Data) => line.totalMinor));
+   const reservedMinor = request.lines.reduce((sum: number, line: Data, index: number) => sum + (issuedLines.has(line.id)
+    ? 0 : budgetPortion(s, { ...request, lines: [line] }, amounts[index], policy.id)), 0);
+   if (reservedMinor) sources.push({
     request:request.id,title:request.title,order:null,number:null,reservedMinor,committedMinor:0,actualMinor:0,invoiceIds:[],depositIds:[],
    });
-   else sources[start].reservedMinor=reservedMinor;
-  }
+  } else if (sources.length > start) sources[start].reservedMinor = Math.max(0, ledger - exposure);
  }
  const total=(field:string)=>sources.reduce((sum,source)=>sum+source[field],0);
  const reservedMinor=total('reservedMinor'),committedMinor=total('committedMinor'),actualMinor=total('actualMinor');

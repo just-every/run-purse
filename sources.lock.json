@@ -3656,7 +3656,7 @@
       "executable": false
     },
     "src/purse/budget-position.ts": {
-      "sha256": "2e70a03d0d48da75d6b6295c03ae44fa2dd102682127d2d625120d84b1c6b6e1",
+      "sha256": "b128efd23bf51b36359b450955787a0fc526fc278e07ced12bbd313c8c7871d0",
       "executable": false
     },
     "src/purse/budget-view.ts": {
@@ -6064,7 +6064,7 @@
       "executable": false
     },
     "tests/po-generation.test.mjs": {
-      "sha256": "4473326d52b740845cc812185af145aa8a454bf64c3d5fdff9dbbe1d33d39090",
+      "sha256": "9053cbcf32753651026100bddf3dc556b4c3b9ab744b91a1070c604a4870a144",
       "executable": false
     },
     "tests/po-supplier-groups-fixture.mjs": {

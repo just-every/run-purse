@@ -391,9 +391,10 @@ test('Combined issuance and receiving retain the original allocation budgets and
     assert.equal(bill.balance.faceMinor, 101500);
     assert.deepEqual(await budgets(), [[20500, 1500, 60000], [0, 0, 40000]]);
     await cmd('receipt', { order: order.id, line: order.lines[1].id, event: 'receive', quantity: '1', reason: 'Research delivery' }, buyer);
+    await cmd('receipt', { order: order.id, line: order.lines[0].id, event: 'receive', quantity: '1', reason: 'Operations delivery' }, buyer);
     const { data } = await h.state();
     assert.equal(data.commitment.filter(event => event.request === research.id).reduce((sum, event) => sum + event.amountMinor, 0), 0);
-    assert.equal(data.commitment.filter(event => event.request === operations.id).reduce((sum, event) => sum + event.amountMinor, 0), 82000);
+    assert.equal(data.commitment.filter(event => event.request === operations.id).reduce((sum, event) => sum + event.amountMinor, 0), 20500);
     assert.deepEqual(await budgets(), [[20500, 1500, 60000], [0, 0, 40000]]);
     assert.equal(validatePurchasingArchive((await h.db.prepare('SELECT * FROM p_records').all()).results), true);
 });
