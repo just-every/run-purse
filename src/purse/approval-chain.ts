@@ -115,7 +115,7 @@ export function approvalRouteView(s: State, a: Actor, request: Data) {
             reason:step.reason ?? (step.id === 'primary' ? 'Matching amount, category and project policy' : 'Matching policy threshold and department'),
             decidedBy: stepDecision(s,request,step)?.email}))};
 }
-function currentRoute(s: State, request: Data) {
+export function currentRoute(s: State, request: Data) {
     const policy = policies(s,request).find(policy => policy.id === request.policy);
     requireThat(policy && request.approvalPolicyVersion === s.get('policy:'+policy.id)?.revision && JSON.stringify(routeFor(policy,request)) === JSON.stringify(request.approvalRoute), 'Approval route or policy changed; renew approval',409);
     return policy;

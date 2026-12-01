@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { actorStep } from './approval-chain';
+import { actorStep, currentRoute } from './approval-chain';
 import { stepAuthority } from './approval-chain-authority';
 import { notificationView } from './notifications';
 import { notificationId } from './notification-preferences';
@@ -23,7 +23,12 @@ export function approvalEmailBinding(s: State, a: Actor, n: Data): Data | undefi
     if ((r.approvalRoute && step?.id !== n.step) || step?.parallelGroup || (step?.emails && !isPool(step))) return;
     let proof: Data | undefined;
     try {
-        proof = step ? stepAuthority(s, a, r, step) : authorizedApproval(s, a, r);
+        if (step) {
+            currentRoute(s, r);
+            proof = stepAuthority(s, a, r, step);
+        } else {
+            proof = authorizedApproval(s, a, r);
+        }
     } catch { return; }
     if (!proof) return;
     const member = all(s, 'member').find(m => m.email?.toLowerCase() === a.email.toLowerCase());

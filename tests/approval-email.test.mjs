@@ -136,6 +136,10 @@ test('Any-one pool email links allow exact decisions once and show who decided t
         const poolAudits = audit.value.events.filter(e=>e.action==='decision' && e.chainStep==='step-0');
         assert.equal(poolAudits.length,1);
         assert.equal(poolAudits[0].decisionId,recorded.id);
+        const csv = await h.send('/api/purse/audit.csv?subject='+request.id,undefined,h.owner);
+        assert.equal(csv.status,200);
+        assert.ok(csv.value.includes(recorded.id));
+        assert.ok(csv.value.includes(recorded.email));
         const outcome = await h.send(links[loser].path,undefined,members[loser]);
         assert.equal(outcome.status,200,JSON.stringify(outcome.value));
         assert.deepEqual(outcome.value.decided,{decision:verb,by:recorded.email,at:recorded.at});
@@ -156,8 +160,42 @@ test('Any-one pool email links allow exact decisions once and show who decided t
             await h.command('member',{email:email(6803),name:email(6803),active:true,grants:[{role:'approver',scope:{locations:['Denver']}}]});
             await refuseUnchanged(h,fresh[1].path,undefined,f.other,409);
             await refuseUnchanged(h,fresh[1].path,decision('approved'),f.other,409);
+            assert.equal((await h.send(fresh[0].path,decision('approved'),f.approver)).status,200);
+            await refuseUnchanged(h,fresh[1].path,undefined,f.other,409);
         }
     }
+    assert.equal(validatePurchasingArchive(await rows(h)),true);
+});
+
+test('Pool delivery after quiet hours omits a locator for a superseded policy', async t => {
+    const f = await approvalEmailFixture(t), {h} = f;
+    await f.enablePool();
+    await h.command('notification-preferences',{...preference,version:1,quiet:true,quietStart:'11:00',quietEnd:'13:00'},f.other);
+    const request = await f.create(), primary = await f.link(request);
+    const opened = await h.send(primary.path,decision('approved'),f.approver);
+    assert.equal(opened.status,200);
+    assert.equal(opened.value.status,'pending');
+    const immediate = await f.link(request);
+    const notices = await h.send('/api/purse/notifications',undefined,f.other);
+    const notice = notices.value.items.find(n=>n.record===request.id && n.type==='approval-needed');
+    assert.ok(notice?.actionable);
+    const poolMail = () => h.messages.filter(m=>m.subject==='Your Purse notification' && m.to.includes(email(6803)));
+    assert.equal(poolMail().length,0);
+
+    await h.command('policy',{...f.policy,limitMinor:f.policy.limitMinor-1,approvalSteps:[{emails:[email(6802),email(6803)],mode:'any'}]});
+    await refuseUnchanged(h,immediate.path,undefined,f.approver,409);
+    await h.setClock('2026-11-04T13:00:00Z');
+    const dispatch = await h.send('/api/purse/notification-deliveries',{},h.owner);
+    assert.equal(dispatch.status,200);
+    const delivery = dispatch.value.events.find(event=>event.notification===notice.id);
+    assert.equal(delivery?.status,'accepted');
+    assert.equal(delivery.approvalEmail,undefined,'A delayed notice cannot advertise an unreviewable approval');
+    assert.equal(poolMail().length,1);
+    assert.doesNotMatch(poolMail()[0].text,/approvalEmail=/);
+
+    const current = await f.create();
+    const links = await f.openPool(current);
+    assert.equal((await h.send(links[1].path,decision('approved'),f.other)).status,200);
 });
 
 test('Email locators refuse stale sources, changed authority and restored or erased identities without reviving purchasing authority', async t => {

@@ -1280,5 +1280,7 @@ budget checks run through the ordinary decision command and its atomic save.
 The first pool decision wins. An intended recipient who still has current
 scope and pool authority can read the outcome for that revision and submission
 as `decided: {decision, by, at}`. A subsequent POST returns 409.
+If the approval route or policy changes before a deferred email sends, the
+email can contain the general notification link without an approval locator.
 Forwarded, stale, revoked and restored-identity links grant no authority.
 Parallel all-of steps and other channels remain outside this email flow.
