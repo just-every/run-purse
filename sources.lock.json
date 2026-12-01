@@ -3808,7 +3808,7 @@
       "executable": false
     },
     "src/purse/erasure-api.ts": {
-      "sha256": "789ab59678c52d568a0748d51e5dff9997a6189a4a2c4dc779d74bc52757c600",
+      "sha256": "b30181219f135ec39c11f79a4b1ed666226385174f51f4514fddee6b288f7ea4",
       "executable": false
     },
     "src/purse/erasure-checkpoint.d.mts": {
@@ -3840,7 +3840,7 @@
       "executable": false
     },
     "src/purse/erasure-history.ts": {
-      "sha256": "ad68c7978d59bb21954bd7301e52fe8de8aa19c02b37c688ccec88f7c1146fc0",
+      "sha256": "1a9c2793ac301d1d27e8b1ba35373937cb7c02121042e5a1c00143ca5bc268f0",
       "executable": false
     },
     "src/purse/erasure-journal.d.mts": {
