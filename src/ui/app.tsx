@@ -1,6 +1,7 @@
 import { ApprovalEmail } from './approval-email';
 import { Notifications } from './notifications';
 import { AccrualReport } from './accrual-report';
+import { SupplierTaxReport } from './supplier-tax-report';
 import { CommentNotices } from './comments';
 import { BudgetAlerts } from './budget-import';
 import { useSeparators } from './separated';
@@ -27,6 +28,7 @@ export function App() { useSeparators(); return new URLSearchParams(window.locat
 function firstTab() { const query = new URLSearchParams(window.location.search); return query.has('valueRequest') ? 'Value' : query.has('agreement') ? 'Agreements' : query.has('receipt') ? 'Orders' : query.has('intake') ? 'Requests' : query.get('tab') || 'Requests'; }
 function PurchasingApp() {
     const [state, setState] = useState<D>(), [error, setError] = useState(''), [tab, setTab] = useState(firstTab), [notice, setNotice] = useState(''), [performance, setPerformance] = useState(false), [accrual,setAccrual] = useState(false);
+    const [taxReport, setTaxReport] = useState(false);
     async function reload() { setState(await call('state')); }
     useEffect(() => { reload().catch(e => setError(e.message)); }, []);
     async function mutate(op: string, b: D) { const result = await call('command/' + op, b); if (op !== 'request-again-preview') setNotice('Saved.'); await reload(); return result; }
@@ -34,6 +36,7 @@ function PurchasingApp() {
         return <div className="app"><TopBar/><main className="workspace">{error ? <p role="alert">{error} · <a href="/signin">Sign in</a></p> : <p className="lead">Opening purchasing workspace…</p>}</main></div>;
     const { data, actor } = state;
     const tabs = workspaceTabs(actor), current = tabs.includes(tab) ? tab : tabs[0], business = data.business[0];
+    const owner = actor.roles.includes('owner'), showTaxReport = owner && taxReport;
     const open = (t: string) => { setTab(t); setNotice(''); };
     return <div className="app">
         <TopBar actor={actor} business={business?.name} tab={current} onTab={open} onAsk={business ? () => { open('Requests'); focusComposer(); } : undefined}/>
@@ -44,7 +47,16 @@ function PurchasingApp() {
             {current === 'Requests' && (business ? <Requests data={data} actor={actor} mutate={mutate}/> : <EmptyWorkspace owner={actor.roles.includes('owner')} onSetUp={() => open('Settings')}/>)}
             {current === 'Value' && <AgentValue data={data} actor={actor} mutate={mutate}/> }
             {current === 'Overview' && <Overview data={data} onSetUp={() => open('Settings')}/>}
-            {current === 'Reports' && <>{actor.permissions.includes('report.read') && <button className="report-switch" onClick={()=>setAccrual(!accrual)}>{accrual?'Spend report':'Received not billed'}</button>}{accrual ? <AccrualReport/> : <>{actor.permissions.includes('performance.read') && <button className="report-switch" onClick={() => setPerformance(!performance)}>{performance ? 'Spend and commitments' : 'Procurement performance'}</button>}{(performance || !actor.permissions.includes('report.read')) && actor.permissions.includes('performance.read') ? <PerformanceReport data={data}/> : <SpendReport data={data}/>}</>}</>}
+            {current === 'Reports' && <>
+                {owner && <button className="report-switch" onClick={() => setTaxReport(!taxReport)}>{showTaxReport ? 'Other reports' : 'Year-end 1099 report'}</button>}
+                {showTaxReport ? <SupplierTaxReport timezone={business?.timezone}/> : <>
+                    {actor.permissions.includes('report.read') && <button className="report-switch" onClick={()=>setAccrual(!accrual)}>{accrual?'Spend report':'Received not billed'}</button>}
+                    {accrual ? <AccrualReport/> : <>
+                        {actor.permissions.includes('performance.read') && <button className="report-switch" onClick={() => setPerformance(!performance)}>{performance ? 'Spend and commitments' : 'Procurement performance'}</button>}
+                        {(performance || !actor.permissions.includes('report.read')) && actor.permissions.includes('performance.read') ? <PerformanceReport data={data}/> : <SpendReport data={data}/>}
+                    </>}
+                </>}
+            </>}
             {current === 'Orders' && <Orders data={data} actor={actor} mutate={mutate} reload={reload}/>}
             {current === 'Suppliers' && <Suppliers data={data} actor={actor} mutate={mutate} reload={reload}/>}
             {current === 'Agreements' && <Agreements data={data} actor={actor} mutate={mutate}/>}

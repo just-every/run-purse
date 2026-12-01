@@ -92,7 +92,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "d4573740697a796303070480cf5f07d8b7fd59a363d2dcedfc381bc0fccbacd0",
+      "sha256": "919420190445f7cc6fd8d5faa0870cd2db01501bac6777362766bf4cc372308c",
       "executable": false
     },
     "agent-surface.json": {
@@ -108,7 +108,7 @@
       "executable": false
     },
     "API.md": {
-      "sha256": "b98d999a495fe19319e43adcf7a70794737fe1be8a72a2b93198584e724b9f9c",
+      "sha256": "b7d41acaa40ced294fd244ec541e600412860d8538d5f29f2993c2c736da796f",
       "executable": false
     },
     "base-copies.json": {
@@ -124,7 +124,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "40dc3eaaab421458e898eed94e94ac0a0994ed213dc50c609304532967d905b5",
+      "sha256": "61324a6a4b972acfc8ae27d66111a4385e780300491969bd74cf9684a33c3e4d",
       "executable": false
     },
     "DEMO.md": {
@@ -424,7 +424,7 @@
       "executable": false
     },
     "package.json": {
-      "sha256": "41638986e0a84f91c40e0888727b14506dcf6802dc13f850b3635d75e491d4c5",
+      "sha256": "0e1137937291bfe5ca8bfaf66a7156f96ae5650d28a6f5eb998ce770d7871751",
       "executable": false
     },
     "packaging.json": {
@@ -768,7 +768,7 @@
       "executable": false
     },
     "scripts/ci/shards.json": {
-      "sha256": "4764361eae9b1b1436986f9bc434fda66fc7def519b4cd1e860b957e1d5f36f5",
+      "sha256": "8bce14c47bd7fd668b660849dfb7de8ecdda45466beb406a5db77ea379303c9d",
       "executable": false
     },
     "scripts/contract-docs.mjs": {
@@ -3596,7 +3596,7 @@
       "executable": false
     },
     "src/purse/api.ts": {
-      "sha256": "1770bf47aece58076d2fdb33b02356f59cdfbb0d4b816821b65c6a65d80295e8",
+      "sha256": "94472b9a27acacde637c67e0c787ae5283f5e26e8b71ce45cb092f634d9c83ac",
       "executable": false
     },
     "src/purse/approval-chain-authority.ts": {
@@ -4515,6 +4515,14 @@
       "sha256": "8a1f3defa74ee5c3ec6f23b467dbb2bd31a4877e857997a372b11690e966cccd",
       "executable": false
     },
+    "src/purse/supplier-tax-report-api.ts": {
+      "sha256": "9f620d1387e30ebd80cdd69046cfce87108c8d3ab405df3685c3eed26ef9bd25",
+      "executable": false
+    },
+    "src/purse/supplier-tax-report.ts": {
+      "sha256": "88f2960e4c6c7e565fd83757552cf1ff7f9e9fef02a1e156211de15ff01379f9",
+      "executable": false
+    },
     "src/purse/supplier-tax-values.ts": {
       "sha256": "d5f5eea1a35f5a79be51258a826c9bcd688145bc07a1bf3c84bdef588ceff64e",
       "executable": false
@@ -4872,7 +4880,7 @@
       "executable": false
     },
     "src/ui/app.tsx": {
-      "sha256": "9b8ac3892918b96ef10412bd7439b58efe831cf5c569b8135065a3c74ea14b74",
+      "sha256": "cf2b43e93aafd47335955ec9bbaeead661e9f35be0c8c3372afee46abb80438e",
       "executable": false
     },
     "src/ui/approval-edit-notices.tsx": {
@@ -5253,6 +5261,10 @@
     },
     "src/ui/supplier-screening.tsx": {
       "sha256": "fe5c6d37d6e43aa1e4ad9539c9f75d5cd5c78bcf6f8c5aa4df8275d1aa87f018",
+      "executable": false
+    },
+    "src/ui/supplier-tax-report.tsx": {
+      "sha256": "a204fa0d1ae226c0e7ad806a188d4d89db3212b7c1347539373b03c9465af5ec",
       "executable": false
     },
     "src/ui/supplier-tax.tsx": {
@@ -5767,6 +5779,10 @@
       "sha256": "460dcca1c121f9fc86759fd69c8a65f5ba99ecca37b96406b2f0cabe0cac20cb",
       "executable": false
     },
+    "tests/browser-supplier-tax-report.mjs": {
+      "sha256": "6535af0bf7ac18986d1c8d1148b789eaac3630ec133371649a8d8296d6f77fbf",
+      "executable": false
+    },
     "tests/browser-supplier-tax.mjs": {
       "sha256": "db93d471838cb0269ae05bc3fc380bd286de69b917ec38873f3a1139068940a2",
       "executable": false
@@ -6229,6 +6245,14 @@
     },
     "tests/supplier-tax-fixture.mjs": {
       "sha256": "5f874950711c2174e898ff25bab0d969258315fcc18ba45422352148c515467f",
+      "executable": false
+    },
+    "tests/supplier-tax-report-fixture.mjs": {
+      "sha256": "1fe8047dc2cac2bfe5da9f3b6512d64baf0fff5f27bb56f22e9d1aceb32fb084",
+      "executable": false
+    },
+    "tests/supplier-tax-report.test.mjs": {
+      "sha256": "78d13758b5c1f2e887483f5ce4dc14a922505add69b539f7f74eedfe6b94dd90",
       "executable": false
     },
     "tests/supplier-tax.test.mjs": {
