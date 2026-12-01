@@ -1,6 +1,6 @@
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from 'node:crypto';
 import type { Bindings } from '../auth.server';
-import { Fault, type Data } from './types';
+import { Fault, requireThat, type Data } from './types';
 
 export type PantryEnvelope = { key_id: string; nonce: string; ciphertext: string; tag: string };
 export type PantryCredential = PantryEnvelope & { id: string; origin: string; generation: number; created_at: string; revoked_at: string | null };
@@ -119,4 +119,48 @@ export async function pantryCall(env: Bindings, row: PantryCredential, path: str
         if (error instanceof Fault) throw error;
         throw new Fault(502, 'Pantry request failed; check the connection and try again');
     } finally { clearTimeout(timer); }
+}
+
+export type PantryJournal = {
+    reference: string;
+    date: string;
+    lines: { accountId: string; debitMinor: number; creditMinor: number; memo: string }[];
+};
+
+const decimalMinor = (minor: number) => (minor - minor % 100) / 100 + '.' + String(minor % 100).padStart(2, '0');
+
+export async function confirmPantryJournal(env: Bindings, credential: PantryCredential, journal: PantryJournal,
+    beforeWrite: () => Promise<void>): Promise<string> {
+    const path = '/journals?externalId=' + encodeURIComponent(journal.reference);
+    const read = async () => {
+        let result;
+        try {
+            result = await pantryCall(env, credential, path);
+        } catch (error) {
+            if (error instanceof Fault && error.status === 404) throw new Fault(409, 'This Pantry connection does not expose journal integration');
+            throw error;
+        }
+        requireThat(Array.isArray(result.journals) && result.journals.length <= 1 && !result.nextCursor,
+            'Pantry journal reference could not be reconciled', 502);
+        return result.journals[0];
+    };
+    let entry = await read();
+    if (!entry) {
+        await beforeWrite();
+        await pantryCall(env, credential, '/journals', { key: journal.reference, body: {
+            externalId: journal.reference, reference: journal.reference, date: journal.date, post: true,
+            memo: 'Purse received-not-billed accrual',
+            lines: journal.lines.map(line => ({ accountId: line.accountId, memo: line.memo,
+                debit: decimalMinor(line.debitMinor), credit: decimalMinor(line.creditMinor) })),
+        } });
+        entry = await read();
+    }
+    const expected = journal.lines.map(line => JSON.stringify([line.accountId, line.debitMinor, line.creditMinor, line.memo])).sort();
+    const actual = Array.isArray(entry?.lines) ? entry.lines.map((line: Data) =>
+        JSON.stringify([line.account_id, line.debit_cents, line.credit_cents, line.memo])).sort() : null;
+    requireThat(typeof entry?.id === 'string' && entry.id.length > 0 && entry.external_ref === journal.reference
+        && entry.reference === journal.reference && entry.entry_date === journal.date && entry.status === 'posted'
+        && JSON.stringify(actual) === JSON.stringify(expected),
+        'Pantry journal readback differs from the reviewed entry; reconcile in Pantry before retrying', 502);
+    return entry.id;
 }

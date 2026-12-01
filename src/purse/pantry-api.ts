@@ -23,6 +23,7 @@ pantryApi.post('/api/purse/pantry/connection', async c => {
     requireThat(a.owner,'Current native owner required',403);requireThat(b.confirmed===true,'Explicit owner connection consent required');
     const origin=validatePantryOrigin(b.origin,env),currency=text(b.currency,'Pantry book currency',3).toUpperCase();requireThat(currency==='USD','This Pantry connector supports USD books only');
     requireThat(all(state,'pantrySync').every(sync=>sync.origin===origin&&sync.currency===currency),'Existing Pantry identities belong to another origin or book currency',409);
+    requireThat(all(state,'accrualPosting').every(posting=>posting.plan.origin===origin),'Existing accrual postings belong to another Pantry origin',409);
     const old=await env.DB.prepare("SELECT * FROM p_pantry_credentials WHERE id='main'").first<Data>();requireThat((old?.generation??0)===b.generation,'Pantry connection changed; reload',409);
     const envelope=encryptPantry(env,b.token),at=new Date().toISOString(),generation=(old?.generation??0)+1;
     put(state,'pantryConfig','main',{origin,currency,confirmedBy:a.id,confirmedAt:at});audit(state,a,old?'pantry-credential-rotate':'pantry-credential-create','main',{origin,generation});

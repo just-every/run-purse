@@ -2,7 +2,7 @@ import { check, same } from './restore-validation.mjs';
 import { validateScimMember } from './restore-scim.mjs';
 
 // Installer-side schema for the native access-permissions/access-admin doors.
-const permissions = new Set(['access.manage','procurement.manage','request.create','request.read','request.edit','request.approve','po.read','po.convert','po.issue','receive','invoice.read','invoice.capture','invoice.review','payable.terms','payable.approve','cash.read','report.read','performance.read','audit.read','audit.export','rfq.manage','rfq.read','intake.admin']);
+const permissions = new Set(['access.manage','procurement.manage','request.create','request.read','request.edit','request.approve','po.read','po.convert','po.issue','receive','invoice.read','invoice.capture','invoice.review','payable.terms','payable.approve','cash.read','report.read','accrual.post','performance.read','audit.read','audit.export','rfq.manage','rfq.read','intake.admin']);
 const builtins = new Set(['owner','admin','requester','approver','buyer','receiver','ap-clerk','finance-viewer','auditor']);
 const dimensions = { departments: 'costCentres', locations: 'locations', projects: 'projects', entities: null };
 export const accessObject = value => value !== null && typeof value === 'object' && !Array.isArray(value);

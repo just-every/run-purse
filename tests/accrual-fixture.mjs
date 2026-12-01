@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import { PDFDocument, StandardFonts } from 'pdf-lib';
 import { harness } from './purse-harness.mjs';
 export const accrualMail = n => 'synthetic-purse-'+n+String.fromCharCode(64)+'example.test';
-export async function accrualFixture() {
-    const h=await harness({worker:'tests/accrual-worker.ts',clock:'2026-06-27T12:00:00.000Z'});
+export async function accrualFixture(options = {}) {
+    const h=await harness({worker:'tests/accrual-worker.ts',clock:'2026-06-27T12:00:00.000Z',...options});
     const cmd=(op,body,cookie=h.owner,status=200)=>h.command(op,body,cookie,status);
     try {
         await cmd('business',{name:'synthetic-purse-4700',currencies:['USD','CAD'],locations:['Denver'],costCentres:['Operations','Research'],projects:['General','Fitout'],timezone:'UTC'});

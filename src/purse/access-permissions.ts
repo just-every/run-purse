@@ -1,7 +1,7 @@
 export const permissions = [
     'access.manage', 'procurement.manage', 'request.create', 'request.read', 'request.edit', 'request.approve',
     'po.read', 'po.convert', 'po.issue', 'receive', 'invoice.read', 'invoice.capture', 'invoice.review',
-    'payable.terms', 'payable.approve', 'cash.read', 'report.read', 'performance.read',
+    'payable.terms', 'payable.approve', 'cash.read', 'report.read', 'accrual.post', 'performance.read',
     'audit.read', 'audit.export', 'rfq.manage', 'rfq.read', 'intake.admin',
 ] as const;
 export type Permission = typeof permissions[number];

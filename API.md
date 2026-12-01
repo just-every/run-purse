@@ -1039,10 +1039,37 @@ for the native entity: expense or asset GL debit and accrued-liability credit.
 Department and location are the two proposed tracking columns; other supplied
 coding stays in the description for review. The chosen account must differ
 from each debit account. Live Xero import and tracking qualification remains
-pending. Downloading never posts a journal or creates a reversal. All ledger
-posting, additional entities, card-paid exclusions and unsupported historical
-approval and deposit cases remain in REPORT-004's Gap. Archives preserve dated
-source evidence without granting restored identities or supplier links authority.
+pending. The file is a read-only journal export. Additional entities, card-paid
+exclusions and unsupported historical approval and deposit cases remain in
+REPORT-004's Gap. Archives preserve dated source evidence without granting
+restored identities or supplier links authority.
+
+In **Reports → Received not billed**, open **Post month-end accrual to Pantry**.
+The door requires current company-wide `accrual.post`, `report.read`,
+`po.read` and `invoice.read` permissions. The native owner has these by
+default and can grant them through a custom role. Connect the USD Pantry book
+in Settings first. Use the exact active Pantry liability account code and
+match Purse's expense or asset GL codes to active Pantry account codes.
+
+`POST /api/purse/accrual-report/pantry/preview` takes
+`{cutoff,liabilityAccount}` and returns a read-only balanced plan and
+session-bound fingerprint. The cutoff must be a calendar month end that has
+arrived in the company timezone. The plan covers the full native USD entity
+and displays the month-end journal and first-of-next-month reversal.
+`POST /api/purse/accrual-report/pantry/post` takes the same input plus
+`{fingerprint,confirmed:true,reason}`. A changed amount or account mapping
+before confirmation requires a new review.
+
+The connector requires an integration credential authorized to read and post
+journals through Pantry's `/api/pantry/integration/v1/journals` resource.
+It looks up an exact `externalId` and expects at most one complete posted
+journal with its date and lines. Writes use that identifier as the
+`Idempotency-Key`. The base journal and reversal each have their own stable
+reference and exact readback check. After an interruption, submit the same
+review to reconcile accepted entries and complete any outstanding reversal.
+The saved plan and AUDIT-001 entries retain both ledger identities. Later
+changes appear by coding for reconciliation. A compatible Pantry journal
+deployment still needs native cross-product qualification.
 
 
 A current scoped invoice reviewer can use `invoice-dispute` with

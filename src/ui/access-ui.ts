@@ -10,7 +10,7 @@ export const permissionLabels: Record<string, string> = {
     'po.read': 'View purchase orders', 'po.convert': 'Convert approved requests', 'po.issue': 'Issue purchase orders', receive: 'Receive goods',
     'invoice.read': 'View invoices', 'invoice.capture': 'Record invoice evidence', 'invoice.review': 'Review invoice risks',
     'payable.terms': 'Record payable terms', 'payable.approve': 'Approve cash planning', 'cash.read': 'View cash planning',
-    'report.read': 'View spend reports', 'performance.read': 'View supplier performance', 'audit.read': 'Read audit history',
+    'report.read': 'View spend reports', 'accrual.post': 'Post month-end accruals', 'performance.read': 'View supplier performance', 'audit.read': 'Read audit history',
     'audit.export': 'Export audit history', 'rfq.manage': 'Manage quote requests', 'rfq.read': 'View quote requests', 'intake.admin': 'Manage email intake',
 };
 export const scopeLabels = { departments: 'departments', locations: 'locations', projects: 'projects', entities: 'entities' };

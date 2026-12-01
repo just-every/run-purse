@@ -112,6 +112,6 @@ export function accrualReport(s: State, a: Actor, filters: Data = {}) {
     return { cutoff, timezone: all(s, 'business')[0]?.timezone || 'America/New_York', rows: selected, groups: [...groups.values()],
         totals: [...new Set(selected.map(row => row.currency))].sort().map(currency => ({ currency, accrualMinor: sum(selected.filter(row => row.currency === currency), 'accrualMinor') })),
         deposits: deposits.filter(matches), warnings: [...warnings],
-        limitations: 'Native received-not-billed evidence only. Card-paid exclusions, complete historical adoption, all coding distributions, additional entities and connected-ledger posting and reversal are not qualified. Xero file import has not been qualified against a live account.',
+        limitations: 'Native received-not-billed evidence only. Card-paid exclusions, complete historical adoption, all coding distributions, additional entities and live Xero import still need qualification.',
         choices: Object.fromEntries(accrualDimensions.map(key => [key, [...new Set(rows.map(row => row[key]).filter(Boolean))].sort()])) };
 }

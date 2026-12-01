@@ -119,3 +119,125 @@ test('Native period-end accrual reconciles dated goods and services, genuine app
     await cmd('member',{email:accrualMail(4703),name:'Report authority revoked',active:true,roles:['receiver']});
     for(const format of ['view','csv','xlsx','xero']){const response=await h.send('/api/purse/accrual-report/'+format+'?cutoff=2026-06-30&currency=USD&liabilityAccount=2100',undefined,f.people.finance);assert.equal(response.status,403);assert.equal(response.headers.get('cache-control'),'no-store');}
 });
+
+test('Explicit Pantry accrual retry confirms one dated journal and reversal with audit read and export', async t => {
+    const origin = 'http://127.0.0.1:43132', entries = new Map(), writes = [];
+    const accounts = [
+        { id: 'expense', code: '6100', name: 'Operations expense', type: 'expense', active: true },
+        { id: 'asset', code: '1500', name: 'Equipment', type: 'asset', active: true },
+        { id: 'liability', code: '2200', name: 'Accrued liabilities', type: 'liability', active: true },
+    ];
+    let calls = 0;
+    const f = await accrualFixture({ protectedKey: 'a'.repeat(64), mailRequest: async request => {
+        const url = new URL(request.url);
+        if (url.origin !== origin) return;
+        calls++;
+        assert.ok(request.headers.get('authorization')?.startsWith('Bearer '));
+        if (url.pathname === '/api/pantry/integration/v1/state') return Response.json({ accounts });
+        assert.equal(url.pathname, '/api/pantry/integration/v1/journals');
+        if (request.method === 'GET') {
+            const entry = entries.get(url.searchParams.get('externalId'));
+            return Response.json({ journals: entry ? [entry] : [] });
+        }
+        const input = await request.json();
+        assert.equal(request.headers.get('idempotency-key'), input.externalId);
+        assert.equal(input.post, true);
+        assert.equal(input.reference, input.externalId);
+        writes.push(input.reference);
+        assert.ok(!entries.has(input.reference), 'Readback of this reference must avoid another write');
+        const lines = input.lines.map(line => ({
+            account_id: line.accountId, debit_cents: Math.round(Number(line.debit) * 100),
+            credit_cents: Math.round(Number(line.credit) * 100), memo: line.memo,
+        }));
+        assert.equal(lines.reduce((net, line) => net + line.debit_cents - line.credit_cents, 0), 0);
+        entries.set(input.reference, { id: 'journal-' + (entries.size + 1), external_ref: input.externalId,
+            reference: input.reference, entry_date: input.date, status: 'posted', lines });
+        // The ledger accepts each write, but the caller loses its response before local confirmation.
+        return new Response(null, { status: 503 });
+    } });
+    t.after(() => f.close());
+    const { h, cmd } = f;
+    const role = await cmd('access-role', { name: 'Controller', permissions: ['accrual.post','report.read','po.read','invoice.read'] });
+    const controller = await h.member(accrualMail(4760), [role.id]);
+    const scoped = await h.member(accrualMail(4761), [role.id]);
+    await cmd('member', { email: accrualMail(4761), name: 'Department controller', active: true, grants: [{role:role.id,scope:{departments:['Operations']}}] });
+    const connection = await h.send('/api/purse/pantry/connection', { origin, currency:'USD', confirmed:true, generation:0, token:'synthetic-pantry-fixture' }, h.owner);
+    assert.equal(connection.status, 200);
+    const posting = async (operation, input, cookie = controller, status = 200) => {
+        const result = await h.send('/api/purse/accrual-report/pantry/' + operation, input, cookie);
+        assert.equal(result.status, status, JSON.stringify(result.value));
+        return result.value;
+    };
+    const cutoff = '2026-06-30', selection = { cutoff, liabilityAccount:'2200' };
+    await posting('preview', selection, '', 401);
+    await posting('preview', selection, f.people.finance, 403);
+    await posting('post', selection, scoped, 403);
+    assert.equal(calls, 0);
+    const second = await f.issue({ title:'Equipment accrual', quantity:'1', unitMinor:25001, glAccount:'1500' });
+    const foreign = await f.issue({ title:'Canadian accrual', currency:'CAD', quantity:'1', unitMinor:41000 });
+    await f.advance(cutoff);
+    await f.receive(f.order,'5',cutoff);
+    await f.receive(second,'1',cutoff);
+    await f.receive(foreign,'1',cutoff);
+    await posting('preview', {...selection, cutoff:'2026-06-29'}, controller, 400);
+    await posting('preview', {...selection, liabilityAccount:'6100'}, controller, 409);
+    const stale = await posting('preview',selection);
+    await f.receive(f.order,'1',cutoff);
+    await posting('post',{ ...selection, fingerprint:stale.fingerprint, confirmed:true, reason:'Old total' },controller,409);
+    const { plan, fingerprint } = await posting('preview',{ ...selection, department:'Research' });
+    assert.equal(plan.amountMinor,85001,'Review includes the full native USD period');
+    assert.deepEqual([plan.period,plan.reversalDate,plan.currency],['2026-06-30','2026-07-01','USD']);
+    assert.deepEqual(plan.debits.map(line=>[line.account.code,line.amountMinor]),[['1500',25001],['6100',60000]]);
+    const approved = { ...selection, fingerprint, confirmed:true, reason:'Reviewed June close with the reversal' };
+    await posting('post',{ ...approved, confirmed:false },controller,400);
+    await posting('post',approved,h.owner,409);
+    assert.equal(entries.size,0,'Preview, stale consent, and a different session never post');
+    assert.equal((await f.report(cutoff,h.owner)).pantryPosting,undefined,'Preview saves no posting');
+
+    await posting('post',approved,controller,502);
+    assert.equal(entries.size,1);
+    let saved = (await f.report(cutoff,controller)).pantryPosting;
+    assert.equal(saved.journalId,undefined);
+    await f.receive(f.order,'1',cutoff);
+    const retry = await posting('preview',selection);
+    assert.deepEqual(retry.plan,plan,'A late receipt cannot change an authorized journal after the first attempt');
+    assert.equal(retry.fingerprint,fingerprint);
+    await posting('post',approved,controller,502);
+    assert.equal(entries.size,2);
+    saved = (await f.report(cutoff,controller)).pantryPosting;
+    assert.equal(saved.journalId,'journal-1');
+    assert.equal(saved.reversalId,undefined);
+    const done = (await posting('post',approved)).posting;
+    assert.equal(done.reversalId,'journal-2');
+    assert.deepEqual((await posting('post',approved)).posting,done);
+    assert.deepEqual(writes,[done.reference,done.reference + ':reversal']);
+    assert.equal((await f.report(cutoff,f.people.finance)).pantryPosting,undefined);
+    const finalReport = await f.report(cutoff,controller,{department:'Research'});
+    assert.deepEqual(finalReport.pantryPosting.differences.map(line=>[line.coding.glAccount,line.amountMinor]),[['6100',10000]]);
+
+    const [journal,reversal] = [...entries.values()];
+    assert.deepEqual([journal.entry_date,reversal.entry_date],[cutoff,'2026-07-01']);
+    const amounts = entry => entry.lines.map(line => [line.account_id,line.debit_cents,line.credit_cents,line.memo]);
+    assert.deepEqual(amounts(journal),[['asset',25001,0,'Operations · Denver · General'],['expense',60000,0,'Operations · Denver · General'],['liability',0,85001,'Accrued liabilities']]);
+    assert.deepEqual(amounts(reversal),amounts(journal).map(([account,debit,credit,memo])=>[account,credit,debit,memo]));
+
+    const read = await h.send('/api/purse/audit?subject='+cutoff,undefined,h.owner);
+    const exported = await h.send('/api/purse/audit.csv?subject='+cutoff,undefined,h.owner);
+    assert.equal(read.status,200);
+    assert.equal(exported.status,200);
+    const audit = read.value.events.filter(event=>event.action.startsWith('accrual-'));
+    assert.equal(audit.length,3);
+    const rows = parse(exported.value,{columns:true}).filter(row=>row.action.startsWith('accrual-'));
+    assert.deepEqual(rows.map(row=>JSON.parse(row.details_json)),audit);
+    for (const [action,entry] of [['accrual-posted',journal],['accrual-reversed',reversal]]) {
+        const event = audit.find(event=>event.action===action);
+        assert.deepEqual([event.entity,event.period,event.date,event.amountMinor,event.reference,event.externalId],
+            ['main',cutoff,entry.entry_date,85001,entry.reference,entry.id]);
+        assert.equal(event.actor,done.approvedBy);
+        assert.equal(event.email,accrualMail(4760));
+        assert.equal(event.reason,approved.reason);
+        assert.deepEqual(event.lines.map(line=>[line.accountId,line.debitMinor,line.creditMinor,line.memo]),amounts(entry));
+    }
+    const archiveRows = (await h.db.prepare('SELECT * FROM p_records').all()).results;
+    assert.equal(validatePurchasingArchive(archiveRows),true,'Retained posting identities survive same-release archive validation');
+});

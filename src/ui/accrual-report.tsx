@@ -1,6 +1,55 @@
 import { useState } from 'react';
 import { call, Field, Form, Table, money, when, type D } from './shared';
 
+function PantryAccrual({ report, reload }: { report: D; reload: () => Promise<void> }) {
+    const [preview, setPreview] = useState<D>();
+    const posting = report.pantryPosting, plan = preview?.plan ?? posting?.plan;
+    const complete = Boolean(posting?.reversalId);
+    const cutoff = report.cutoff;
+    return <details className="disclosure"><summary>Post month-end accrual to Pantry</summary>
+        <p>Preview the complete native USD book for this period, across all departments and locations. Use the accrued liability account code from the Pantry chart.</p>
+        {posting && <p role="status">{complete ? 'Journal and reversal posted.' : posting.journalId ? 'Journal confirmed. The reversal still needs confirmation.' : 'Posting started. Review the saved amounts and retry to confirm both entries.'}</p>}
+        {!complete && <Form label={posting ? 'Review saved Pantry accrual' : 'Preview Pantry accrual'} onSubmit={async ({ liabilityAccount }) => {
+            setPreview(undefined);
+            setPreview(await call('accrual-report/pantry/preview', { cutoff, liabilityAccount: posting?.plan.liability.code ?? liabilityAccount }));
+        }}>
+            {posting ? <p>Accrued liabilities account {posting.plan.liability.code}</p>
+                : <Field label="Pantry accrued liabilities account code" name="liabilityAccount" />}
+        </Form>}
+        {plan && <section aria-label="Pantry journal and reversal">
+            <h4>{complete ? 'Posted journal and reversal' : 'Review the journal and reversal'}</h4>
+            <p>{plan.origin} · {plan.currency}</p>
+            <p>Journal dated {plan.period}{posting?.journalId && ' · ' + posting.journalId}</p>
+            <p>Reversal dated {plan.reversalDate}{posting?.reversalId && ' · ' + posting.reversalId}</p>
+            <Table heads={['Pantry account and coding','Journal debit','Journal credit','Reversal debit','Reversal credit']}>
+                {plan.debits.map(({ account, coding, amountMinor }: D, index: number) => <tr key={index}>
+                    <td>{[account.code + ' · ' + account.name, coding.department, coding.location, coding.class, coding.project].filter(Boolean).join(' · ')}</td>
+                    <td>{money(amountMinor,plan.currency)}</td><td>—</td><td>—</td><td>{money(amountMinor,plan.currency)}</td>
+                </tr>)}
+                <tr><td>{plan.liability.code} · {plan.liability.name}</td><td>—</td><td>{money(plan.amountMinor,plan.currency)}</td><td>{money(plan.amountMinor,plan.currency)}</td><td>—</td></tr>
+                <tr><th scope="row">Totals</th>{[0,1,2,3].map(column => <td key={column}>{money(plan.amountMinor,plan.currency)}</td>)}</tr>
+            </Table>
+            {preview && !complete && <Form key={preview.fingerprint} label="Confirm and post to Pantry" onSubmit={async ({ confirmed, reason }) => {
+                if (confirmed !== 'on') throw new Error('Confirm both dated entries to post');
+                await call('accrual-report/pantry/post', { cutoff, liabilityAccount: plan.liability.code, fingerprint: preview.fingerprint, confirmed: true, reason });
+                await reload();
+                setPreview(undefined);
+            }}>
+                <Field label="Posting approval reason" name="reason" />
+                <label><input type="checkbox" name="confirmed" required /> I approve this exact journal and its dated reversal in Pantry.</label>
+                <p>If posting is interrupted, submit the same review again to finish it.</p>
+            </Form>}
+        </section>}
+        {posting?.differences.length > 0 && <section aria-label="Changes since posting review">
+            <h4>Changes since the saved review</h4>
+            <p>These differences are shown for reconciliation.</p>
+            <Table heads={['Coding','Change in accrual']}>{posting.differences.map(({ coding, amountMinor }: D, index: number) =>
+                <tr key={index}><td>{[coding.glAccount || 'No GL', coding.department, coding.location, coding.class, coding.project].filter(Boolean).join(' · ')}</td>
+                    <td>{money(amountMinor,'USD')}</td></tr>)}</Table>
+        </section>}
+    </details>;
+}
+
 export function AccrualReport() {
     const [report,setReport] = useState<D>(), [filters,setFilters] = useState<D>({}), [detail,setDetail] = useState<D>();
     const query = new URLSearchParams(filters).toString();
@@ -16,6 +65,7 @@ export function AccrualReport() {
             <details className="disclosure"><summary>Xero journal file</summary><p>Download for review in a single Xero currency. Nothing posts or reverses automatically. Live Xero import qualification is pending.</p>
                 <form method="get" action="/api/purse/accrual-report/xero">{Object.entries(filters).map(([key,value])=><input key={key} type="hidden" name={key} value={String(value)}/>)}<Field label="Journal currency" name="currency" options={report.totals.map((row:D)=>({value:row.currency,label:row.currency}))}/><Field label="Accrued liabilities account" name="liabilityAccount"/><button>Download Xero journal</button></form>
             </details>
+            {report.canPostPantry && <PantryAccrual key={report.cutoff} report={report} reload={async () => setReport(await call('accrual-report/view?' + query))} />}
             <h3>Accrual totals</h3><Table heads={['Currency','Accrual']}>
                 {report.totals.map((total:D)=><tr key={total.currency}><td>{total.currency}</td><td><button onClick={()=>setDetail({label:total.currency,rows:report.rows.filter((row:D)=>row.currency===total.currency)})}>{money(total.accrualMinor,total.currency)}</button></td></tr>)}
             </Table><h3>By GL and coding</h3><Table heads={['Coding','Currency','Accrual']}>
