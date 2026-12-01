@@ -125,6 +125,7 @@
   "44": [
     ["tests/browser.mjs", "--journey=invoice-reading", "--journey=search"],
     ["tests/browser-po-kinds.mjs"],
-    ["tests/browser-shipment-references.mjs"]
+    ["tests/browser-shipment-references.mjs"],
+    ["tests/browser-barcode-receiving.mjs"]
   ]
 }

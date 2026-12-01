@@ -2,6 +2,7 @@ import { command } from './purse/api'
 import { load } from './purse/store'
 import { hashRfqToken } from './purse/rfq-links'
 import { commerceList, type ScreeningList } from './purse/screening'
+import { receiptVersion } from './purse/receipt-routing'
 import { audit, type Actor, type Data } from './purse/types'
 import type { Bindings } from './auth.server'
 
@@ -115,7 +116,7 @@ export async function seedDemo(env: Bindings, { ownerEmail, now }: { ownerEmail:
   const integration = (name: string, p: { email: string; actor: Actor }) => { const t = { id: crypto.randomUUID(), name, requester: p.actor.id, requesterEmail: p.email }; tokens.push(t); return t }
   const anaSlack = integration('Slack', ana), jamalSlack = integration('Slack', jamal), nikhilTeams = integration('Teams', nikhil)
 
-  type Line = { description?: string; catalogue?: string; quantity: string; unitAmount?: string; category?: string; project: string }
+  type Line = { description?: string; catalogue?: string; partNumber?: string; quantity: string; unitAmount?: string; category?: string; project: string }
   async function request(when: number, by: { actor: Actor }, title: string, s: string, need: number, location: string, team: string, lines: Line[], extra: Data = {}, via?: Data) {
     const r = await on(when, by.actor, 'request', { title, supplier: s, currency: 'USD', needDate: date(need), location, costCentre: team, lines: lines.map(l => ({ ...l, project: l.project || team })), freightAmount: '0', taxAmount: '0', terms: 'Supplier quote, net 30 from invoice', ...extra })
     if (!via) return r
@@ -151,9 +152,13 @@ export async function seedDemo(env: Bindings, { ownerEmail, now }: { ownerEmail:
   const monitorsOrder = await ordered(monitors, owner, [[-20, '10:07'], [-20, '11:30'], [-20, '11:45'], [-20, '11:50']])
   await receive(at(-14, '11:20'), megan.actor, monitorsOrder, 0, '6')
   await bill(at(-13, '9:05'), monitorsOrder, 'CDW-7731904', [[0, '6', '1,494.00']])
-  const shelving = await request(at(-13, '14:10'), luis, 'Wire shelving for aisle 14 in Columbus.', hartwell, -6, 'Columbus, OH', 'Facilities', [{ description: 'Wire shelving unit, 48 × 24 × 74 in', quantity: '12', unitAmount: '389.00', category: 'Warehouse equipment', project: 'Facilities' }], { freightAmount: '180.00' })
+  const shelvingBarcode = '036000291452'
+  const shelving = await request(at(-13, '14:10'), luis, 'Wire shelving for aisle 14 in Columbus.', hartwell, -6, 'Columbus, OH', 'Facilities', [{ description: 'Wire shelving unit, 48 × 24 × 74 in', partNumber: shelvingBarcode, quantity: '12', unitAmount: '389.00', category: 'Warehouse equipment', project: 'Facilities' }], { freightAmount: '180.00' })
   const shelvingOrder = await ordered(shelving, owner, [[-13, '14:12'], [-13, '16:40'], [-12, '9:15'], [-12, '9:20']])
-  await receive(at(-6, '8:35'), tasha.actor, shelvingOrder, 0, '10', 'receive', '10 of 12 in; 2 back-ordered by Hartwell')
+  await on(at(-6, '8:35'), tasha.actor, 'receipt', {
+    order: shelvingOrder.id, line: shelvingOrder.lines[0].id, event: 'receive', quantity: '10',
+    barcode: shelvingBarcode, receiptVersion: receiptVersion(state, shelvingOrder), reason: '10 of 12 in; 2 back-ordered by Hartwell',
+  })
   await bill(at(-5, '10:40'), shelvingOrder, 'HS-88107', [[0, '12', '4,668.00']])
 
   // Marketing's Expo orders: three out with suppliers, not yet delivered ($11,262.00 on order).

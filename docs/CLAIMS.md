@@ -1,6 +1,6 @@
 # Purse clause status
 
-Generated from `CONTRACT.md` by `node scripts/contract-docs.mjs write <clause IDs>`. Current candidate counts: 54 done, 55 partial, 18 missing; 127 total.
+Generated from `CONTRACT.md` by `node scripts/contract-docs.mjs write <clause IDs>`. Current candidate counts: 54 done, 56 partial, 17 missing; 127 total.
 
 | Clause | Title | Status |
 | --- | --- | --- |
@@ -33,7 +33,7 @@ Generated from `CONTRACT.md` by `node scripts/contract-docs.mjs write <clause ID
 | `INTAKE-007` | Integration purchase-request tokens | done |
 | `INTAKE-008` | Read-only PO-data integration tokens | done |
 | `MOBILE-001` | Responsive web requesting, approval and receiving | done |
-| `MOBILE-002` | Native iOS and Android apps | missing |
+| `MOBILE-002` | Native iOS and Android apps | partial |
 | `SUPPLIER-001` | Self-service supplier onboarding | partial |
 | `SUPPLIER-002` | Bank-detail change controls | missing |
 | `SUPPLIER-003` | Duplicate supplier detection | done |

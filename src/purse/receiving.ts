@@ -4,24 +4,36 @@ import { mayReceive, receiptVersion } from './receipt-routing';
 import { audit, requirePermission, get, put, requireThat, text, quantity, uid, type Actor, type Data, type State } from './types';
 import { linePosition, commitment, requestRemainingValue, allocatedCommitment } from './orders';
 import { ledger, reservationAvailable } from './requests';
+import { receiptBarcodeKey } from './receipt-barcode';
 
 export function receipt(s: State, a: Actor, b: Data) {
     const o = get(s, 'order', b.order);
     requireThat(mayReceive(s,a,o), 'Receipt outside your receiver assignment',403);
-    if(b.receiptVersion !== undefined) requireThat(b.receiptVersion === receiptVersion(s,o), 'Receipt position changed; reload before confirming',409);
+    if (b.barcode !== undefined || b.receiptVersion !== undefined)
+        requireThat(b.receiptVersion === receiptVersion(s, o), 'Receipt position changed; reload before confirming', 409);
     requireThat(['issued', 'adopted'].includes(o.status) && operationalOrder(s, o), 'Only an issued or explicitly adopted PO can be received', 409);
     const l = o.lines.find((l: Data) => l.id === b.line);
     requireThat(l, 'PO line not found', 404);
     requireThat(!l.service, 'Record structured service value through service receiving', 409);
     const q = quantity(b.quantity), position = linePosition(s, o.id, l), event = b.event;
     requireThat(['receive', 'return', 'reject', 'cancel'].includes(event), 'Choose a receipt event');
+    let barcode: string | undefined;
+    if (b.barcode !== undefined) {
+        requireThat(event === 'receive', 'A barcode can only be recorded when receiving goods');
+        const key = receiptBarcodeKey(b.barcode);
+        requireThat(key, 'Enter a valid UPC-A or GTIN (8, 12, 13 or 14 digits, including the check digit)');
+        // Catalogue part numbers are copied to the PO line when the order is built.
+        requireThat(key === receiptBarcodeKey(l.partNumber), 'Barcode does not match the selected PO line', 409);
+        barcode = b.barcode.trim();
+    }
     requireThat(event === 'return' ? q <= position.accepted : q <= position.outstanding, 'Quantity exceeds received or outstanding quantity', 409);
     requireThat(event !== 'receive' || o.replenishmentStatus !== 'held', 'Replenishment is held for review; amend the request and obtain new approval before receiving replacements', 409);
     if (event === 'cancel' && orderAdoption(s, o)) requireThat(false, 'An adopted PO cancellation needs a native approved amendment; record physical receiving separately', 409);
     requireThat(event !== 'cancel' || !o.poDetails?.deposit, 'Deposit cancellation needs a reviewed supplier credit or refund disposition', 409);
     if (event === 'cancel') requirePermission(s, a, 'procurement.manage', o);
     const id = uid();
-    const record = { order: o.id, line: l.id, event, q, quantity: b.quantity,
+    const scan = barcode === undefined ? {} : { barcode };
+    const record = { order: o.id, line: l.id, event, q, quantity: b.quantity, ...scan,
         reason: text(b.reason, 'Receipt reason or milestone'), actor: a.id, ...receivedDates(s, o, b.effectiveDate) };
     put(s, 'receipt', id, record);
     const allocated = o.sourceRequests ? (event === 'reject' ? { request: get(s, 'request', l.sourceRequest), delta: 0, shares: [] } : allocatedCommitment(s, l.sourceRequest)) : undefined;
@@ -36,7 +48,7 @@ export function receipt(s: State, a: Actor, b: Data) {
         if (delta || allocated?.shares.length) ledger(s, a, r, delta, event === 'return' ? 'return-reservation' : `${event}-release`, o.supplierGroup?o:r, allocated?.shares);
         if (o.replenishmentStatus === 'held') put(s, 'order', o.id, { ...o, replenishmentStatus: 'cancelled', replenishmentMinor: 0 });
     }
-    audit(s, a, 'receipt', o.id, { event, line: l.id, quantity: b.quantity, effectiveDate: record.effectiveDate, recordedDate: record.recordedDate, ownerOverride: a.owner, replenishmentStatus: held ? 'held' : 'authorized' });
+    audit(s, a, 'receipt', o.id, { event, line: l.id, quantity: b.quantity, ...scan, effectiveDate: record.effectiveDate, recordedDate: record.recordedDate, ownerOverride: a.owner, replenishmentStatus: held ? 'held' : 'authorized' });
     return get(s, 'receipt', id);
 }
 

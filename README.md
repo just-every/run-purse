@@ -39,6 +39,11 @@ signed-out visitors sign in and return there. Once complete, `/setup` opens the
 app or settings. `rer demo` opens a disposable, populated workspace as Purse Demo;
 `rer dev` labels the product Purse Dev. See DEMO.md.
 
+To try barcode receiving, open the Hartwell Supply wire shelving PO in Orders.
+Its first receipt shows the sample UPC `036000291452` and 10 of the 12 units
+received. Scan the UPC or type it under **Receive by barcode**, then confirm a
+quantity against the two units still open.
+
 The saved local port is used; a fresh `rer dev` chooses a free port from 8787. Explicit ports are decimal
 integers from 1 through 65535 and must be free; a busy requested port fails
 instead of silently moving. Only `127.0.0.1`, `localhost` and `::1` are allowed.
