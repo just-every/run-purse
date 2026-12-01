@@ -5,11 +5,12 @@ import { creditInvoiceVersion, invoiceCreditApplied } from './invoices';
 import { mayAmendTravel } from './travel';
 import { requestBudgetReview } from './budget-allocations';
 import { projectApprovalEdit } from './approval-edit-view';
-import { chainHolder, chainHolderEmail, approvalRouteView } from './approval-chain';
+import { chainHolder, pendingApprovalSteps, approvalRouteView } from './approval-chain';
 import { adoptionDeposits, orderAdoption } from './adoption-position';
 import { releasePosition } from './blanket-releases';
 import { servicePosition } from './service-orders';
-import { currentScimAssignment, scimAssignmentAllows, scimApprovalHolder } from './scim-approvals';
+import { currentScimAssignment, scimApprovalHolder } from './scim-approvals';
+import { stepAuthority } from './approval-chain-authority';
 import { accessGrants, allowed, buyerLimit, buyerLimits } from './access';
 import { canReadCommentParent, canReadRecord, unrestrictedPermission } from './access-records';
 import { blanketPosition } from './blanket-orders';
@@ -25,10 +26,8 @@ function mayApprove(s: State, a: Actor, request: Data) {
     if (request.status !== 'pending' || !allowed(s, a, 'request.approve', request)
         || request.requester === a.id || request.requesterEmail?.toLowerCase() === a.email.toLowerCase()) return false;
     if (request.approvalRoute) return chainHolder(s,a,request);
-    if (currentScimAssignment(s, request)) return scimAssignmentAllows(s, a, request);
     const policy = s.get('policy:' + request.policy)?.value;
-    return Boolean(policy && (policy.approver === a.email || all(s, 'delegation').some(delegation => delegation.policy === policy.id
-        && delegation.from === policy.approver && delegation.delegate === a.email && delegation.active && Date.parse(delegation.expires) > Date.now())));
+    return Boolean(policy && stepAuthority(s, a, request, { email: policy.approver }));
 }
 /** Billed balances sum every invoice on the blanket's purchase, so only a reader of each
  * such invoice sees them; other PO readers keep the approved cap, validity and releases.
@@ -47,10 +46,13 @@ export function purchasingProjection(s: State, a: Actor) {
     const invoices = all(s, 'invoice').filter(invoice => allowed(s, a, 'invoice.read', invoice));
     const requestIds = new Set(requests.map(request => request.id)), orderIds = new Set(orders.map(order => order.id)), invoiceIds = new Set(invoices.map(invoice => invoice.id));
     const data: Data = {
-        request: requests.map(request => ({ ...projectApprovalEdit(s,a,request), ...approvalRouteView(s,a,request), budgetReview:requestBudgetReview(request,budgetPolicies), approvalHolder: request.approvalRoute ? chainHolderEmail(s,request) : scimApprovalHolder(s, request), approvalTransferred: Boolean(currentScimAssignment(s, request)), approvalNeedsReassignment: currentScimAssignment(s, request)?.held === true, mayAmendTravel: request.purchaseType === 'travel' && mayAmendTravel(s,a,request), mayConfirmTravelExpense: allowed(s, a, 'request.read', request) && allowed(s, a, 'payable.approve', request), mayEdit: allowed(s, a, 'request.edit', request), mayApprove: mayApprove(s, a, request), approverEditRule: request.approvalRoute ? (s.get('policy:'+request.policy)?.value.editRules?.[request.purchaseType ?? request.lines[0].category.toLowerCase()] ?? s.get('policy:'+request.policy)?.value.editRules?.['*']) : undefined,
+        request: requests.map(request => {
+            const pendingApproval = pendingApprovalSteps(s, request);
+            const routed = request.approvalRoute || pendingApproval.some(step => step.outOfOffice);
+            return { pendingApproval, ...projectApprovalEdit(s,a,request), ...approvalRouteView(s,a,request), budgetReview:requestBudgetReview(request,budgetPolicies), approvalHolder: routed ? pendingApproval.flatMap(step => step.emails).join(', ') : scimApprovalHolder(s, request), approvalTransferred: Boolean(currentScimAssignment(s, request)), approvalNeedsReassignment: currentScimAssignment(s, request)?.held === true, mayAmendTravel: request.purchaseType === 'travel' && mayAmendTravel(s,a,request), mayConfirmTravelExpense: allowed(s, a, 'request.read', request) && allowed(s, a, 'payable.approve', request), mayEdit: allowed(s, a, 'request.edit', request), mayApprove: mayApprove(s, a, request), approverEditRule: request.approvalRoute ? (s.get('policy:'+request.policy)?.value.editRules?.[request.purchaseType ?? request.lines[0].category.toLowerCase()] ?? s.get('policy:'+request.policy)?.value.editRules?.['*']) : undefined,
             mayPrepareValue: ['request.edit', 'request.approve', 'receive', 'procurement.manage'].some(permission => allowed(s, a, permission, request)),
             mayConvert: request.purchaseType !== 'travel' && allowed(s, a, 'po.convert', request), mayChangeNeedDate: request.purchaseType !== 'travel' && request.status === 'approved' && (request.requester === a.id && allowed(s,a,'request.edit',request) || allowed(s,a,'request.approve',request)), mayManagePurchasing: allowed(s, a, 'procurement.manage', request), mayManageRfq: allowed(s, a, 'rfq.manage', request),
-            buyerLimit: buyerLimit(s, a, request), buyerLimits: buyerLimits(s, a, request) })),
+            buyerLimit: buyerLimit(s, a, request), buyerLimits: buyerLimits(s, a, request) }; }),
         order: orders.map(order => ({ ...order, ...(order.poDetails?.deposit && allowed(s,a,'invoice.read',order) ? {nativeDepositPosition:nativeDepositPosition(s,order)} : {}), ...(orderAdoption(s, order) ? { adoptionBasis: 'Owner adopted imported obligation; source approval is historical', ...(allowed(s,a,'invoice.read',order) ? { depositPosition: adoptionDeposits(s, order) } : {}) } : {}), ...(order.poDetails?.blanket ? blanketView(s, a, order) : {}),
             shipmentReferences: shipmentHistory(s, order.id),
             receivingDate: receiptDay(s, Date.now()), receiverAssignment: receiptAssignment(s, order), mayReceive: mayReceive(s, a, order), receiptVersion: receiptVersion(s, order),

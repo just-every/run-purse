@@ -32,6 +32,7 @@ export function approvalEmailBinding(s: State, a: Actor, n: Data): Data | undefi
         member && s.get('member:' + member.id)?.revision,
         step?.id ?? 'primary', assignment && s.get('scimApprovalTransfer:' + assignment)?.revision,
         delegation && s.get('delegation:' + delegation)?.revision,
+        ...(proof.outOfOffice ? [proof.outOfOffice] : []),
         all(s,'delegation').filter(d => d.policy === r.policy && d.from === (step?.email ?? policy?.value.approver))
             .map(d => [d.id,s.get('delegation:' + d.id)?.revision]).sort()
     ])).digest('hex');

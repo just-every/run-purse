@@ -1279,3 +1279,23 @@ budget checks run through the ordinary decision command and its atomic save.
 Forwarded, stale, consumed, revoked and restored-identity links grant no
 authority. Pool and parallel messages and external channel qualification remain
 outside this native email door.
+
+## Native out-of-office approvals
+
+An active native approver can save their own window in Settings or via
+`POST /api/purse/command/approval-absence`. Use `{version, enabled: true,
+delegate, timezone, start, end}`. The delegate is an active native approver's
+email with matching approval grant scopes. Use an IANA time zone and local
+`YYYY-MM-DDTHH:mm` values. Skipped or ambiguous local minutes are refused.
+The interval starts inclusively and ends exclusively. Read the current version
+and eligible delegates in `data.approvalAbsence` from `GET /api/purse/state`.
+Send `{version, enabled: false}` to clear the window.
+
+The current native singleton step resolves on reads and decisions. Its current
+holder, routing reason and original queue time are in the request's
+`pendingApproval` list. If the delegate requested the purchase, the approver's
+eligible SCIM-configured manager holds the step. Without an eligible manager it
+stays pending for reassignment. An undecided step returns when the window ends.
+Decisions retain their exact-revision out-of-office authority evidence and still
+require current capability for conversion and issuance. Restored windows are
+bound to the original installation's native operator IDs.

@@ -41,6 +41,8 @@ export function nextStep(data: D, actor: D, r: D) {
     const you = (email: string) => email === actor.email ? 'You' : personName(data, email);
     if (['draft', 'returned'].includes(r.status)) return `${you(r.requesterEmail)} ${r.requesterEmail === actor.email ? 'submit' : 'submits'}`;
     if (r.status === 'pending') {
+        const absence = r.pendingApproval?.find((step: D) => step.outOfOffice);
+        if (absence) return `${absence.emails.length ? you(absence.emails[0]) + ' · ' : ''}${absence.reason}`;
         if (r.approvalNeedsReassignment) return 'Needs reassignment · held in the native owner queue';
         if ((r.approvalTransferred || r.approvalRoute) && r.approvalHolder) return `${you(r.approvalHolder)} ${r.approvalHolder === actor.email ? 'decide' : 'decides'} · ${r.approvalRoute ? 'next approval step' : 'transferred approval'}`;
         const p = data.policy.find((x: D) => x.id === r.policy);
