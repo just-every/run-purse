@@ -230,10 +230,19 @@ test('APPROVAL-004 exact pending header edits carry or renew chain approvals and
  const coding=await create();await decide(coding,manager);
  const line=coding.lines[0], baseline=(await h.state()).data;
  await cmd('approver-edit',{id:coding.id,revision:1,changes:{supplier:blocked.id},reason:'synthetic-purse-24'},finance,409);
- await cmd('approver-edit',{id:coding.id,revision:1,changes:{lines:[{id:line.id,supplier:alternate.id}]},reason:'synthetic-purse-48'},finance,409);
+ await cmd('approver-edit',{id:coding.id,revision:1,changes:{lines:[{id:line.id,supplier:blocked.id}]},reason:'synthetic-purse-48'},finance,409);
  for(const change of [{lines:[{id:line.id,quantity:'2'}]},{lines:[{id:line.id,unitMinor:2}]},{lines:[{id:'synthetic-purse-25',class:'Other'}]},{lines:[{id:line.id,class:'Other'},{id:line.id,class:'Again'}]}])await cmd('approver-edit',{id:coding.id,revision:1,changes:change,reason:'synthetic-purse-26'},finance,change.lines.length===2?400:403);
  assert.deepEqual((await h.state()).data,baseline,'Refused supplier and supply edits make no writes');
- const corrected=await cmd('approver-edit',{id:coding.id,revision:1,changes:{supplier:alternate.id,lines:[{id:line.id,supplier:alternate.id,costCentre:'Operations',class:'synthetic-purse-27',glAccount:'synthetic-purse-28',location:'Austin',project:'General',needDate:'2026-11-06',shipTo:'synthetic-purse-29',notes:'synthetic-purse-30'}]},reason:'synthetic-purse-31'},finance);
+ const item=await cmd('catalogue',{description:'Catalogue goods',supplier:supplier.id,currency:'USD',unitMinor:300000,category:'goods',project:'General',approved:true});
+ for (const restricted of [{lines:[{catalogue:item.id,quantity:'1',project:'General'},...input.lines]}, {poDetails:{depositTerms:'50% in advance'},lines:[...input.lines,...input.lines]}]) {
+  const pending=await cmd('request',{...input,...restricted},requester);
+  await cmd('submit',{id:pending.id,revision:1},requester);
+  await decide(pending,manager);
+  const before=(await h.state()).data;
+  await cmd('approver-edit',{id:pending.id,revision:1,changes:{lines:[{id:pending.lines[0].id,supplier:alternate.id}]},reason:'Check line eligibility'},finance,409);
+  assert.deepEqual((await h.state()).data,before);
+ }
+ const corrected=await cmd('approver-edit',{id:coding.id,revision:1,changes:{lines:[{id:line.id,supplier:alternate.id,costCentre:'Operations',class:'synthetic-purse-27',glAccount:'synthetic-purse-28',location:'Austin',project:'General',needDate:'2026-11-06',shipTo:'synthetic-purse-29',notes:'synthetic-purse-30'}]},reason:'synthetic-purse-31'},finance);
  assert.equal(corrected.supplierSnapshot.id,alternate.id);assert.equal(corrected.lines[0].glAccount,'synthetic-purse-28');assert.equal(corrected.totalMinor,400000);assert.equal(corrected.lines[0].quantity,'1');assert.equal(corrected.approverEdit.renewed.length,1);assert.equal(corrected.approverEdit.carried.length,0);
  const codingAudit=await h.send('/api/purse/audit?subject='+coding.id,undefined,h.owner);assert.ok(codingAudit.value.events.some(e=>e.action==='approver-edit'&&e.differences.some(d=>d.line===line.id&&d.codingField==='glAccount'&&d.before===null&&d.after==='synthetic-purse-28')&&e.policy.id===policy.id));
  const codingCsv=await h.send('/api/purse/audit.csv?subject='+coding.id,undefined,h.owner);assert.ok(codingCsv.value.includes('synthetic-purse-28'));

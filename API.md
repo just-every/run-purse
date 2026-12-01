@@ -625,8 +625,13 @@ APPROVAL-001 retains manager hierarchy, remaining conditional dimensions, per-al
 from the current non-self step holder. It creates an attributed exact revision,
 records differences and policy context, and carries or renews affected decisions.
 Quantity, price and line additions are refused. Current delegation and per-step
-SCIM custody still apply. Consistent active supplier changes are supported;
-differing line suppliers require the unbuilt supplier-group conversion path.
+SCIM custody still apply. For wholly unissued native ordinary goods, pass
+`changes.lines:[{id,supplier}]` to change an existing line to a different active,
+purchasable supplier. Catalogue lines retain their catalogue supplier. The audit
+records the line ID and both effective supplier IDs, including an inherited
+header supplier. The purchase type’s material-field rules govern renewal. After
+approval, ordinary `convert` creates one PO per supplier using the approved
+quantities and unit prices.
 Material coding moves release the old allocations and reserve the new ones in
 one transaction. Existing session, membership, scope and version fences apply.
 

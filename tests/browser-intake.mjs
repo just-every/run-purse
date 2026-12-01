@@ -1,6 +1,6 @@
 import {approvalPoolsJourney} from './browser-approval-pools.mjs';
 import {budgetDimensionsJourney} from './browser-budget-dimensions.mjs';
-import {pendingApprovalJourney,conversionChargeJourney,periodBudgetJourney} from './browser-approver-edits.mjs';
+import {lineSupplierJourney,pendingApprovalJourney,conversionChargeJourney,periodBudgetJourney} from './browser-approver-edits.mjs';
 import assert from 'node:assert/strict';
 import {mkdir} from 'node:fs/promises';
 import {join,resolve} from 'node:path';
@@ -26,6 +26,11 @@ try {
   try {
    const context=async(cookie,size)=>{const value=await nativeWebContext(browser,h,size,bundle.outputFiles[0].text,cookie);contexts.push(value);return value;};
    await h.command('business',{name:'synthetic-purse-1600',currencies:['USD'],locations:['Denver'],costCentres:['Operations'],projects:['Office']});
+   await lineSupplierJourney({h,context,width});
+   if(process.argv.includes('--journey=line-supplier')) {
+    console.log('APPROVAL-004 line supplier journey passed at '+width);
+    continue;
+   }
    const requester=await h.member('synthetic-purse-1601@example.test',['requester']);
    await h.member('synthetic-purse-1602@example.test',['approver']);
    await h.command('policy',{name:'Current office authority',currency:'USD',category:'Office',project:'Office',approver:'synthetic-purse-1602@example.test',limitMinor:10000000,budgetMinor:100000000});

@@ -84,3 +84,88 @@ export async function periodBudgetJourney({h,context,width,evidence}) {
  const scopedContext=await context(requester,width),scopedPage=await scopedContext.newPage();await scopedPage.goto(h.origin+'/app?tab=Reports');const budgets=scopedPage.getByRole('region',{name:'Dated financial budget positions',exact:true});const budgetRow=budgets.getByRole('row').filter({hasText:'Q4 Operations budget'});assert.ok((await budgetRow.textContent()).includes('$500.00'));await budgets.getByRole('button',{name:'Q4 Operations budget',exact:true}).click();const other=budgets.getByRole('row').filter({hasText:'Other purchases you cannot see'});await other.waitFor();assert.equal(await other.getByRole('link').count(),0);assert.ok((await other.textContent()).includes('$500.00'));assert.equal(await scopedPage.getByText('Private research purchase',{exact:true}).count(),0);await budgets.screenshot({path:join(evidence,`BUDGET-001-${width}-complete-private-aggregate.png`)});
 
 }
+
+export async function lineSupplierJourney({h,context,width}) {
+ const firstEmail='line-reviewer@example.test', finalEmail='line-finance@example.test';
+ const requester=await h.member('line-requester@example.test',['requester']);
+ const first=await h.member(firstEmail,['approver']), final=await h.member(finalEmail,['approver']);
+ const buyer=await h.member('line-buyer@example.test',['buyer']);
+ const supplier=await h.command('supplier',{name:'Office hardware',status:'preferred',reason:'Approved source'});
+ const alternate=await h.command('supplier',{name:'Monitor warehouse',status:'active',reason:'Approved source'});
+ const policy=await h.command('policy',{name:'Hardware purchase review',category:'Hardware',project:'Office',currency:'USD',
+  approver:firstEmail,approvalSteps:[{email:finalEmail}],editRules:{'*':{allowed:['supplier']}},
+  limitMinor:100000,budgetMinor:100000});
+ const lines=[
+  {description:'Docking station',quantity:'2',unitMinor:12500,category:'Hardware',project:'Office'},
+  {description:'Monitor stand',quantity:'3',unitMinor:7400,category:'Hardware',project:'Office'},
+ ];
+ const request=await h.command('request',{title:'Order desktop hardware',currency:'USD',supplier:supplier.id,
+  terms:'Net 30',location:'Denver',costCentre:'Operations',needDate:'2026-11-02',lines},requester);
+ await h.command('submit',{id:request.id,revision:1},requester);
+ await h.command('decision',{id:request.id,revision:1,decision:'approved',reason:'Reviewed the original supplier'},first);
+ const original=(await h.state()).data.decision.find(decision=>decision.request===request.id);
+ const url=h.origin+'/app?tab=Requests&request='+request.id;
+ const open=async cookie=>{
+  const ctx=await context(cookie,width),page=await ctx.newPage();
+  await page.goto(url);
+  return page;
+ };
+ const editor=await open(final);
+ await editor.getByText('Correct header and coding',{exact:true}).click();
+ const selection=editor.getByLabel('Correct line 2 Supplier',{exact:true});
+ assert.equal(await selection.inputValue(),supplier.id);
+ await selection.selectOption({label:alternate.name});
+ const reason='Monitor warehouse can deliver the stands on time';
+ await editor.getByLabel('Correction reason',{exact:true}).fill(reason);
+ await editor.getByRole('button',{name:'Save approver corrections',exact:true}).click();
+ await editor.getByRole('heading',{name:request.title+' · revision 2',exact:true}).waitFor();
+ const changes=editor.getByRole('region',{name:'Approver revision changes'});
+ const row=changes.getByRole('row').filter({hasText:'Monitor stand'});
+ await row.getByText(supplier.name,{exact:true}).waitFor();
+ await row.getByText(alternate.name,{exact:true}).waitFor();
+ await changes.getByText('1 asked again',{exact:false}).waitFor();
+ const audit=await h.send('/api/purse/audit?subject='+request.id,undefined,h.owner);
+ assert.equal(audit.status,200);
+ const edit=audit.value.events.find(event=>event.action==='approver-edit');
+ assert.equal(edit.revision,2);
+ assert.equal(edit.email,finalEmail);
+ assert.equal(edit.policy.id,policy.id);
+ assert.equal(edit.reason,reason);
+ assert.deepEqual(edit.carried,[]);
+ assert.deepEqual(edit.renewed,[original.id]);
+ assert.deepEqual(edit.differences,[{field:'lines.'+request.lines[1].id+'.supplier',line:request.lines[1].id,
+  lineDescription:'Monitor stand',codingField:'supplier',before:supplier.id,after:alternate.id}]);
+ const csv=await h.send('/api/purse/audit.csv?subject='+request.id,undefined,h.owner);
+ assert.equal(csv.status,200);
+ for (const value of [edit.differences[0].field,supplier.id,alternate.id,finalEmail,reason]) assert.ok(csv.value.includes(value));
+ await h.command('decision',{id:request.id,revision:2,decision:'approved',reason:'Tried before the renewed first review'},final,403);
+ await h.command('convert',{id:request.id,revision:2},buyer,409);
+ const approve=async(page,reason)=>{
+  const article=page.locator('#request-'+request.id);
+  await article.getByLabel('Decision',{exact:true}).selectOption('approved');
+  await article.getByLabel('Decision reason',{exact:true}).fill(reason);
+  await article.getByRole('button',{name:'Record decision',exact:true}).click();
+  await page.getByText('Saved.',{exact:true}).waitFor();
+ };
+ const reviewer=await open(first);
+ await reviewer.getByRole('region',{name:'Approver revision changes'}).getByText(reason,{exact:false}).waitFor();
+ await approve(reviewer,'Reviewed both suppliers on revision 2');
+ await editor.reload();
+ await approve(editor,'Confirmed the revised supply');
+ const buying=await open(buyer);
+ await buying.getByRole('button',{name:'Generate purchase order',exact:true}).click();
+ await buying.getByText('Saved.',{exact:true}).waitFor();
+ const orders=(await h.state(buyer)).data.order.filter(order=>order.request===request.id);
+ assert.equal(orders.length,2);
+ for(const [index,expected] of [supplier,alternate].entries()) {
+  const order=orders.find(order=>order.supplier===expected.id);
+  assert.equal(order.revision,2);
+  assert.equal(order.lines.length,1);
+  const [line]=order.lines,source=request.lines[index];
+  assert.deepEqual([line.sourceLine,line.quantity,line.unitMinor,order.totalMinor],[source.id,source.quantity,source.unitMinor,source.totalMinor]);
+  await buying.goto(h.origin+'/app?receipt='+order.id);
+  await buying.getByRole('heading',{name:order.number+' · prepared',exact:true}).waitFor();
+  await buying.getByText('Supplier: '+expected.name,{exact:true}).waitFor();
+  await buying.getByRole('region',{name:'Supplier purchase order group',exact:true}).waitFor();
+ }
+}

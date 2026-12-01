@@ -1,4 +1,6 @@
 import { supplier } from './admin';
+import { requireGroupable } from './po-supplier-groups';
+import { lapsedSupplierDocuments } from './supplier-documents';
 import { date, get, requireThat, requirePermission, text, type Actor, type Data, type State } from './types';
 
 export const correctionFields = ['glAccount', 'costCentre', 'location', 'class', 'project', 'needDate', 'shipTo', 'supplier', 'notes'] as const;
@@ -18,10 +20,15 @@ export function correctApprovalFields(s: State, a: Actor, request: Data, changes
             if(field==='costCentre')requireThat(business.costCentres.includes(normalized),'Use a configured department');
             if(field==='location')requireThat(business.locations.includes(normalized),'Use a configured location');
             if(field==='project')requireThat(business.projects.includes(normalized),'Use a configured project');
-            if(JSON.stringify(before[field])===JSON.stringify(normalized))continue;
+            const prior = field === 'supplier' && line ? before.supplier ?? request.supplier : before[field];
+            if (prior === normalized && !(field === 'supplier' && line && (target.supplier ?? next.supplier) !== normalized)) continue;
             target[field]=normalized;
-            if(field==='supplier')target.supplierSnapshot=supplierIdentity(supplier(s,normalized));
-            differences.push({field:line?'lines.'+line.id+'.'+field:field, ...(line?{line:line.id,lineDescription:line.description,codingField:field}:{}),before:before[field]??null,after:normalized});
+            if (field === 'supplier') {
+                target.supplierSnapshot = supplierIdentity(supplier(s, normalized));
+                requireThat(!lapsedSupplierDocuments(s, normalized).length, 'Required supplier document has lapsed; refresh and review it before a new PO', 409);
+            }
+            if (prior === normalized) continue;
+            differences.push({field:line?'lines.'+line.id+'.'+field:field, ...(line?{line:line.id,lineDescription:line.description,codingField:field}:{}),before:prior??null,after:normalized});
         }
     };
     const {lines,...header}=changes; correct(next,request,header);
@@ -41,8 +48,17 @@ export function correctApprovalFields(s: State, a: Actor, request: Data, changes
     requireThat(!request.poDetails?.deposit || !differences.some(change=>change.field==='supplier' || change.field.endsWith('.supplier')), 'Return the deposit request for a supplier amendment and renewed approval', 409);
     requireThat(differences.length,'No fields changed');
     for(const line of next.lines) {
-        requireThat(!line.supplier||line.supplier===next.supplier,'A line supplier must match the request supplier; return this request and create separate requests for different suppliers',409);
         if(line.catalogue)requireThat(get(s,'catalogue',line.catalogue).supplier===(line.supplier??next.supplier),'Catalogue supplier must match; return the request to change its catalogue item',409);
+    }
+    const destinations = new Set<string>(next.lines.map((line:Data) => line.supplier ?? next.supplier));
+    if (Array.from(destinations).some(id => id !== next.supplier)) {
+        requireGroupable(s, next);
+        requireThat(!request.buyerConversion, 'Complete the pending buyer conversion review before changing line suppliers', 409);
+        // Conversion uses the header identity when every line has the same destination.
+        if (destinations.size === 1) {
+            requireThat(header.supplier === undefined, 'Choose the same header supplier as the sole line destination', 409);
+            correct(next, request, {supplier: next.lines[0].supplier});
+        }
     }
     requirePermission(s,a,'request.approve',next);
     return {next,differences};
