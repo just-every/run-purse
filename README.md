@@ -83,6 +83,12 @@ docs, the static site `rer build --site` writes to `dist/site` for run-purse.com
 in reading order in `docs/site.json`. The installed app's own `/` is the Lobby.
 The site is live at https://run-purse.com, deployed from `main` by `.github/workflows/run-site.yml`.
 
+## Adapt Purse for your business
+
+Use [the adaptation guide](ADAPTING.md) to brand the installation, configure
+intake and route approvals. The [Harbour & Vine example](examples/harbour-and-vine/README.md)
+works through those steps in a disposable checkout.
+
 ## Purchasing workspace
 
 Purse is an MIT procurement edition for one business and known suppliers. Open `/app` after setup. The owner configures business codes, currencies, members and authority policies in Settings. Add supplier and catalogue records, then use Requests for intake/quotation/approval, Orders for issuance/receiving/invoice evidence, and Preparation for five human-led workflows. Uploaded files retain actual bytes. Downloads include printable PO HTML, preparation text and accounting CSV. No external account is required for native operation.

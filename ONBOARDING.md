@@ -16,14 +16,35 @@ The Purse edition owns:
   migration, start, health, owner, sign-in, deployment and portability behavior;
 - `scripts/installer/ui/seed.mjs` and its background artwork, which describe
   the product presentation for setup surfaces;
-- `src/branding.json`, which stores the app's actual name and color.
+- `src/branding.json`, the tracked seed defaults.
 
-The current manifest collects `APP_NAME`, `PRIMARY_COLOR`, `OWNER_EMAIL`,
-`SESSION_SECRET` and `SETUP_TOKEN`. The owner email is required; the local CLI
-may prompt for it or accept the documented owner-email flag. Managed secrets
-are kept private. The branding hook writes application values before the real
-build; the owner-claim step uses the declared owner and setup-token fields.
+## Installation branding
+
+Use `APP_NAME`, `PRIMARY_COLOR` (a six-digit hex colour) and optional
+`REQUEST_PROMPT` in the setup prompt or in a private JSON answers file.
+See the [example answers](examples/harbour-and-vine/branding.json).
+The setup adapter saves just these public presentation values to the
+gitignored `.seed/branding.json` before the build. Vite uses them in dev and
+build output. An installation without those saved values uses the defaults
+in `src/branding.json`. The old tracked branding file remains a supported
+source of defaults for existing forks. An installation backup preserves
+purchasing data. Keep the branding answers separately and supply them on
+setup after a restore.
+
+The name appears in the lobby, sign-in and workspace and in supplier
+web forms. The request wording applies to the Requests shortcut and composer.
+The setup colours theme the installed app. The separate Purse run site uses
+the seed's product identity.
+
+The owner email is required. The local CLI may prompt for it or accept
+`--owner-email` for a disposable address. Managed secrets are kept private.
+The owner-claim step uses the declared owner and setup-token fields.
 Keep setup defaults factual and do not infer owner identity or credentials.
+
+When fields change, update `setup.sha256` in `rer-project.json` to the
+digest of `rer-setup.json` (run `sha256sum rer-setup.json` on Linux or
+`shasum -a 256 rer-setup.json` on macOS). Then run `rer check --profile
+first-party` and refresh the edition source lock.
 
 The adapter exports `install` and `commandAdapter`. The command adapter points
 to the same root manifest and declares the real internal targets: build,

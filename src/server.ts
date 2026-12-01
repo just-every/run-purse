@@ -3,6 +3,7 @@ import { withDemo } from './modules/demo/index.mjs'
 import start from '@tanstack/react-start/server-entry'
 import { api } from './purse/api'
 import { dispatch } from './base/dispatch'
+import { brandingStyles } from './branding'
 import { staticAssetResponse } from './base/static-assets'
 import { lobbyResponse } from './base/lobby'
 import { setupStateResponse } from './base/setup-state'
@@ -26,7 +27,7 @@ const worker = {
     if (business) return business
     const agent = await purseAgentDoor(bindings).handle(request)
     if (agent) return agent
-    const asset = await staticAssetResponse(request, env)
+    const asset = brandingStyles(request) ?? await staticAssetResponse(request, env)
     if (asset) return asset
     const state = await setupStateResponse(request, runtimeBindings(env))
     if (state) return state

@@ -88,6 +88,26 @@ rer dev --detach
 ```
 
 Keep that shell for subsequent project commands so they see the same runtime.
+
+### Linux containers with a non-reaping PID 1
+
+If setup reaches “Your application is running locally” and then fails with
+`Error` on shutdown, check whether the container leaves exited `workerd`
+processes as zombies under PID 1. For example, use
+`ps -eo ppid,stat,comm | awk '$1 == 1 && $2 ~ /^Z/ && $3 == "workerd"'`.
+In that case rerun the same setup under an init that reaps children or use the
+checkout's Linux wrapper. It lets RER check and stop its owned processes and
+reaps exited descendants without changing the container's init.
+
+```sh
+python3 scripts/run-with-child-reaper.py rer setup --owner-email owner@example.test
+```
+
+Use the saved owner and the same setup arguments on a retry. Use the same
+wrapper for verification if its temporary Workers encounter this issue.
+
+### Local owner entry in automation
+
 For automation that needs only readiness, consume the structured `rer dev
 --json` output privately and report only the app origin and status. Both forms
 of the signed-in link contain a credential. In a remote workspace, use a
