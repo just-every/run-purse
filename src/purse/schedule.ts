@@ -13,6 +13,10 @@ import { runReceiptPrompts } from './receipt-prompts';
 import { runTravelReleases } from './travel-release-schedule';
 
 export async function runPurchasingSchedule(env: Bindings, now: number) {
+    await env.DB.batch([
+        env.DB.prepare('DELETE FROM p_punchout_sessions WHERE expires_at<=?-86400').bind(Math.floor(now / 1000)),
+        env.DB.prepare('UPDATE p_punchout_sessions SET cart=NULL WHERE expires_at<=? AND cart IS NOT NULL').bind(Math.floor(now / 1000)),
+    ]);
     await sendEmailIntakeLinks(env);
     const generation=await runPoGeneration(env,now);
     const recurring = await runRecurringOrders(env, now);

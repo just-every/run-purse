@@ -8,11 +8,12 @@ export async function eraseNativeCopies(env:Bindings,plan:ErasurePlan,a:Actor) {
  requireThat(plan.agentArtifacts,'Retained agent artifacts must be reviewed',409);
  const statements:D1Sql[]=[...plan.agentArtifacts.statements],installationFields:Data[]=[plan.agentArtifacts.inventory],db=env.DB,operator=plan.subject.operator;
  if(operator) {
-  installationFields.push({store:'native identity',fields:['email','display name','external identity links','SCIM links','sessions and outstanding credentials']});
+  installationFields.push({store:'native identity',fields:['email','display name','external identity links','SCIM links','sessions and outstanding credentials','PunchOut sessions and staged carts']});
   requireThat(operator!==a.id,'Cannot erase the current owner',409);
   statements.push(sql("INSERT INTO p_guard SELECT CASE WHEN EXISTS(SELECT 1 FROM oa_operators WHERE id=? AND role!='owner') THEN 1 ELSE 0 END",operator),
    sql("UPDATE oa_operators SET email=?,display_name='Personal data erased',status='inactive',version=version+1 WHERE id=?",plan.email,operator),
    sql('UPDATE oa_sessions SET revoked_at=? WHERE operator_id=?',Date.now(),operator),
+   sql('DELETE FROM p_punchout_sessions WHERE operator_id=?',operator),
    sql('UPDATE oa_tokens SET revoked_at=? WHERE operator_id=?',Date.now(),operator),
    sql('UPDATE oa_credentials SET revoked_at=? WHERE operator_id=?',Date.now(),operator),
    sql('DELETE FROM oa_step_up_challenges WHERE operator_id=?',operator),
@@ -24,7 +25,10 @@ export async function eraseNativeCopies(env:Bindings,plan:ErasurePlan,a:Actor) {
  for(const row of plan.affected.filter(row=>row.kind==='depositRule'))statements.push(sql('DELETE FROM p_deposit_rule_authority WHERE order_id=?',row.id));
  for(const row of plan.affected.filter(row=>row.kind==='request')){const d=plan.state.get('request:'+row.id)?.value.budgetDisposition;if(d)statements.push(sql('DELETE FROM p_budget_disposition_authority WHERE disposition=?',d.id));}
  for(const row of plan.affected.filter(row=>row.kind==='crossTeamReview'))statements.push(sql('DELETE FROM p_cross_review_authority WHERE review=?',row.id));
- for(const value of plan.subject.values)statements.push(sql('DELETE FROM oa_limits WHERE instr(lower(key),lower(?))>0',value));
+ for(const value of plan.subject.values) {
+  statements.push(sql('DELETE FROM oa_limits WHERE instr(lower(key),lower(?))>0',value));
+  statements.push(sql('DELETE FROM p_punchout_sessions WHERE instr(lower(cart),lower(?))>0',value));
+ }
  for(const row of (await db.prepare('SELECT * FROM oa_auth_audit').all<Data>()).results) {
   const next=plan.scrub(row);if(JSON.stringify(next)!==JSON.stringify(row))statements.push(sql('UPDATE oa_auth_audit SET actor_id=?,value=? WHERE id=?',next.actor_id,next.value,row.id));
  }

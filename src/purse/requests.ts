@@ -80,7 +80,9 @@ export function quoteRequest(s: State, a: Actor, b: Data, completed = false) {
     requirePermission(s, a, 'request.edit', { ...r, lines: ls });
     return { r, ls };
 }
-export function requests(s: State, a: Actor, op: string, b: Data): Data | undefined {
+type PunchoutEvidence = { currency: string; reportedTotalMinor: number; omittedFields: string[] };
+
+export function requests(s: State, a: Actor, op: string, b: Data, punchout?: PunchoutEvidence): Data | undefined {
     if (op === 'request' || op === 'amend') {
         b = intakeDefaults(s,b);
         let old: Data | undefined;
@@ -104,6 +106,7 @@ export function requests(s: State, a: Actor, op: string, b: Data): Data | undefi
         if(old?.integration) (r as Data).integration = structuredClone(old.integration);
         if(old?.emailIntake) (r as Data).emailIntake = old.emailIntake;
         if(old?.quoteTerms) (r as Data).quoteTerms = structuredClone(old.quoteTerms);
+        if (old?.punchout || punchout) (r as Data).punchout = old?.punchout ?? punchout;
         (r as Data).poDetails = { blanket: blanketTerms((b.poDetails ?? old?.poDetails)?.blanket), depositTerms: optionalPoText((b.poDetails ?? old?.poDetails)?.depositTerms, 'Deposit/prepayment terms'), notes: optionalPoText((b.poDetails ?? old?.poDetails)?.notes, 'Notes to supplier'), shippingTerms: optionalPoText((b.poDetails ?? old?.poDetails)?.shippingTerms, 'Shipping terms'), buyerContact: optionalPoText((b.poDetails ?? old?.poDetails)?.buyerContact, 'Buyer contact') };
         applyIntakeFields(s, r, { ...old, ...b });
         if (b.charges !== undefined || (old as Data | undefined)?.charges) Object.assign(r, normalizePurchaseCharges(b, old ?? {}));

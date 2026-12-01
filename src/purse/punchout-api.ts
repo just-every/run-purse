@@ -6,10 +6,10 @@ import { currency, supplier } from './admin';
 import { requireCatalogueAccess } from './catalogue-access';
 import { guardedBatch } from './integration-tokens';
 import { punchoutCatalogues, punchoutUrl, type PunchoutCatalogue } from './punchout-config';
-import { returnCart, setupRequest, setupResponse } from './punchout-cxml';
+import { returnCart, setupRequest, setupResponse, type PunchoutCart } from './punchout-cxml';
 import { requests } from './requests';
 import { actor, authority, load, readFence, save } from './store';
-import { allowed, audit, date, Fault, get, requirePermission, requireThat, text, uid, type Actor, type Data, type State } from './types';
+import { all, allowed, audit, date, Fault, get, requirePermission, requireThat, text, uid, type Actor, type Data, type State } from './types';
 
 const sessionMinutes = 30;
 const uuid = /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/;
@@ -42,6 +42,23 @@ function checkCatalogue(state: State, a: Actor, catalogue: PunchoutCatalogue) {
     currency(state, catalogue.currency);
 }
 
+function sessionCatalogue(env: Bindings, state: State, session: Session) {
+    const catalogue = punchoutCatalogues(env, state).find(row => row.id === session.catalogue);
+    requireThat(catalogue && configHash(env, catalogue) === session.config_hash, 'PunchOut catalogue changed. Start again from Requests.', 409);
+    return catalogue;
+}
+
+function draftLines(state: State, catalogue: PunchoutCatalogue, cart: PunchoutCart, project: string) {
+    const hosted = all(state, 'catalogue').filter(item => item.supplier === catalogue.supplier && item.currency === cart.currency);
+    return cart.lines.map(line => {
+        const matches = hosted.filter(item => item.partNumber === line.partNumber);
+        requireThat(matches.length <= 1, 'PunchOut SKU matches more than one hosted catalogue item', 409);
+        const item = matches[0];
+        requireThat(!item || item.unit === line.unit, 'PunchOut unit differs from the matching hosted catalogue item', 409);
+        return { ...line, catalogue: item?.id, category: catalogue.category, project };
+    });
+}
+
 function checkCoding(state: State, a: Actor, input: Data) {
     const business = get(state, 'business', 'main');
     const coding = { needDate: date(input.needDate), location: text(input.location, 'Location'),
@@ -56,6 +73,7 @@ const prefix = '/api/purse/punchout';
 export const punchoutApi = new Hono<{ Bindings: Bindings }>();
 punchoutApi.use(prefix + '/*', async (c, next) => {
     c.header('referrer-policy', 'no-referrer');
+    c.header('cache-control', 'no-store');
     await next();
 });
 
@@ -101,9 +119,13 @@ punchoutApi.post(prefix + '/return', async c => {
     const { buyerCookie, cart } = await returnCart(c.req.raw);
     requireThat(/^[a-f0-9]{64}$/.test(buyerCookie), 'PunchOut session unavailable', 404);
     const cookieHash = sha256(buyerCookie), cartHash = sha256(canonicalJson(cart));
-    const session = await db.prepare('SELECT id, expires_at<=unixepoch() AS expired FROM p_punchout_sessions WHERE cookie_hash=?').bind(cookieHash).first<Session>();
+    const session = await db.prepare(`SELECT id, catalogue, config_hash, expires_at<=unixepoch() AS expired
+        FROM p_punchout_sessions WHERE cookie_hash=?`).bind(cookieHash).first<Session>();
     requireThat(session, 'PunchOut session unavailable', 404);
     requireThat(!session.expired, 'PunchOut session has expired. Start again from Requests.', 410);
+    const { state } = await load(db);
+    const catalogue = sessionCatalogue(env, state, session);
+    requireThat(cart.currency === catalogue.currency, 'PunchOut cart currency differs from the configured catalogue', 409);
     const staged = await db.prepare(`UPDATE p_punchout_sessions
         SET cart=CASE WHEN cart_hash IS NULL THEN ? ELSE cart END, cart_hash=?
         WHERE cookie_hash=? AND expires_at>unixepoch() AND (cart_hash IS NULL OR cart_hash=?)
@@ -130,18 +152,17 @@ async function complete(env: Bindings, a: Actor, id: string) {
     }
 
     requireThat(session.cart, 'No supplier cart has returned for this session', 409);
-    const catalogue = punchoutCatalogues(env, state).find(row => row.id === session.catalogue);
-    requireThat(catalogue && configHash(env, catalogue) === session.config_hash, 'PunchOut catalogue changed. Start again from Requests.', 409);
+    const catalogue = sessionCatalogue(env, state, session);
     checkCatalogue(state, a, catalogue);
     const { project, ...coding } = checkCoding(state, a, JSON.parse(session.coding));
-    const cart = JSON.parse(session.cart);
+    const cart: PunchoutCart = JSON.parse(session.cart);
     requireThat(cart.currency === catalogue.currency, 'PunchOut cart currency differs from the configured catalogue', 409);
     const before = structuredClone(state);
     const draft = requests(state, a, 'request', {
         ...coding, title: catalogue.name + ' cart', supplier: catalogue.supplier, terms: catalogue.terms,
         currency: cart.currency, freightMinor: cart.freightMinor, taxMinor: cart.taxMinor,
-        lines: cart.lines.map((line: Data) => ({ ...line, category: catalogue.category, project })),
-    })!;
+        lines: draftLines(state, catalogue, cart, project),
+    }, { currency: cart.currency, reportedTotalMinor: cart.reportedTotalMinor, omittedFields: cart.omittedFields })!;
     audit(state, a, 'punchout-cart-returned', draft.id, { catalogue: catalogue.id, supplier: catalogue.supplier });
     await save(db, a, before, state, revision, { requireOwner: false, statements: [
         db.prepare(`INSERT INTO p_guard SELECT CASE WHEN EXISTS(

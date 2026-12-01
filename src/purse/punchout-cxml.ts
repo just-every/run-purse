@@ -1,7 +1,7 @@
 import { DOMParser } from '@xmldom/xmldom';
 import { readStream } from '../inbound-mail.server.mjs';
 import { moneyInput } from './money';
-import { Fault, quantity, requireThat, text } from './types';
+import { extended, Fault, minor, quantity, requireThat, text } from './types';
 
 type Element = NonNullable<ReturnType<DOMParser['parseFromString']>['documentElement']>;
 type Credential = { domain: string; identity: string };
@@ -36,7 +36,12 @@ function cxml(source: string) {
     // Accept the ordinary cXML SYSTEM declaration. Never parse a DTD or its entities.
     const xml = source.replace(/<!DOCTYPE\s+cXML\s+SYSTEM\s+(?:"[^"<>]*"|'[^'<>]*')\s*>/, '');
     requireThat(!/<!DOCTYPE|<!ENTITY/i.test(xml), 'Unsupported PunchOut XML declaration');
-    const root = new DOMParser({ onError: () => { throw badXml(); } }).parseFromString(xml, 'application/xml').documentElement;
+    let root: Element | null;
+    try {
+        root = new DOMParser({ onError: () => { throw badXml(); } }).parseFromString(xml, 'application/xml').documentElement;
+    } catch {
+        throw badXml();
+    }
     requireThat(root?.nodeName === 'cXML' && !root.namespaceURI, 'Expected a cXML document');
     return root;
 }
@@ -92,11 +97,26 @@ export async function returnCart(request: Request) {
     const buyerCookie = value(child(order, 'BuyerCookie'), 64);
     const header = child(order, 'PunchOutOrderMessageHeader');
     requireThat(['create', 'inspect', 'edit'].includes(header.getAttribute('operationAllowed') ?? 'create'), 'Invalid PunchOut cart operation');
-    const currency = price(child(child(header, 'Total'), 'Money')).currency;
+    const reported = price(child(child(header, 'Total'), 'Money'));
+    const { currency } = reported;
+    const omitted = new Set<string>();
+    const reportOther = (node: Element, imported: string[]) => {
+        for (const field of elements(node)) {
+            if (!field.namespaceURI && imported.includes(field.nodeName)) continue;
+            // Report standard-shaped field names without copying their values.
+            omitted.add(!field.namespaceURI && /^[A-Z][a-zA-Z0-9]{0,39}$/.test(field.nodeName)
+                ? node.nodeName + '/' + field.nodeName : node.nodeName + '/extension');
+        }
+    };
+    reportOther(order, ['BuyerCookie', 'PunchOutOrderMessageHeader', 'ItemIn']);
+    reportOther(header, ['Total', 'Shipping', 'Tax']);
+    reportOther(child(header, 'Total'), ['Money']);
     const charge = (name: string) => {
         const rows = children(header, name);
         if (!rows.length) return 0;
-        const amount = price(child(child(header, name), 'Money'));
+        const chargeNode = child(header, name);
+        reportOther(chargeNode, ['Money']);
+        const amount = price(child(chargeNode, 'Money'));
         requireThat(amount.currency === currency, 'PunchOut cart currencies must match');
         return amount.unitMinor;
     };
@@ -105,16 +125,36 @@ export async function returnCart(request: Request) {
     const lines = items.map(item => {
         const qty = item.getAttribute('quantity') ?? '';
         quantity(qty);
+        const id = child(item, 'ItemID');
         const detail = child(item, 'ItemDetail');
-        const amount = price(child(child(detail, 'UnitPrice'), 'Money'));
+        const unitPrice = child(detail, 'UnitPrice');
+        const amount = price(child(unitPrice, 'Money'));
         requireThat(amount.currency === currency, 'PunchOut cart currencies must match');
+        reportOther(item, ['ItemID', 'ItemDetail']);
+        reportOther(id, ['SupplierPartID']);
+        reportOther(detail, ['UnitPrice', 'Description', 'UnitOfMeasure']);
+        reportOther(unitPrice, ['Money']);
+        const part = child(id, 'SupplierPartID');
+        value(part, 200);
         return {
-            partNumber: value(child(child(item, 'ItemID'), 'SupplierPartID'), 200),
+            partNumber: part.textContent!,
             description: value(child(detail, 'Description')),
             unit: value(child(detail, 'UnitOfMeasure'), 100),
             quantity: qty,
             unitMinor: amount.unitMinor,
         };
     });
-    return { buyerCookie, cart: { currency, lines, freightMinor: charge('Shipping'), taxMinor: charge('Tax') } };
+    const freightMinor = charge('Shipping'), taxMinor = charge('Tax');
+    const subtotal = lines.reduce((sum, line) => sum + extended(quantity(line.quantity), line.unitMinor), 0);
+    const total = minor(subtotal + freightMinor + taxMinor, 'PunchOut cart total');
+    requireThat(reported.unitMinor === subtotal || reported.unitMinor === total,
+        'PunchOut reported total differs from the lines and charges');
+    // Line-level charges cannot be silently discarded or allocated twice.
+    requireThat(!['ItemIn/Shipping', 'ItemIn/Tax', 'ItemDetail/Shipping', 'ItemDetail/Tax'].some(field => omitted.has(field)),
+        'PunchOut cart must provide shipping and tax at the cart level');
+    const omittedFields = [...omitted].sort();
+    requireThat(omittedFields.length <= 30, 'PunchOut cart has too many unsupported fields');
+    return { buyerCookie, cart: { currency, lines, freightMinor, taxMinor, reportedTotalMinor: reported.unitMinor, omittedFields } };
 }
+
+export type PunchoutCart = Awaited<ReturnType<typeof returnCart>>['cart'];

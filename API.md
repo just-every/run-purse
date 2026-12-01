@@ -122,15 +122,25 @@ success status and a `StartPage` URL, then posts its `PunchOutOrderMessage` to t
 supplied `BrowserFormPost` URL as form-urlencoded `cXML-urlencoded` or
 `cXML-base64`. Every line must carry a supplier SKU, description, unit,
 quantity and exact unit price in the configured currency. Purse calculates the
-draft total from the lines and any header shipping and tax. The supplier's
-reported total supplies the currency.
+draft total from the lines and any header shipping and tax. The reported total
+must match either the line subtotal or the total including those charges. The
+draft shows the original reported total and names omitted cart elements such as
+auxiliary part IDs, classifications, extrinsics and descriptions of charges.
+Protocol metadata, XML attributes other than quantity and currency, and original
+XML are outside the draft. Line-level shipping and tax are refused. If a SKU
+matches a hosted catalogue item for the supplier and currency, its access,
+validity and attachment requirements apply, and its unit must match the cart.
 
 The callback redirects to Requests, where the same current native browser
 session completes the return. A cart can create one editable draft within 30
 minutes. An identical replay opens that draft and preserves edits. A different
 cart for the same session receives 409, and an expired session receives 410
-while its expiry record is retained. Temporary sessions and credentials stay
-with the installation. Drafts follow the ordinary review and approval flow.
+while its expiry record is retained. A cart with the wrong currency or an
+irreconcilable total can be corrected and returned within the original session.
+The hourly schedule clears expired staged carts and removes their session
+records after one day. Portable archives include drafts and exclude temporary
+sessions and the private catalogue binding. Drafts follow the ordinary review
+and approval flow.
 
 ## SUPPLIER-003 duplicates and merges
 
