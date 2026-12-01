@@ -90,17 +90,33 @@ function NonPoBills({ data, actor, mutate }: { data: D; actor: D; mutate: (op: s
                 <h5>{task.reference} · {task.supplier} · {money(task.totalMinor, task.currency)}</h5>
                 <p>{task.costCentre} · {task.location} · {task.project} · {task.term} · Due {task.dueDate}{task.discountDate && ' · Discount through ' + task.discountDate}</p>
                 <ul className="ruled-list">{task.coding.map((line: D, index: number) => <li key={index}>{line.description} · GL {line.glAccount}{line.class && ' · ' + line.class} · {money(line.amountMinor, task.currency)}</li>)}</ul>
-                {task.held ? <p role="status">Held for AP review</p> : <Form label="Approve non-PO bill" initial={{ invoice: task.id, version: task.version }}
+                {task.held ? <p role="status">Held for AP review</p> : <Form label="Approve non-PO bill" initial={{ invoice: task.id, version: task.version, routeVersion: task.routeVersion }}
                     onSubmit={b => mutate('approve-non-po', b)}><Field label="Bill approval reason" name="reason"/></Form>}
             </section>)}
         </section>}
+        {data.nonPoBlanketSuggestions.length > 0 && <Details label="Blanket PO suggestions">
+            {data.nonPoBlanketSuggestions.map((suggestion: D) => <section key={suggestion.id}>
+                <h4>Review a blanket PO for {suggestion.supplier} · {suggestion.currency}</h4>
+                <ul className="ruled-list">{suggestion.sources.map((source: D) => <li key={source.invoice}>
+                    <a href={source.originalUrl}>{source.reference} original</a> · {source.invoiceDate} · {money(source.amountMinor, suggestion.currency)}
+                </li>)}</ul>
+            </section>)}
+        </Details>}
         {bills.length > 0 && <Details label="Recorded non-PO bills">{bills.map(invoice => {
             const payable = data.payable.find((row: D) => row.invoice === invoice.id);
+            const route = invoice.nonPoApproval;
+            const policy = data.nonPoPolicy.find((row: D) => row.currency === invoice.currency);
+            const next = policy?.[route.band];
             return <section className="invoice" key={invoice.id}>
                 <h4>{invoice.reference} · {money(invoice.totalMinor, invoice.currency)}</h4>
                 <p>{invoice.costCentre} · {invoice.location} · {invoice.project}</p>
                 <ul className="ruled-list">{invoice.allocations.map((line: D) => <li key={line.line}>{line.description} · GL {line.glAccount}{line.class && ' · ' + line.class} · {money(line.amountMinor, invoice.currency)}</li>)}</ul>
-                <p>{payable?.approvedAt ? 'Approved' : 'Assigned to ' + invoice.nonPoApproval.email}{payable && ' · ' + payable.term + ' · Due ' + payable.dueDate}</p>
+                <p>{payable?.approvedAt ? 'Approved' : 'Assigned to ' + route.email}{payable && ' · ' + payable.term + ' · Due ' + payable.dueDate}</p>
+                {payable && !payable.approvedAt && next && (next.actor !== route.actor || next.email !== route.email) && <Details label={'Reassign to ' + next.email}>
+                    <Form label="Reassign pending non-PO bill" initial={{ invoice: invoice.id, routeVersion: route.version ?? 1 }} onSubmit={b => mutate('reassign-non-po', b)}>
+                        <Field label="Reassignment reason" name="reason"/>
+                    </Form>
+                </Details>}
                 <InvoiceRisk invoice={invoice} data={data} actor={actor} mutate={mutate}/>
             </section>;
         })}</Details>}

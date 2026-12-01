@@ -12,6 +12,7 @@ import { allowed, requirePermission } from './access';
 export async function payables(s: State, a: Actor, op: string, b: Data, env?: Bindings): Promise<Data | undefined> {
     if (op === 'non-po-policy') return saveNonPoPolicy(s, a, b, env);
     if (op === 'approve-non-po') return approveNonPoBill(s, a, b);
+    if (op === 'reassign-non-po') return reassignNonPoBill(s, a, b, env);
     if (!['payable-terms', 'approve-payable', 'cash-expectation'].includes(op)) return;
     const permission = op === 'approve-payable' ? 'payable.approve' : 'payable.terms';
     requirePermission(s, a, permission);
@@ -67,9 +68,9 @@ async function saveNonPoPolicy(s: State, a: Actor, input: Data, env?: Bindings) 
     const thresholdMinor = moneyInput(input, 'threshold', 'thresholdMinor', 'Non-PO approval threshold');
     async function assignee(value: unknown) {
         const email = text(value, 'Approver email', 254).toLowerCase();
-        const operator = await env!.DB.prepare("SELECT id,email,role FROM oa_operators WHERE lower(email)=? AND status='active'").bind(email).first<{ id: string; email: string; role: string }>();
+        const operator = await env!.DB.prepare("SELECT id,role,version FROM oa_operators WHERE lower(email)=? AND status='active'").bind(email).first<{ id: string; role: string; version: number }>();
         requireThat(operator && allowed(s, { ...a, id: operator.id, email, owner: operator.role === 'owner' }, 'request.approve'), 'Choose a current native approver', 409);
-        return { actor: operator.id, email };
+        return { actor: operator.id, email, operatorVersion: operator.version };
     }
     const [within, above] = await Promise.all([assignee(input.within), assignee(input.above)]);
     const entry = { currency: code, version: (previous?.version ?? 0) + 1, thresholdMinor, within, above, actor: a.id, at: new Date().toISOString() };
@@ -79,15 +80,36 @@ async function saveNonPoPolicy(s: State, a: Actor, input: Data, env?: Bindings) 
 }
 
 export async function routeNonPoBill(s: State, a: Actor, scope: Data, currency: string, amountMinor: number, env?: Bindings) {
-    requireThat(env, 'Native non-PO approval requires the installation runtime', 503);
     const policy = s.get('nonPoPolicy:' + currency)?.value;
     requireThat(policy, 'Ask the owner to configure non-PO bill approval for ' + currency, 409);
     const band = amountMinor > policy.thresholdMinor ? 'above' : 'within';
-    const assigned = policy[band];
-    const operator = await env.DB.prepare("SELECT role FROM oa_operators WHERE id=? AND lower(email)=? AND status='active'").bind(assigned.actor, assigned.email).first<{ role: string }>();
-    requireThat(operator && assigned.actor !== a.id && allowed(s, { ...a, id: assigned.actor, email: assigned.email, owner: operator.role === 'owner' }, 'request.approve', scope),
-        'The selected threshold needs an independent current approver with access to this coding', 409);
+    const assigned = await currentNonPoAssignee(s, a, scope, policy[band], a.id, env);
     return { ...assigned, band, thresholdMinor: policy.thresholdMinor, policyVersion: policy.version };
+}
+
+async function currentNonPoAssignee(s: State, a: Actor, scope: Data, assigned: Data, confirmer: string, env?: Bindings) {
+    requireThat(env, 'Native non-PO approval requires the installation runtime', 503);
+    const operator = await env.DB.prepare("SELECT role,version FROM oa_operators WHERE id=? AND lower(email)=? AND status='active'").bind(assigned.actor, assigned.email).first<{ role: string; version: number }>();
+    requireThat(operator && assigned.actor !== confirmer && allowed(s, { ...a, id: assigned.actor, email: assigned.email, owner: operator.role === 'owner' }, 'request.approve', scope),
+        'The selected threshold needs an independent current approver with access to this coding', 409);
+    return { actor: assigned.actor, email: assigned.email, operatorVersion: operator.version };
+}
+
+async function reassignNonPoBill(s: State, a: Actor, input: Data, env?: Bindings) {
+    requireThat(a.owner && !a.agent, 'Current native owner required', 403);
+    const invoice = get(s, 'invoice', input.invoice);
+    requireThat(invoice.nonPo && !get(s, 'payable', invoice.id).approvedAt, 'Choose an unapproved non-PO bill', 409);
+    const prior = invoice.nonPoApproval, version = prior.version ?? 1;
+    requireThat(input.routeVersion === version, 'Bill assignment changed; reload', 409);
+    const policy = s.get('nonPoPolicy:' + invoice.currency)?.value;
+    requireThat(policy, 'Configure a current approval threshold for ' + invoice.currency, 409);
+    const assignee = await currentNonPoAssignee(s, a, invoice, policy[prior.band], invoice.confirmedBy, env);
+    requireThat(assignee.actor !== prior.actor || assignee.email !== prior.email, 'The current policy already names this approver for the bill', 409);
+    const next = { ...prior, ...assignee, version: version + 1 };
+    const reason = invoiceReadingText(input.reason, 'Reassignment reason');
+    put(s, 'invoice', invoice.id, { ...invoice, nonPoApproval: next });
+    audit(s, a, 'reassign-non-po', invoice.id, { previous: prior, assignment: next, policyVersion: policy.version, reason });
+    return next;
 }
 
 export function recordNonPoTerms(s: State, a: Actor, invoice: Data, reading: Data, reason: string) {
@@ -115,6 +137,7 @@ export function nonPoApprovalTasks(s: State, a: Actor) {
         const { id, reference, currency, totalMinor, costCentre, location, project, allocations } = invoice;
         return [{ id, reference, currency, totalMinor, costCentre, location, project,
             supplier: get(s, 'supplier', invoice.supplier).name, version: payable.version, term: payable.term, dueDate: payable.dueDate,
+            routeVersion: invoice.nonPoApproval.version ?? 1,
             discountDate: payable.discountDate, held: Boolean(nonPoHeld(s, invoice)),
             coding: allocations.map(({ description, glAccount, class: lineClass, amountMinor }: Data) => ({ description, glAccount, class: lineClass, amountMinor })) }];
     });
@@ -125,7 +148,8 @@ function approveNonPoBill(s: State, a: Actor, input: Data) {
     const invoice = get(s, 'invoice', input.invoice);
     requireThat(assignedNonPoApprover(s, a, invoice), 'Only the assigned, in-scope non-PO bill approver can approve', 403);
     const payable = get(s, 'payable', invoice.id);
-    requireThat(input.version === payable.version && !payable.approvedAt, 'Bill approval changed; reload', 409);
+    requireThat(input.version === payable.version && (input.routeVersion ?? 1) === (invoice.nonPoApproval.version ?? 1) && !payable.approvedAt,
+        'Bill approval changed; reload', 409);
     requireThat(!nonPoHeld(s, invoice), 'Resolve invoice risk or dispute holds and confirm the private original before approval', 409);
     const approved = recordApproval(s, a, 'approve-non-po', invoice, payable, invoiceReadingText(input.reason, 'Approval reason'));
     return { invoice: invoice.id, approvedAt: approved.approvedAt, version: approved.version };

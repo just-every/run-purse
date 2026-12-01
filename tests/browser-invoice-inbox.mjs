@@ -57,6 +57,12 @@ export async function nonPoJourney(owner, buyer, approver, origin, supplier, bus
   'Subtotal: 2500.00','Freight: 0.00','Tax: 0.00','Total: 2500.00'].join('\n');
  // Select a different date for each viewport to keep their supplier/date/amount identities distinct.
  const sourceText=width===1440?original:original.replace('2026-11-02','2026-11-03');
+ const coverage=async()=>{
+  const response=await buyer.context.request.get(origin+'/api/purse/performance-report');
+  assert.equal(response.status(),200);
+  return (await response.json()).poCoverage.totals.find(row=>row.currency==='USD');
+ };
+ const beforeCoverage=await coverage();
  await panel(buyer.page).getByText('Add a non-PO bill',{exact:true}).click();
  await panel(buyer.page).getByLabel('Non-PO supplier',{exact:true}).selectOption(supplier.id);
  await panel(buyer.page).getByLabel('Bill department',{exact:true}).selectOption(business.costCentres[0]);
@@ -85,6 +91,10 @@ export async function nonPoJourney(owner, buyer, approver, origin, supplier, bus
  await cashRow.getByText(width===1440?'2026-12-02':'2026-12-03',{exact:true}).waitFor();
  assert.equal(await cashRow.count(),1);
  await cashRow.getByText('Non-PO',{exact:true}).waitFor();
+ const afterCoverage=await coverage();
+ assert.equal(afterCoverage.numeratorMinor,beforeCoverage?.numeratorMinor??0);
+ assert.equal(afterCoverage.denominatorMinor,(beforeCoverage?.denominatorMinor??0)+250000);
+ if(beforeCoverage?.numeratorMinor>0)assert.ok(afterCoverage.rate<beforeCoverage.rate);
  assert.equal(await buyer.page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
  await buyer.page.screenshot({path:join(evidence,`INVOICE-004-cash-${width}.png`),fullPage:true});
  await buyer.page.getByRole('navigation').getByRole('button',{name:'Reports',exact:true}).click();

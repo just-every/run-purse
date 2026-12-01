@@ -202,10 +202,23 @@ date must agree with that term. Confirmation records the assignment and terms.
 The assigned current member sees the pending bill in `data.nonPoApprovalTasks`
 on the native state route. The task exposes the coded bill summary. Original
 downloads still require scoped invoice read access. Use `approve-non-po` with
-`{invoice,version,reason}` after AP clears any risk or dispute hold. The
+`{invoice,version,routeVersion,reason}` after AP clears any risk or dispute hold. The initial route version is 1. The
 assigned member must stay in scope and be independent of the confirmer. Each
 approval creates one weekly cash obligation, retaining the due and discount
 dates. Non-PO bills do not create a PO or record a payment.
+
+The current native owner can use `reassign-non-po` with
+`{invoice,routeVersion,reason}` after changing the policy. The pending bill
+keeps its original threshold band and terms and takes the current policy’s
+approver for that band. Restored assignments stay historical until the owner
+rebinds them to current native identities. Each reassignment is audited.
+
+`GET /api/purse/performance-report` includes in-scope non-PO evidence in
+PO coverage, off-contract and unapproved measures. The private state route
+returns `data.nonPoBlanketSuggestions` with exact original links when the
+owner enables AGENT-008 for all purchase types and the reader can see
+unheld, source-confirmed bills for the same supplier and currency on
+distinct invoice dates.
 
 ## SOURCE-001 supplier RFQs
 

@@ -26,7 +26,16 @@ to resolve any remit, duplicate or dispute holds.
 The assigned approver opens **Orders → Non-PO bills → Assigned to you** to
 review the coding and approve. Finance can then find the bill under
 **Payment terms and cash requirements**, in the week of its due date. Any
-early-payment discount stays with the bill.
+early-payment discount stays with the bill. Procurement performance includes
+the bill in the currency’s PO coverage, contract and approval measures.
+
+If an approver leaves or you restore an archive, save the current threshold
+policy and reassign the pending bill from **Recorded non-PO bills**. The
+bill keeps its original threshold band and terms.
+
+With AGENT-008 enabled for all purchase types, **Blanket PO suggestions**
+links to in-scope original bills from the same supplier and currency on
+different invoice dates. Review the evidence before creating a blanket PO.
 
 ## Review the differences
 

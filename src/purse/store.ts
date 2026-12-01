@@ -43,6 +43,13 @@ for (const [k, r] of after) {
     if(r.kind==='recurringScenarioDraft')for(const proof of r.value.authorityProofs??[])q.push(db.prepare("INSERT INTO p_guard SELECT CASE WHEN EXISTS(SELECT 1 FROM oa_operators WHERE id=? AND version=? AND status='active' AND (?=0 OR role='owner')) THEN 1 ELSE 0 END").bind(proof.actor,proof.operatorVersion,proof.owner?1:0));
     // Standing rules and newly approved or scheduled invoices retain live native authority atomically.
     const prior = before.get(k)?.value;
+    const route = r.kind === 'invoice' && r.value.nonPoApproval;
+    const assigned = r.kind === 'nonPoPolicy' ? [r.value.within, r.value.above]
+        : route && (!prior || route.version !== prior.nonPoApproval?.version) ? [route] : [];
+    for (const assignee of assigned) {
+        q.push(db.prepare("INSERT INTO p_guard SELECT CASE WHEN EXISTS(SELECT 1 FROM oa_operators WHERE id=? AND lower(email)=? AND version=? AND status='active') THEN 1 ELSE 0 END")
+            .bind(assignee.actor, assignee.email, assignee.operatorVersion));
+    }
     const newRule = r.kind === 'orderSend' && r.value.invoiceApprovalRule?.enabled && r.value.invoiceApprovalRule.version !== prior?.invoiceApprovalRule?.version;
     const nativeDeposit = ['deposit-two-way','deposit-final-three-way'].includes(r.value.paymentApproval?.match);
     const newApproval = r.kind === 'invoice' && r.value.paymentApproval && !prior?.paymentApproval && !nativeDeposit;

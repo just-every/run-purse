@@ -55,6 +55,18 @@ export function validateOrderLinks({get,all}) {
    check(route && typeof route.actor==='string' && typeof route.email==='string' && route.actor!==i.confirmedBy
     && money(route.thresholdMinor) && integer(route.policyVersion) && route.policyVersion>0
     && route.band===(i.totalMinor>route.thresholdMinor?'above':'within'), 'non_po_invoice_route');
+   const snapshot = i.nonPoSupplierSnapshot;
+   check(snapshot === undefined || typeof snapshot.name === 'string' && snapshot.name.trim()
+    && (snapshot.contractRef === null || typeof snapshot.contractRef === 'string'), 'non_po_supplier_snapshot');
+   if (route.version !== undefined) {
+    const changes = all('audit').filter(event => event.action === 'reassign-non-po' && event.record === i.id)
+     .sort((a, b) => a.assignment.version - b.assignment.version);
+    check(integer(route.version) && route.version > 1 && changes.length === route.version - 1
+     && changes.every((event, index) => event.assignment.version === index + 2
+      && ['band','thresholdMinor','policyVersion'].every(k => event.assignment[k] === route[k])
+      && (index === 0 || same(event.previous, changes[index - 1].assignment)))
+     && same(changes.at(-1).assignment, route), 'non_po_reassignment_history');
+   }
    check(payable.history?.length===1 && payable.term===r.terms.value && payable.invoiceDate===i.invoiceDate
     && (r.dueDate.value===null || r.dueDate.value===payable.dueDate)
     && (!payable.approvedAt || payable.approvedBy===route.actor), 'non_po_payable');
@@ -64,11 +76,11 @@ export function validateOrderLinks({get,all}) {
   identities.add(identity);
   check(Array.isArray(i.allocations) && i.allocations.length > 0 && new Set(i.allocations.map(a=>a.line)).size===i.allocations.length,'invoice_allocations');
   if (!o) {
-   const reading=get('invoiceReading',i.confirmedReading), {lines,subtotalMinor,freightMinor,taxMinor}=reading.amounts;
+   const reading=get('invoiceReading',i.confirmedReading), {lines,subtotalMinor,freightMinor,taxMinor,totalMinor}=reading.amounts;
    check(Array.isArray(lines) && lines.length===reading.lines.length && i.allocations.length===lines.length
     && money(subtotalMinor) && subtotalMinor>0 && money(freightMinor) && money(taxMinor)
     && lines.every(l=>money(l.unitMinor)&&money(l.amountMinor)&&quantity(l.quantity)===l.q&&amount(l.q,l.unitMinor)===l.amountMinor)
-    && lines.reduce((sum,l)=>sum+l.amountMinor,0)===subtotalMinor && subtotalMinor+freightMinor+taxMinor===i.totalMinor,'non_po_invoice_lines');
+    && lines.reduce((sum,l)=>sum+l.amountMinor,0)===subtotalMinor && subtotalMinor+freightMinor+taxMinor===totalMinor && totalMinor===i.totalMinor,'non_po_invoice_lines');
    const charges=freightMinor+taxMinor;
    const shares=lines.map(line=>Number(BigInt(charges)*BigInt(line.amountMinor)/BigInt(subtotalMinor)));
    shares[0]+=charges-shares.reduce((sum,share)=>sum+share,0);

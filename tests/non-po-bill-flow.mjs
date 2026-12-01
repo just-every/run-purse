@@ -1,4 +1,9 @@
 import assert from 'node:assert/strict';
+import { join } from 'node:path';
+import { createPortability } from '@runeditrun/rer/modules/portability';
+import { exportArchive, importArchive } from '@runeditrun/rer/modules/portability/files';
+import portability from '../scripts/installer/portability.mjs';
+import { records, rows } from './browser-archive.mjs';
 import { harness } from './purse-harness.mjs';
 import { validatePurchasingArchive } from '../scripts/installer/restore-validation.mjs';
 
@@ -23,9 +28,9 @@ export async function nonPoBillJourney(t) {
     await command('non-po-policy', policy, ap, 403);
     await command('non-po-policy', policy);
 
-    const document = (reference, amount, remit) => {
+    const document = (reference, amount, remit, invoiceDate = '2026-11-02', dueDate = '2026-12-02') => {
         const original = ['Supplier: Canyon Municipal Utility', 'Invoice number: ' + reference,
-            'Invoice date: 2026-11-02', 'Due date: 2026-12-02', 'Payment terms: 2/10 Net 30', 'Currency: USD',
+            'Invoice date: ' + invoiceDate, 'Due date: ' + dueDate, 'Payment terms: 2/10 Net 30', 'Currency: USD',
             ...(remit ? ['Remit to: Canyon Municipal Utility, 123 City Street, Denver CO 80202'] : []),
             'Item: November electricity', 'Quantity: 1', 'Unit price: ' + amount, 'Line amount: ' + amount,
             'Subtotal: ' + amount, 'Freight: 0.00', 'Tax: 0.00', 'Total: ' + amount].join('\n');
@@ -119,11 +124,56 @@ export async function nonPoBillJourney(t) {
     assert.equal(approvedReport.unapprovedSpend.totals[0].numeratorMinor, 0);
     assert.equal((await state()).data.audit.filter(event => event.action === 'approve-non-po' && event.record === bill.id).length, 1);
 
-    const boundarySource = await command('invoice-source', { ...stage, document: document('UTILITY-THRESHOLD', '1000.00').file }, ap);
+    const boundarySource = await command('invoice-source', { ...stage, document: document('UTILITY-THRESHOLD', '1000.00', false, '2026-12-02', '2027-01-01').file }, ap);
     const boundary = await command('invoice-extract', { source: boundarySource.id }, ap);
     const within = await command('invoice-reading-confirm', { ...confirm, id: boundary.id, version: boundary.version,
         lines: [{ ...confirm.lines[0], id: boundary.lines[0].id }] }, ap);
     assert.deepEqual((await state(delegate)).data.nonPoApprovalTasks.map(task => task.id), [within.invoice]);
     assert.equal((await cash()).bills.length, 1);
+    const suggestions = async (actor = ap) => (await state(actor)).data.nonPoBlanketSuggestions;
+    assert.deepEqual(await suggestions(), []);
+    await command('agent-policy', { agent: 'AGENT-008', purchaseType: '*', version: 0, enabled: true,
+        cadenceDays: 7, maxChases: 1, reason: 'Enable review of repeated non-PO activity' });
+    const [suggestion] = await suggestions();
+    assert.equal(suggestion.supplier, supplier.name);
+    assert.equal(suggestion.currency, 'USD');
+    assert.deepEqual(suggestion.sources.map(row => [row.invoice, row.originalUrl]).sort(), [
+        [bill.id, originalUrl], [within.invoice, '/api/purse/download/attachment/' + boundarySource.attachment],
+    ].sort());
+    assert.deepEqual(await suggestions(outsideAP), []);
+    assert.deepEqual(await suggestions(director), []);
     assert.equal(validatePurchasingArchive((await h.db.prepare('SELECT * FROM p_records').all()).results), true);
+
+    const restored = await harness({ empty: true });
+    t.after(() => restored.close());
+    const service = instance => createPortability({ db: instance.db, buckets: { ORIGINALS: instance.originals }, policy: portability });
+    const before = join(h.dir, 'non-po.rer'), after = join(restored.dir, 'restored.rer');
+    await exportArchive(await service(h), before, []);
+    const target = await service(restored);
+    await importArchive(target, before, []);
+    await exportArchive(target, after, []);
+    assert.deepEqual(rows(await records(after)), rows(await records(before)), 'Every portable row and original round-trips');
+    assert.equal((await restored.send('/api/purse/state', undefined, delegate)).status, 401);
+    const bootstrap = await restored.send('/auth/bootstrap', { token: 'synthetic-local-test-bootstrap-token-0123456789', displayName: 'Restored owner' });
+    assert.equal(bootstrap.status, 303);
+    const restoredOwner = bootstrap.cookie;
+    const restoredCommand = async (op, body, status = 200) => {
+        const result = await restored.send('/api/purse/command/' + op, body, restoredOwner);
+        assert.equal(result.status, status, JSON.stringify(result.value));
+        return result.value;
+    };
+    assert.equal((await restored.send(originalUrl, undefined, restoredOwner)).value, utility.original);
+    assert.deepEqual((await restored.send('/api/purse/state', undefined, restoredOwner)).value.data.nonPoApprovalTasks, []);
+    const route = { invoice: within.invoice, routeVersion: 1, reason: 'Bind pending bill to current native policy' };
+    await restoredCommand('reassign-non-po', route, 409);
+    await restoredCommand('non-po-policy', { ...policy, version: 1, threshold: '500.00', within: 'owner@example.test', above: 'owner@example.test' });
+    const reassigned = await restoredCommand('reassign-non-po', route);
+    assert.equal(reassigned.band, 'within');
+    assert.equal(reassigned.thresholdMinor, 100000);
+    const restoredApproval = { invoice: within.invoice, version: 1, reason: 'Approve the exact inherited terms' };
+    await restoredCommand('approve-non-po', restoredApproval, 409);
+    await restoredCommand('approve-non-po', { ...restoredApproval, routeVersion: reassigned.version });
+    assert.deepEqual((await restored.send('/api/purse/state', undefined, restoredOwner)).value.data.cashRequirements.bills
+        .map(row => [row.invoice, row.dueDate]), [[bill.id, '2026-12-02'], [within.invoice, '2027-01-01']]);
+    assert.equal(validatePurchasingArchive((await restored.db.prepare('SELECT * FROM p_records').all()).results), true);
 }

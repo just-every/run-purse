@@ -1,9 +1,11 @@
 import { allowed, requirePermission } from './access';
 import { catalogueAllows } from './catalogue-access';
 import { currentPrice } from './catalogue';
-import { purchaseTypes, requireAgentPolicies } from './agent-governance';
+import { agentPolicies, purchaseTypes, requireAgentPolicies } from './agent-governance';
 import { budgetScopeMatches, budgetCoding } from './budget-dimensions';
+import { confirmedInvoiceSource, openInvoiceFlags } from './invoice-status';
 import { rejectProtectedInput } from './protected-input';
+import { canonicalSupplier } from './supplier-identity';
 import { all, audit, get, put, requireThat, text, uid, type Actor, type Data, type State } from './types';
 
 const fields = ['glAccount', 'class', 'costCentre', 'project'] as const;
@@ -174,7 +176,7 @@ export async function codingAgent(s: State, a: Actor, op: string, input: Data): 
     const run = { id, agent: 'AGENT-008', workflow: 'coding-policy', actor: a.id, operatorVersion: a.version, targetKind: subject.kind, target: subject.value.id,
         request: subject.request.id, revision: subject.terms.revision, version: 1, at, mode, model: 'none', provider: 'none', algorithm: 'native-coding-policy-v1',
         inputs, sources: uniqueSources, references, suggestions, flags, messages: [], proposals: [{ id: proposalId, action: 'coding-agent-review', input: proposalInput }], outcomes,
-        limitations: ['Coding suggestions use PO-backed invoice history. Repeated non-PO supplier detection and blanket PO suggestions are unavailable.', 'Possible splits use exact supplier, requester, currency and recorded local submission day; flags do not establish intent.'],
+        limitations: ['Coding suggestions use PO-backed invoice history. Repeated non-PO supplier evidence is shown in the Orders inbox.', 'Possible splits use exact supplier, requester, currency and recorded local submission day; flags do not establish intent.'],
         inputDigest: await digest(inputs), outputDigest: await digest({ suggestions, flags, outcomes }) };
     rejectProtectedInput(run);
     put(s, 'agentRun', id, run);
@@ -221,5 +223,25 @@ async function review(s: State, a: Actor, input: Data) {
 export function visibleCodingAgent(s: State, a: Actor): Data {
     const runs = all(s, 'agentRun').filter(run => codingAgentRunVisible(s, a, run)), runIds = new Set(runs.map(run => run.id));
     return { codingRun: runs, codingExample: all(s, 'codingExample').filter(row => runIds.has(row.run)),
-        codingReview: all(s, 'codingReview').filter(row => runIds.has(row.run)), invoiceCoding: all(s, 'invoiceCoding').filter(row => runIds.has(row.run)) };
+        codingReview: all(s, 'codingReview').filter(row => runIds.has(row.run)), invoiceCoding: all(s, 'invoiceCoding').filter(row => runIds.has(row.run)),
+        nonPoBlanketSuggestions: nonPoBlanketSuggestions(s, a) };
+}
+
+function nonPoBlanketSuggestions(s: State, a: Actor) {
+    if (!agentPolicies(s, 'AGENT-008', ['*']) || !allowed(s, a, 'invoice.read')) return [];
+    const groups = new Map<string, Data>();
+    for (const invoice of all(s, 'invoice')) {
+        if (!invoice.nonPo || !allowed(s, a, 'invoice.read', invoice) || !confirmedInvoiceSource(s, invoice)
+            || invoice.disputed || openInvoiceFlags(invoice).length) continue;
+        const supplier = get(s, 'supplier', canonicalSupplier(s, invoice.supplier));
+        if (!['active', 'preferred'].includes(supplier.status)) continue;
+        const reading = get(s, 'invoiceReading', invoice.confirmedReading);
+        if (!allowed(s, a, 'invoice.read', reading)) continue;
+        const id = JSON.stringify([supplier.id, invoice.currency]);
+        const group = groups.get(id) ?? { id, supplier: supplier.name, currency: invoice.currency, sources: [] };
+        group.sources.push({ invoice: invoice.id, reference: invoice.reference, invoiceDate: invoice.invoiceDate,
+            amountMinor: invoice.totalMinor, originalUrl: reading.sourceDescriptor.url });
+        groups.set(id, group);
+    }
+    return [...groups.values()].filter(group => new Set(group.sources.map((source: Data) => source.invoiceDate)).size > 1);
 }
