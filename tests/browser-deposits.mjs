@@ -35,6 +35,7 @@ try {
     const saving = requester.waitForResponse(response => response.url().endsWith('/command/amend'));
     await form.getByRole('button', { name: 'Save revised draft', exact: true }).click(); assert.equal((await saving).status(), 200);
     const request = (await h.state()).data.request.find(row => row.id === draft.id); assert.equal(request.poDetails.deposit.amountMinor, 1000000);
+    await requester.getByRole('heading', { name: request.title + ' · revision ' + request.revision, exact: true }).waitFor();
     const submitting=requester.waitForResponse(response=>response.url().endsWith('/command/submit'));
     await requester.getByRole('button', { name: 'Submit for approval', exact: true }).click(); assert.equal((await submitting).status(),200);
     await f.cmd('decision', { id: request.id, revision: request.revision, decision: 'approved', reason: 'Independent exact deposit purchase approval' }, f.approver);

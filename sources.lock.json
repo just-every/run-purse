@@ -5680,7 +5680,7 @@
       "executable": false
     },
     "tests/browser-deposits.mjs": {
-      "sha256": "a8bde24174f0750c5a34aa6f8a5220a5255ad04921e7240efdf5147466fa92dd",
+      "sha256": "5391308f6e94bf5dae3efadbb0e71a2408ffde1bd1f95af48ec47fcc88c8704d",
       "executable": false
     },
     "tests/browser-email-intake.mjs": {
