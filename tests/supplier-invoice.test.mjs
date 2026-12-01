@@ -33,6 +33,13 @@ test('Manual supplier bank review binds a known callback and independent sign-of
     t.after(() => h.close());
     const f = await orderSendFixture(h);
     const callbackClerk = await h.member('synthetic-purse-callback@example.test', ['ap-clerk']);
+    const otherEntity = await h.command('entity', {
+        version: 0, legalName: 'Synthetic subsidiary', billTo: '1 Billing Road', shipTo: '2 Receiving Road',
+        prefix: 'SUB', country: 'US', currency: 'USD', active: true,
+    });
+    const scopedEmail = 'synthetic-subsidiary-ap@example.test';
+    const scopedClerk = await h.member(scopedEmail, ['ap-clerk']);
+    await h.command('member', { email: scopedEmail, name: 'Subsidiary AP', grants: [{ role: 'ap-clerk', scope: { entities: [otherEntity.id] } }] });
     const known = { name: 'Known Accounts Contact', email: 'synthetic-known@example.test' };
     const newContact = { name: 'New Accounts Contact', email: 'synthetic-new@example.test' };
     const supplier = await h.command('supplier', { ...f.supplier, phone: '202-555-0148', contacts: [known] });
@@ -110,6 +117,7 @@ test('Manual supplier bank review binds a known callback and independent sign-of
     assert.deepEqual(view.bankChange.contacts, [{ ...known, phone: supplier.phone, index: 0 }]);
     assert.equal(view.masks.bankRouting, undefined);
     assert.equal((await metadata(f.outsider)).bankChange, undefined);
+    assert.equal((await h.send(base, undefined, scopedClerk)).status, 403);
     await assertPaymentHeld();
     const blockedSync = await h.send('/api/purse/pantry/sync', { ...posting, fingerprint: preview.value.plan.fingerprint, confirmed: true, reason: 'Attempt with earlier preview' }, h.owner);
     assert.equal(blockedSync.status, 409);
@@ -118,8 +126,13 @@ test('Manual supplier bank review binds a known callback and independent sign-of
 
     await review('record-callback', '', { contact: 0 }, 401);
     await review('record-callback', f.outsider, { contact: 0 }, 403);
+    await review('record-callback', scopedClerk, { contact: 0 }, 403);
     await review('record-callback', callbackClerk, { contact: 1 }, 409);
     await review('sign-off-bank-change', f.buyer, {}, 409);
+    await h.command('supplier', { ...supplier, phone: '202-555-0171', contacts: [known, newContact] });
+    assert.deepEqual((await metadata(callbackClerk)).bankChange.contacts, []);
+    await review('record-callback', callbackClerk, { contact: 0 }, 409);
+    await h.command('supplier', { ...supplier, contacts: [known, newContact] });
     await review('record-callback', callbackClerk, { contact: 0 });
     assert.equal((await metadata()).bankChange.callback.name, known.name);
     await review('sign-off-bank-change', callbackClerk, {}, 403);
@@ -131,14 +144,20 @@ test('Manual supplier bank review binds a known callback and independent sign-of
     await assertPaymentHeld();
 
     const ordinary = join(h.dir, 'bank-review.rer');
+    const supplement = '/api/purse/protected-archive/';
+    const archiveConsent = { include: 'protected-values-and-matching', passphrase: crypto.randomUUID(), reason: 'Archive bank review', evidence: 'Synthetic archive evidence' };
+    await reauthenticateErasure(h);
+    const exported = await h.send(supplement + 'export', { ...archiveConsent, revision: (await metadata()).revision }, h.owner);
+    assert.equal(exported.status, 200);
     await exportArchive(await createPortability({ db: h.db, buckets: { ORIGINALS: h.originals }, policy: portability }), ordinary, []);
-    const restored = await harness({ protectedKey: bankKey });
+    const restored = await harness({ protectedKey: createHash('sha256').update('synthetic-restored-bank-review').digest('hex') });
     t.after(() => restored.close());
     await importArchive(await createPortability({ db: restored.db, buckets: { ORIGINALS: restored.originals }, policy: portability }), ordinary, []);
     const restoredMeta = await restored.send(base, undefined, restored.owner);
     assert.equal(restoredMeta.value.bankStatus, 'Not restored – re-enter');
     assert.equal(restoredMeta.value.bankChange, undefined);
     assert.match(restoredMeta.value.paymentHold, /account ownership verification is pending/);
+    assert.equal((await restored.send(base, undefined, callbackClerk)).status, 401, 'A session from the source installation cannot read the restored supplier');
     const reviewRows = (await restored.db.prepare('SELECT * FROM p_records').all()).results;
     const restoredSupplier = reviewRows.find(row => row.kind === 'supplier' && row.id === supplier.id);
     const savedSupplier = JSON.parse(restoredSupplier.value);
@@ -146,6 +165,15 @@ test('Manual supplier bank review binds a known callback and independent sign-of
     savedSupplier.bankChange.signoff.actor = savedSupplier.bankChange.callback.actor;
     restoredSupplier.value = JSON.stringify(savedSupplier);
     assert.throws(() => validatePurchasingArchive(reviewRows), /supplier_bank_signoff/);
+    await reauthenticateErasure(restored);
+    const restoredInclude = await restored.send(supplement + 'restore', {
+        ...archiveConsent, revision: (await restored.send(base, undefined, restored.owner)).value.revision, archive: exported.value.archive,
+    }, restored.owner);
+    assert.equal(restoredInclude.status, 200);
+    const restoredReview = (await restored.send(base, undefined, restored.owner)).value;
+    assert.equal(restoredReview.bankStatus, 'Recorded, not verified – not active for payment');
+    assert.deepEqual(restoredReview.bankChange, signedOff, 'The protected include restores the exact previously signed review');
+    assert.match(restoredReview.paymentHold, /account ownership verification is pending/);
 
     const replacement = { bankAccount: '820234567891', bankRouting: '876543219' };
     await store(replacement);

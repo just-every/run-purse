@@ -258,14 +258,12 @@ only a digit-free `protected-input-refused` audit event is committed under the
 current native session and revision fence. Rejected values never enter the
 preparation, proposed-action, draft download or refusal audit.
 
-This boundary does not redact arbitrary source prose or clean historical stored
-context. The native storage/reveal slice below adds recoverable storage and exact masks; installation key rotation and complete default/include archive protection remain SECURITY-001 gaps.
-In particular, current default archives still carry the legacy supplier matching
-root alongside fingerprints. The approved policy in CONTRACT and ACCEPTANCE is
-the target; this bounded guard does not establish archive confidentiality.
+This input guard covers structured agent fields. The owner can run
+`protected-context-cleanup` on historical structured fields. Source prose is
+retained as supplied.
 
 
-## Native protected supplier values (SECURITY-001, partial)
+## Native protected supplier values (SECURITY-001)
 
 `GET /api/purse/supplier-protected/:supplier` returns the current global revision,
 role masks and bank status. Stored bank values say "Recorded, not verified – not active for
@@ -311,19 +309,21 @@ matching encrypted supplement.
 
 `rer setup` provisions managed `PROTECTED_DATA_KEY`; owner deployments supply it
 as a Worker secret. Never put it in arguments, records, R2, archives or logs. An
-absent or mismatched key returns 503 without plaintext fallback. Keep the original
-installation key privately: this slice has no rotation or recovery workflow and
-key loss requires reentry. Default archives exclude the ciphertext table and
-restore returns "Not restored – re-enter". **Legacy matching roots still travel
-in default archives**, and encrypted owner-include archives are unbuilt; do not
-claim complete SECURITY-001 archive confidentiality or clause completion.
+absent or mismatched key returns 503. Use the protected key and archive doors
+below to rotate keys, recover from key loss or restore the encrypted supplement.
+Values omitted from the default archive restore as "Not restored – re-enter".
 
 
 ### Protected supplier web flow
 
 In Suppliers, open an existing supplier and use **Protected tax and bank values**. The current native owner stores TIN/account/routing with a private reason and evidence reference; blank inputs keep the stored fields and account/routing change together. Submitted private inputs clear after each attempt. Storage uses the dedicated protected HTTP door; ordinary supplier saves never receive these values. The panel shows role masks and the recorded/unverified/not-active bank label.
 
-**Request native reauthentication** requests the existing native email challenge. Confirm its link in the same browser, then return to the supplier and reveal one field with a private reason. A request alone or development sign-in grants no reveal proof; local mail remains suppressed. **Hide protected value**, leaving the supplier/workspace, or hiding the document clears the displayed value. Buyers have masks only. These controls preserve current HTTP authorization and revision fences; they do not implement rotation, encrypted owner-include archives, connector-secret lifecycle or complete refusal auditing.
+**Request native reauthentication** requests the existing native email challenge. Confirm its link in the same browser, then return to the supplier and reveal one field with a private reason. A request alone or development sign-in grants no reveal proof; local mail remains suppressed. **Hide protected value**, leaving the supplier/workspace, or hiding the document clears the displayed value. Buyers have masks only.
+
+Authorized staff use **Manual bank change review** on the same panel to
+record the callback and sign off as an independent reviewer. The supplier
+phone number and named contact must already be on file when the owner stores
+the pair.
 
 ## Request again (INTAKE-001 native slice)
 
@@ -372,7 +372,8 @@ ordinary data first; POST `/restore` takes the same private inputs plus `archive
 It validates every supplier and protected field before an atomic restore under
 the destination key. Wrong passphrases change no domain values. Installation
 keys, connector credentials and reveal grants are never included. The default
-archive excludes all protected ciphertext, matching roots and fingerprints.
+archive excludes all protected ciphertext, duplicate-matching roots and
+duplicate-matching fingerprints.
 
 POST `/api/purse/integration-tokens/:id/delete` deletes an active or revoked
 credential and replay authority, preserving purchasing history and audit.
