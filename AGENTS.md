@@ -1,7 +1,8 @@
 # Run it locally
 
 Purse is the authoritative runnable procurement edition. Install the command once
-with `npx -y @runeditrun/rer cli install`. From this checkout root:
+with `npx -y @runeditrun/rer cli install` and put `$HOME/.local/bin` first on
+PATH in the current shell. From this checkout root:
 
 ```sh
 rer install
@@ -18,10 +19,13 @@ Set `RER_NODE_AUTO=0` to disable automatic selection. If selection is disabled
 or acquisition fails, the command reports a repair invocation in this form:
 `npm exec --yes --package=node@VERSION -- node SCRIPT VERB --cwd PROJECT`.
 Help, check, describe, doctor and stop do not select or acquire Node.
+See [checkout setup](RUN-LOCALLY.md#install-from-a-checkout) for the fallback
+when the runtime or package-manager download fails.
 
 After `RER_READY`, `dev` prints `RER_SIGNED_IN EMAIL` and `RER_OPEN URL`.
-Open that URL on this computer: the app opens signed in as the owner and
-finishes first-run setup at `/setup`. Treat the line as a credential.
+Open that URL in a browser on the machine running Purse. It signs in the owner
+and takes them to `/setup` to finish first-run setup. Both the human-readable
+link and `RER_OPEN` carry a credential. Keep dev output private.
 `dev --as PERSONA` starts as a persona or signed out. Local sign-in is one
 click; mail is silently suppressed and no inbox is shown. Until first-run
 completion is stored durably, app routes send the signed-in owner to `/setup`;
@@ -55,18 +59,10 @@ signed in as the owner. Local mail is silently suppressed. Stop `dev` with
 `rer dev --stop` or Ctrl-C, and stop `preview` with
 `rer preview --stop` before build or verification.
 
-```sh
-rer verify
-rer reset --yes
-rer export --output exports/installation.rer
-rer import --input exports/installation.rer --yes
-rer deploy
-rer describe
-```
-
-Reset removes declared local data and settings. Import requires an empty
-destination and explicit confirmation. Read `RUN-LOCALLY.md` for supported
-flags, private state, deployment inputs and remote limitations.
+Use `rer check --profile first-party` for a quick declaration check,
+`rer verify` for full verification and `rer describe` for available commands.
+Read `RUN-LOCALLY.md` for the backup-before-reset sequence, private state and
+the separate deployment procedure.
 
 `pnpm typecheck` and `rer verify` use checkout-local, gitignored
 `.cache/typecheck.tsbuildinfo`; deleting it forces a full check, while
@@ -132,4 +128,6 @@ Lander-Regenerate: node scripts/contract-docs.mjs write IMPORT-001 INVOICE-005 C
 Then run `node scripts/contract-docs.mjs check IMPORT-001 INVOICE-005 COMMENT-001 BUDGET-002 REPORT-002 PUNCHOUT-002 INTAKE-005 REPORT-004 CODING-002 MATCH-002 SUPPLIER-006 RECEIVE-002 SUPPLIER-008 PO-012 PO-006 NOTIFY-001 PO-011 AGENT-010 BASE-AGENT-001 BASE-AGENT-002 BASE-AGENT-003 BASE-AGENT-004 BASE-AGENT-005 BASE-AGENT-006 BASE-AGENT-007 BASE-AGENT-008 BASE-AGENT-009 BASE-AGENT-010 BASE-AGENT-011 BASE-AGENT-012 BASE-AGENT-013 ACCESS-003 BUDGET-001 APPROVAL-003`.
 
 The seed's existing parser updates the named acceptance entry without changing
-other clauses, and generates `docs/CLAIMS.md` and the Status counts. Run the edition source lock command last after source edits.
+other clauses, and generates `docs/CLAIMS.md` and the Status counts. After
+source edits, stage new files so the lock includes them, then run
+`node scripts/edition-authoring/cli.mjs lock` and `pnpm run sources:check`.

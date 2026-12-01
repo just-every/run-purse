@@ -42,15 +42,17 @@ with exit 3 and a message naming the field.
   `rer deploy --site --dry-run` prints the site Worker, custom domains and www
   redirect it would create, with no provider request.
 
-## Install for a real owner
+## Install from a checkout
 
-To install with a real owner mailbox, run the verbs yourself from the runnable
-edition's root: install locked dependencies, prepare its local owner, then start
-development:
+Use these commands from the checkout root. The PATH change applies to the
+current shell and selects the freshly installed RER command even if another
+copy comes first on PATH. Use a reserved example address for a local trial.
 
 ```sh
+npx -y @runeditrun/rer cli install
+export PATH="$HOME/.local/bin:$PATH"
 rer install
-rer setup --owner-email you@example.com
+rer setup --owner-email owner@example.test
 rer dev
 ```
 
@@ -70,6 +72,28 @@ about Node releases, workerd versions and pnpm pins that checkouts running on
 this computer set differently (each distinct pin keeps its own copy), and about
 a checkout on another volume than your home folder, where pnpm cannot clone
 packages from its store.
+
+If the automatic Node or pnpm download fails but your npm registry is
+reachable, run the exact checkout pins through npm and retry in that shell:
+
+```sh
+npm install --prefix "$HOME/.rer/pnpm/manual-10.12.4" --no-save pnpm@10.12.4
+export PATH="$HOME/.local/bin:$HOME/.rer/pnpm/manual-10.12.4/node_modules/.bin:$PATH"
+npm exec --yes --package=node@22.20.0 -- sh
+node --version
+pnpm --version
+rer install
+rer setup --owner-email owner@example.test
+rer dev --detach
+```
+
+Keep that shell for subsequent project commands so they see the same runtime.
+For automation that needs only readiness, consume the structured `rer dev
+--json` output privately and report only the app origin and status. Both forms
+of the signed-in link contain a credential. In a remote workspace, use a
+browser on the same machine for owner entry and confirm first-run setup there.
+To probe the app without signing in, request `/health` at the origin printed by
+`RER_READY`.
 
 Local sign-in is one click through the `RER_OPEN` link. Mail is silently suppressed; no captured-mail viewer is served. `rer demo` opens a disposable populated copy as Purse Demo and leaves owner state unchanged. See DEMO.md.
 
