@@ -1,6 +1,6 @@
 import { supplierLineExposure, hasSupplierGroups, requireGroupable } from './po-supplier-groups';
 import { allocateLineTax } from './po-line-tax';
-import { splitValues } from './intake-fields';
+import { repriceSplitValues } from './intake-fields';
 import { buyerLimits, type BuyerLimit } from './access';
 import { supplier } from './admin';
 import { lapsedSupplierDocuments } from './supplier-documents';
@@ -64,7 +64,8 @@ export function conversionEdits(s: State, a: Actor, request: Data, input: unknow
         const unitMinor = Object.hasOwn(edit, 'unitMinor') ? minor(edit.unitMinor, 'Conversion unit price') : line.unitMinor;
         const q = Object.hasOwn(edit, 'quantity') ? quantity(edit.quantity) : line.q;
         requireThat(q >= (line.carriedAccepted ?? 0) + (line.carriedCancelled ?? 0), 'Conversion cannot remove received or cancelled quantities', 409);
-        return { ...line, ...(Object.hasOwn(edit,'unit')?{unit:text(edit.unit,'Conversion unit of measure',200)}:{}), ...(Object.hasOwn(edit,'partNumber')?{partNumber:text(edit.partNumber,'Conversion SKU',200)}:{}), quantity: q === line.q ? line.quantity : edit.quantity, q, unitMinor, totalMinor: extended(q, unitMinor), ...(line.allocations ? {allocations: splitValues(s,line.allocations,extended(q,unitMinor))} : {}) };
+        const totalMinor = extended(q, unitMinor);
+        return { ...line, ...(Object.hasOwn(edit,'unit')?{unit:text(edit.unit,'Conversion unit of measure',200)}:{}), ...(Object.hasOwn(edit,'partNumber')?{partNumber:text(edit.partNumber,'Conversion SKU',200)}:{}), quantity: q === line.q ? line.quantity : edit.quantity, q, unitMinor, totalMinor, ...(line.allocations ? {allocations: repriceSplitValues(s, line, { totalMinor, q })} : {}) };
     });
     after.lines=after.lines.map((line:Data)=>{
         const id=byId.get(line.id)?.supplier ?? edits.supplier ?? line.supplier ?? request.supplier;
