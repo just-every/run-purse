@@ -3,7 +3,7 @@ import { runtimeBindings, type Bindings } from '../auth.server';
 import { accrualDimensions, accrualReport } from './accrual-report';
 import { accrualExport } from './accrual-exports';
 import { accrualDifferences, accrualJournal, accrualPosting, canPostAccrual, planAccrual, type AccrualPosting } from './accrual-posting';
-import { confirmPantryJournal, loadPantry } from './pantry-client';
+import { confirmPantryJournal, findPantryJournal, loadPantry } from './pantry-client';
 import { pantryFingerprint } from './pantry-plan';
 import { protectedBody } from './protected-controls';
 import { actor, load, readFence, save } from './store';
@@ -43,8 +43,10 @@ accrualApi.post('/api/purse/accrual-report/pantry/:operation', async c => {
     if (prior) requireThat(prior.plan.origin === credential.origin && prior.plan.liability.code === liabilityCode,
         'This period is bound to its saved Pantry book and liability account', 409);
     const plan = prior?.plan ?? await planAccrual(env,initial.state,a,credential,period,liabilityCode);
-    const fingerprint = pantryFingerprint({ plan, session: a.session, generation: credential.generation });
+    const fingerprint = pantryFingerprint({ plan, session: a.session, generation: credential.generation, nonce: credential.nonce });
+    const reference = prior?.reference ?? 'purse-accrual:' + period + ':' + crypto.randomUUID();
     if (operation === 'preview') {
+        if (!prior) await findPantryJournal(env,credential,reference);
         await readFence(env.DB,a,initial.revision);
         return c.json({ plan, fingerprint });
     }
@@ -52,7 +54,7 @@ accrualApi.post('/api/purse/accrual-report/pantry/:operation', async c => {
     requireThat(input.confirmed === true, 'Explicit approval of the exact accrual and reversal required');
     const reason = text(input.reason, 'Posting approval reason');
     requireThat(input.fingerprint === fingerprint, 'Review the current exact accrual preview before posting', 409);
-    const posting: AccrualPosting = prior ?? { plan, reference: 'purse-accrual:' + period + ':' + crypto.randomUUID(), approvedBy: a.id, reason };
+    const posting: AccrualPosting = prior ?? { plan, reference, approvedBy: a.id, reason };
     const evidence = { entity: plan.entity, period, currency: plan.currency, amountMinor: plan.amountMinor, approvedBy: posting.approvedBy, reason: posting.reason };
     const persist = async (snapshot: Awaited<ReturnType<typeof load>>, value: AccrualPosting, action: string, detail: Data) => {
         const before = structuredClone(snapshot.state);
@@ -88,6 +90,10 @@ accrualApi.post('/api/purse/accrual-report/pantry/:operation', async c => {
             { reference: journal.reference, date: journal.date, externalId, lines: journal.lines });
         return updated;
     };
-    await advance(false);
+    const journal = await advance(false);
+    if (prior?.journalId && !journal.reversalId) {
+        const externalId = await confirmPantryJournal(env,credential,accrualJournal(journal,false));
+        requireThat(externalId === journal.journalId, 'Pantry returned a different journal identity', 409);
+    }
     return c.json({ posting: await advance(true) });
 });

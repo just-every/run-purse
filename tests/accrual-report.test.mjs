@@ -125,12 +125,17 @@ test('Explicit Pantry accrual retry confirms one dated journal and reversal with
     const f = await accrualFixture(peer.options);
     t.after(() => f.close());
     const { h, cmd } = f;
-    const role = await cmd('access-role', { name: 'Controller', permissions: ['accrual.post','report.read','po.read','invoice.read'] });
+    const permissions = ['accrual.post','report.read','po.read','invoice.read'];
+    const role = await cmd('access-role', { name: 'Controller', permissions });
     const controller = await h.member(accrualMail(4760), [role.id]);
     const scoped = await h.member(accrualMail(4761), [role.id]);
+    const adminRole = await cmd('access-role', { name:'Custom admin', permissions:['access.manage', ...permissions.slice(1)] });
+    const admin = await h.member(accrualMail(4762), [adminRole.id]);
+    await cmd('access-role', { id:adminRole.id, name:adminRole.name, permissions:['access.manage', ...permissions] }, admin, 403);
+    await cmd('access-role', { id:role.id, name:role.name, permissions, scope:{departments:['Operations']} }, admin, 403);
     await cmd('member', { email: accrualMail(4761), name: 'Department controller', active: true, grants: [{role:role.id,scope:{departments:['Operations']}}] });
-    const connection = await h.send('/api/purse/pantry/connection', { origin, currency:'USD', confirmed:true, generation:0, token:'synthetic-pantry-fixture' }, h.owner);
-    assert.equal(connection.status, 200);
+    const connection = { origin, currency:'USD', confirmed:true, generation:0, token:'synthetic-pantry-fixture' };
+    assert.equal((await h.send('/api/purse/pantry/connection', connection, h.owner)).status, 200);
     const posting = async (operation, input, cookie = controller, status = 200) => {
         const result = await h.send('/api/purse/accrual-report/pantry/' + operation, input, cookie);
         assert.equal(result.status, status, JSON.stringify(result.value));
@@ -138,6 +143,8 @@ test('Explicit Pantry accrual retry confirms one dated journal and reversal with
     };
     const cutoff = '2026-06-30', selection = { cutoff, liabilityAccount:'2200' };
     await posting('preview', selection, '', 401);
+    await posting('post', selection, '', 401);
+    await posting('post', selection, admin, 403);
     await posting('preview', selection, f.people.finance, 403);
     await posting('post', selection, scoped, 403);
     assert.equal(peer.calls, 0);
@@ -152,6 +159,10 @@ test('Explicit Pantry accrual retry confirms one dated journal and reversal with
     const stale = await posting('preview',selection);
     await f.receive(f.order,'1',cutoff);
     await posting('post',{ ...selection, fingerprint:stale.fingerprint, confirmed:true, reason:'Old total' },controller,409);
+    const oldConnection = await posting('preview',selection);
+    assert.equal((await h.send('/api/purse/pantry/connection/delete', {}, h.owner)).status, 200);
+    assert.equal((await h.send('/api/purse/pantry/connection', connection, h.owner)).status, 200);
+    await posting('post',{ ...selection, fingerprint:oldConnection.fingerprint, confirmed:true, reason:'Old connection' },controller,409);
     const { plan, fingerprint } = await posting('preview',{ ...selection, department:'Research' });
     assert.equal(plan.amountMinor,85001,'Review includes the full native USD period');
     assert.deepEqual([plan.period,plan.reversalDate,plan.currency],['2026-06-30','2026-07-01','USD']);
@@ -163,6 +174,7 @@ test('Explicit Pantry accrual retry confirms one dated journal and reversal with
     assert.equal((await f.report(cutoff,h.owner)).pantryPosting,undefined,'Preview saves no posting');
 
     peer.journalResource(false);
+    await posting('preview',selection,controller,409);
     await posting('post',approved,controller,409);
     assert.equal((await f.report(cutoff,controller)).pantryPosting,undefined,'A peer without journals leaves the period available for review');
     peer.journalResource(true);
@@ -179,6 +191,14 @@ test('Explicit Pantry accrual retry confirms one dated journal and reversal with
     saved = (await f.report(cutoff,controller)).pantryPosting;
     assert.equal(saved.journalId,'journal-1');
     assert.equal(saved.reversalId,undefined);
+    const firstJournal = entries.get(saved.reference);
+    entries.delete(saved.reference);
+    const missingJournal = await posting('post',approved,controller,409);
+    assert.match(missingJournal.error,/confirmed journal is missing/i);
+    assert.equal(writes.length,2,'Recovery does not write against a ledger missing the confirmed journal');
+    entries.set(saved.reference,{ ...firstJournal, id:'different-book-journal' });
+    await posting('post',approved,controller,409);
+    entries.set(saved.reference,firstJournal);
     const done = (await posting('post',approved)).posting;
     assert.equal(done.reversalId,'journal-2');
     assert.deepEqual((await posting('post',approved)).posting,done);
@@ -187,7 +207,7 @@ test('Explicit Pantry accrual retry confirms one dated journal and reversal with
     const finalReport = await f.report(cutoff,controller,{department:'Research'});
     assert.deepEqual(finalReport.pantryPosting.differences.map(line=>[line.coding.glAccount,line.amountMinor]),[['6100',10000]]);
 
-    const [journal,reversal] = [...entries.values()];
+    const journal = entries.get(done.reference), reversal = entries.get(done.reference + ':reversal');
     assert.deepEqual([journal.entry_date,reversal.entry_date],[cutoff,'2026-07-01']);
     const amounts = entry => entry.lines.map(line => [line.account_id,line.debit_cents,line.credit_cents,line.memo]);
     assert.deepEqual(amounts(journal),[['asset',25001,0,'Operations · Denver · General'],['expense',60000,0,'Operations · Denver · General'],['liability',0,85001,'Accrued liabilities']]);
@@ -212,4 +232,19 @@ test('Explicit Pantry accrual retry confirms one dated journal and reversal with
     }
     const archiveRows = (await h.db.prepare('SELECT * FROM p_records').all()).results;
     assert.equal(validatePurchasingArchive(archiveRows),true,'Retained posting identities survive same-release archive validation');
+    const archive = join(h.dir,'pantry-accrual.rer');
+    await exportArchive(await createPortability({db:h.db,buckets:{ORIGINALS:h.originals},policy:portability}),archive,[]);
+    const restored = await harness({worker:'tests/accrual-worker.ts',clock:'2026-06-30T12:00:00.000Z',...peer.options});
+    t.after(() => restored.close());
+    await importArchive(await createPortability({db:restored.db,buckets:{ORIGINALS:restored.originals},policy:portability}),archive,[]);
+    const restoredReport = await restored.send('/api/purse/accrual-report/view?cutoff='+cutoff,undefined,restored.owner);
+    assert.equal(restoredReport.status,200);
+    const { differences, ...restoredPosting } = restoredReport.value.pantryPosting;
+    assert.deepEqual(restoredPosting,done);
+    assert.deepEqual(differences,finalReport.pantryPosting.differences);
+    const restoredAudit = await restored.send('/api/purse/audit?subject='+cutoff,undefined,restored.owner);
+    assert.deepEqual(restoredAudit.value.events.filter(event=>event.action.startsWith('accrual-')),audit);
+    const restoredPreview = '/api/purse/accrual-report/pantry/preview';
+    assert.equal((await restored.send(restoredPreview,selection,controller)).status,401,'The old approver session cannot survive restore');
+    assert.equal((await restored.send(restoredPreview,selection,restored.owner)).status,409,'The archive excludes the Pantry credential');
 });

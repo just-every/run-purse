@@ -1047,15 +1047,16 @@ restored identities or supplier links authority.
 In **Reports → Received not billed**, open **Post month-end accrual to Pantry**.
 The door requires current company-wide `accrual.post`, `report.read`,
 `po.read` and `invoice.read` permissions. The native owner has these by
-default and can grant them through a custom role. Connect the USD Pantry book
-in Settings first. Use the exact active Pantry liability account code and
-match Purse's expense or asset GL codes to active Pantry account codes.
+default. Only the native owner can manage custom roles with `accrual.post`.
+Connect the USD Pantry book in Settings. Use the exact active Pantry liability
+account code and match Purse's expense or asset GL codes to active Pantry codes.
 
 `POST /api/purse/accrual-report/pantry/preview` takes
 `{cutoff,liabilityAccount}` and returns a read-only balanced plan and
-session-bound fingerprint. The cutoff must be a calendar month end that has
-arrived in the company timezone. The plan covers the full native USD entity
-and displays the month-end journal and first-of-next-month reversal.
+fingerprint bound to the current session and Pantry credential. The cutoff
+must be a calendar month end that has arrived in the company timezone.
+An initial preview checks journal lookup in Pantry. The plan covers the full
+native USD entity and displays the journal and first-of-next-month reversal.
 `POST /api/purse/accrual-report/pantry/post` takes the same input plus
 `{fingerprint,confirmed:true,reason}`. A changed amount or account mapping
 before confirmation requires a new review.
@@ -1067,8 +1068,10 @@ journal with its date and lines. Writes use that identifier as the
 `Idempotency-Key`. The base journal and reversal each have their own stable
 reference and exact readback check. After an interruption, submit the same
 review to reconcile accepted entries and complete any outstanding reversal.
-The saved plan and AUDIT-001 entries retain both ledger identities. Later
-changes appear by coding for reconciliation. A compatible Pantry journal
+Recovery checks that a previously confirmed journal still matches in Pantry
+before continuing an unfinished reversal. The saved plan and AUDIT-001 entries
+retain both ledger identities in same-release archives. Later changes appear
+by coding for reconciliation. A compatible Pantry journal
 deployment still needs native cross-product qualification.
 
 

@@ -92,7 +92,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "1ee735160ce8cf399970bdd5b4a34aacd0c430cfa606d833c271bffa230a67df",
+      "sha256": "6c44e88ae879b320548e256f97ce0c47e1dbf3487e3d7cf52ac70d36f2aba905",
       "executable": false
     },
     "agent-surface.json": {
@@ -108,7 +108,7 @@
       "executable": false
     },
     "API.md": {
-      "sha256": "ce5a1eb44ad5f527358211cd1837a2025cee79a9b2346a961dd7a8f00bc45686",
+      "sha256": "7870fc2c354e986be048fbc9501045c7b50dc7fce6138243ec19e361d12db22c",
       "executable": false
     },
     "base-copies.json": {
@@ -124,7 +124,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "582467715eafc24f756cc1301a4556efd87e8c9bcb0dd07f5a8fcc2800f60233",
+      "sha256": "84603a948be5eb2aa4c0220f7cc830c3cb7849ea09ff650fa4d5be8f43ec84e0",
       "executable": false
     },
     "DEMO.md": {
@@ -3488,7 +3488,7 @@
       "executable": false
     },
     "src/purse/access-admin.ts": {
-      "sha256": "a70867cb247ff9637d2b8b491e1faab542ae3562fbc0771a313dde7c807b23b6",
+      "sha256": "2cec1dc9c2eed6c4dbb0844ab34c33423d06928b83af320f554bcfc159010778",
       "executable": false
     },
     "src/purse/access-agreement-sources.ts": {
@@ -3524,7 +3524,7 @@
       "executable": false
     },
     "src/purse/accrual-api.ts": {
-      "sha256": "7721f1039c22f3ee8293a53c6e3c6dc2f842dd38410ab450fdafd66bd1421cfa",
+      "sha256": "f74eacc32e5b78004bd6a8b1eef50700ae2f945535077831269013c060900555",
       "executable": false
     },
     "src/purse/accrual-exports.ts": {
@@ -4076,7 +4076,7 @@
       "executable": false
     },
     "src/purse/pantry-client.ts": {
-      "sha256": "cc2ae2da020e7a0fce79523e59d05acc7bab420fa5d89437d7ecdca48839e21c",
+      "sha256": "e7bdf9f42e77d96351a8ee6f5f129eb33605d356cf6b0d43624db90bc5f49548",
       "executable": false
     },
     "src/purse/pantry-key-rotation.ts": {
@@ -5340,7 +5340,7 @@
       "executable": false
     },
     "tests/accrual-report.test.mjs": {
-      "sha256": "d1c8712a2019223e08de87b1b6043a79fa511646f76b571d6c23fbf094571fdb",
+      "sha256": "fb36aecbc1cc65336a0531da891c8e915fcefa4a3e23aa046f04ce7d1bb80cbc",
       "executable": false
     },
     "tests/accrual-worker.ts": {

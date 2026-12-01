@@ -129,23 +129,27 @@ export type PantryJournal = {
 
 const decimalMinor = (minor: number) => (minor - minor % 100) / 100 + '.' + String(minor % 100).padStart(2, '0');
 
+export async function findPantryJournal(env: Bindings, credential: PantryCredential, reference: string): Promise<Data | undefined> {
+    let result;
+    try {
+        result = await pantryCall(env, credential, '/journals?externalId=' + encodeURIComponent(reference));
+    } catch (error) {
+        if (error instanceof Fault && error.status === 404) throw new Fault(409, 'This Pantry connection does not expose journal integration');
+        throw error;
+    }
+    requireThat(Array.isArray(result.journals) && result.journals.length <= 1 && !result.nextCursor,
+        'Pantry journal reference could not be reconciled', 502);
+    if (!result.journals.length) return undefined;
+    const [entry] = result.journals;
+    requireThat(entry?.external_ref === reference, 'Pantry returned a different journal reference', 502);
+    return entry;
+}
+
 export async function confirmPantryJournal(env: Bindings, credential: PantryCredential, journal: PantryJournal,
-    beforeWrite: () => Promise<void>): Promise<string> {
-    const path = '/journals?externalId=' + encodeURIComponent(journal.reference);
-    const read = async () => {
-        let result;
-        try {
-            result = await pantryCall(env, credential, path);
-        } catch (error) {
-            if (error instanceof Fault && error.status === 404) throw new Fault(409, 'This Pantry connection does not expose journal integration');
-            throw error;
-        }
-        requireThat(Array.isArray(result.journals) && result.journals.length <= 1 && !result.nextCursor,
-            'Pantry journal reference could not be reconciled', 502);
-        return result.journals[0];
-    };
-    let entry = await read();
+    beforeWrite?: () => Promise<void>): Promise<string> {
+    let entry = await findPantryJournal(env, credential, journal.reference);
     if (!entry) {
+        requireThat(beforeWrite, 'The confirmed journal is missing in Pantry; reconcile it before posting the reversal', 409);
         await beforeWrite();
         await pantryCall(env, credential, '/journals', { key: journal.reference, body: {
             externalId: journal.reference, reference: journal.reference, date: journal.date, post: true,
@@ -153,13 +157,13 @@ export async function confirmPantryJournal(env: Bindings, credential: PantryCred
             lines: journal.lines.map(line => ({ accountId: line.accountId, memo: line.memo,
                 debit: decimalMinor(line.debitMinor), credit: decimalMinor(line.creditMinor) })),
         } });
-        entry = await read();
+        entry = await findPantryJournal(env, credential, journal.reference);
     }
     const expected = journal.lines.map(line => JSON.stringify([line.accountId, line.debitMinor, line.creditMinor, line.memo])).sort();
     const actual = Array.isArray(entry?.lines) ? entry.lines.map((line: Data) =>
         JSON.stringify([line.account_id, line.debit_cents, line.credit_cents, line.memo])).sort() : null;
-    requireThat(typeof entry?.id === 'string' && entry.id.length > 0 && entry.external_ref === journal.reference
-        && entry.reference === journal.reference && entry.entry_date === journal.date && entry.status === 'posted'
+    requireThat(typeof entry?.id === 'string' && entry.id.length > 0 && entry.reference === journal.reference
+        && entry.entry_date === journal.date && entry.status === 'posted'
         && JSON.stringify(actual) === JSON.stringify(expected),
         'Pantry journal readback differs from the reviewed entry; reconcile in Pantry before retrying', 502);
     return entry.id;

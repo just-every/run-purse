@@ -80,6 +80,8 @@ export function accessAdministration(s: State, a: Actor, op: string, b: Data): D
         requireThat((b.active !== false && before?.active !== false) || a.owner, 'Current native owner required to revoke or reactivate a role', 403);
         const limits = b.limits === undefined ? before?.limits : limitInput(b.limits);
         const after = { name, permissions: [...new Set(b.permissions)], scope, active: b.active !== false, ...(limits === undefined ? {} : { limits }) };
+        requireThat(a.owner || (!before?.permissions.includes('accrual.post') && !after.permissions.includes('accrual.post')),
+            'Current native owner required to manage accrual posting roles', 403);
         requireThat(b.limits === undefined || after.permissions.includes('po.convert'), 'Only a conversion role carries buyer limits');
         if (before) requirePermission(s, a, 'access.manage', before);
         requirePermission(s, a, 'access.manage', after);
