@@ -28,15 +28,19 @@ try {
         const supplier = await h.command('supplier', { name: 'Hartwell Supply', status: 'preferred', reason: 'Fixture supplier', contacts: [{ name: 'Sales', email: 'sales@example.test' }] }, buyer);
         await h.command('policy', { name: 'Facilities budget', currency: 'USD', category: '*', project: '*', approver: 'approver@example.test', limitMinor: 1000000, budgetMinor: 5000000 });
         const partNumber = '036000291452';
+        const firstOrderBracketCode = '042100005264';
         const catalogue = await h.command('catalogue', { supplier: supplier.id, currency: 'USD', description: 'Shelving units', category: 'Equipment', project: 'Fitout', unitMinor: 2400, approved: true, partNumber }, buyer);
         for (const width of [1440, 390]) {
             // Exercise the frozen catalogue part number and the supplier part number on a free-entry line.
             const shelving = width === 1440 ? { catalogue: catalogue.id } : { description: 'Shelving units', unitMinor: 2400, category: 'Equipment', partNumber };
+            const bracketCode = width === 1440 ? firstOrderBracketCode : '123456789012';
+            const secondShelvingLine = width === 1440 ? [{ description: 'Shelving for aisle 2', quantity: '1', unitMinor: 2400, category: 'Equipment', project: 'Fitout', partNumber }] : [];
             const request = await h.command('request', {
                 title: 'Dock delivery ' + width, supplier: supplier.id, currency: 'USD', needDate: '2026-12-07',
                 location: 'Columbus', costCentre: 'Facilities', terms: 'Net 30', lines: [
-                    { description: 'Shelf brackets', quantity: '4', unitMinor: 1000, category: 'Equipment', project: 'Fitout', partNumber: '042100005264' },
+                    { description: 'Shelf brackets', quantity: '4', unitMinor: 1000, category: 'Equipment', project: 'Fitout', partNumber: bracketCode },
                     { ...shelving, quantity: '12', project: 'Fitout' },
+                    ...secondShelvingLine,
                 ],
             }, requester);
             await h.command('submit', { id: request.id, revision: 1 }, requester);
@@ -63,7 +67,8 @@ try {
                 };
                 const [brackets, line] = order.lines;
                 const barcode = width === 1440 ? '00' + partNumber : partNumber;
-                const unmatched = '012345678905';
+                // A code on another PO is still unmatched here.
+                const unmatched = width === 1440 ? '012345678905' : firstOrderBracketCode;
                 await scan(unmatched);
                 await panel.getByRole('alert').filter({ hasText: 'No outstanding goods line on this PO matches the barcode.' }).waitFor();
                 assert.equal(await confirm.count(), 0);
@@ -79,6 +84,11 @@ try {
 
                 await scan(barcode);
                 const matchingLine = panel.getByLabel('Matching PO line', { exact: true });
+                if (width === 1440) {
+                    assert.equal(await matchingLine.inputValue(), '', 'Multiple matching lines need an explicit choice');
+                    assert.deepEqual(await matchingLine.locator('option').allTextContents(), ['Choose…', 'Shelving units · 12 outstanding', 'Shelving for aisle 2 · 1 outstanding']);
+                    await matchingLine.selectOption(line.id);
+                }
                 assert.equal(await matchingLine.inputValue(), line.id);
                 assert.equal(await matchingLine.locator('option:checked').textContent(), 'Shelving units · 12 outstanding');
                 assert.deepEqual((await state()).receipts, [], 'Scanning a match awaits confirmation');
@@ -99,7 +109,7 @@ try {
                 assert.equal(saved.po.positions.find(row => row.line === brackets.id).outstanding, 4000);
 
                 await scan(barcode);
-                assert.equal(await matchingLine.locator('option:checked').textContent(), 'Shelving units · 2 outstanding');
+                assert.ok((await matchingLine.locator('option').allTextContents()).includes('Shelving units · 2 outstanding'));
                 await h.command('receipt', { ...command, quantity: '1' }, receiver, 409);
                 await h.command('receipt', { ...command, receiptVersion: saved.po.receiptVersion, quantity: '3' }, receiver, 409);
                 assert.deepEqual((await state()).receipts, saved.receipts);

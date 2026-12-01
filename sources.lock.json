@@ -5504,7 +5504,7 @@
       "executable": false
     },
     "tests/browser-barcode-receiving.mjs": {
-      "sha256": "522686217034d8fe4ab0f4cd066a54411fbe6471701e8587be89ec8ab6f3fd45",
+      "sha256": "18f7cb0025f147a4427d33f14ddc05392b851efbd1a179d7653e22457fb2cd09",
       "executable": false
     },
     "tests/browser-blanket-kinds.mjs": {
