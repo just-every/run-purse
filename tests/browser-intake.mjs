@@ -13,6 +13,7 @@ import {harness} from './purse-harness.mjs';
 import {nativeWebContext} from './native-web-fixture.mjs';
 import {createEmailIntakeEdge} from './email-intake-fixture.mjs';
 import {guidedIntakeJourney} from './browser-guided-intake.mjs';
+import {splitCodingJourney} from './browser-split-coding.mjs';
 
 const selected=process.argv.find(arg=>arg.startsWith('--width='));
 const widths=selected?[Number(selected.slice(8))]:[1440,390];
@@ -22,6 +23,13 @@ const browser=await chromium.launch({headless:true,args:['--use-mock-keychain','
 try {
  for(const width of widths) {
   if(process.argv.includes('--journey=approval-pools')) {await approvalPoolsJourney({browser,bundle:bundle.outputFiles[0].text,width,evidence});continue;}
+  if(!process.argv.some(arg=>arg.startsWith('--journey='))||process.argv.includes('--journey=split-coding')) {
+   const h=await harness(),contexts=[];
+   const context=async(cookie,size)=>{const value=await nativeWebContext(browser,h,size,bundle.outputFiles[0].text,cookie);contexts.push(value);return value;};
+   try {await splitCodingJourney({h,context,width,evidence});}
+   finally {for(const value of contexts)await value.close();await h.close();}
+   if(process.argv.includes('--journey=split-coding'))continue;
+  }
   const edge=await createEmailIntakeEdge(),h=await harness({mailRequest:edge.mailRequest}),contexts=[];let restored;
   try {
    const context=async(cookie,size)=>{const value=await nativeWebContext(browser,h,size,bundle.outputFiles[0].text,cookie);contexts.push(value);return value;};

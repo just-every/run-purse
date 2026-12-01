@@ -1,5 +1,6 @@
 import { supplier } from './admin';
 import { requests } from './requests';
+import { repriceSplitValues } from './intake-fields';
 import { all, audit, get, put, requireThat, text, date, uid, type Actor, type Data, type State } from './types';
 import { allowed, requirePermission } from './access';
 
@@ -45,7 +46,11 @@ export function rfq(s: State, a: Actor, op: string, b: Data): Data | undefined {
     const reason = text(b.reason, 'Award reason');
     const updated = requests(s, a, 'amend', { ...current, id: current.id, revision: current.revision, supplier: winner.supplier, currency: winner.currency,
         freightMinor: winner.freightMinor, taxMinor: winner.taxMinor, terms: `Lead time: ${winner.leadTime}\nValidity: ${winner.validity}${winner.conditions ? '\n' + winner.conditions : ''}`,
-        lines: current.lines.map((l: Data) => { const offered = winner.lines.find((x: Data) => x.sourceLine === l.id); requireThat(offered, 'Winning response does not cover this request line'); return { ...l, catalogue: null, unitMinor: offered.unitMinor, lineTaxMinor: null }; }), reason })!;
+        lines: current.lines.map((line: Data) => {
+            const offered = winner.lines.find((item: Data) => item.sourceLine === line.id);
+            requireThat(offered, 'Winning response does not cover this request line');
+            return { ...line, catalogue: null, unitMinor: offered.unitMinor, lineTaxMinor: null, allocations: repriceSplitValues(s, line, offered) };
+        }), reason })!;
     const firstQuote=get(s,'quote',first.quote),winnerQuote=get(s,'quote',winner.quote);
     const award = { id:uid(), request:current.id, revision:updated.revision, firstQuote:firstQuote.id, awardedQuote:winnerQuote.id,
         supplier:winner.supplier, currency:winner.currency, reason, actor:a.id, at:new Date().toISOString(), rfq:invitation.id,

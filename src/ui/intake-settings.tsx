@@ -1,8 +1,10 @@
 import { ReviewConfiguration } from './request-reviews';
 import { useState } from 'react';
 import { activeChoices } from '../purse/custom-fields';
-import { intakeDefaultSources, type IntakeDefaultSource, type IntakeFieldDefault } from '../purse/intake-fields';
-import { Form, Field, type D } from './shared';
+import { intakeDefaultSources, splitBalanceText, splitCalculation, splitMethod, type IntakeDefaultSource, type IntakeFieldDefault, type SplitMethod } from '../purse/intake-fields';
+import { moneyInput } from '../purse/money';
+import { extended, qty, quantity } from '../purse/types';
+import { amountText, Form, Field, money, type D } from './shared';
 
 const sourceNames = { department: 'Department', supplier: 'Supplier', catalogue: 'Catalogue item' };
 type DefaultOptions = Record<IntakeDefaultSource, {value:string;label:string}[]>;
@@ -46,12 +48,65 @@ function Definitions({label,value,change,choices}:{label:string;value:D[];change
         {choices&&<FieldDefaults field={field} choices={choices} change={rules=>edit(index,'defaults',rules)}/>}
     </div>)}<button type="button" onClick={()=>change([...value,{id:'',label:'',type:'text',required:false,active:true,options:[]}])}>Add {label.toLowerCase()}</button></fieldset>;
 }
-export function SplitEditor({value,change,business}:{value:D[];change:(value:D[])=>void;business:D}) {
-    return <fieldset className="wide"><legend>Cost split</legend>{value.map((part,index)=><div className="line" key={index}>
-        {['costCentre','project'].map(key=><label key={key}>{key==='costCentre'?'Split cost centre':'Split project'}<select aria-label={key==='costCentre'?'Split cost centre':'Split project'} required value={part[key]} onChange={e=>change(value.map((v,i)=>i===index?{...v,[key]:e.target.value}:v))}><option value="">Choose…</option>{business[key==='costCentre'?'costCentres':'projects'].map((v:string)=><option key={v}>{v}</option>)}</select></label>)}
-        <label>Share percent<input type="number" min="0.01" max="100" step="0.01" required value={part.basisPoints/100} onChange={e=>change(value.map((v,i)=>i===index?{...v,basisPoints:Math.round(Number(e.target.value)*100)}:v))}/></label>
-        <button type="button" onClick={()=>change(value.filter((_,i)=>i!==index))}>Remove share</button>
-    </div>)}<button type="button" onClick={()=>change([...value,{costCentre:'',project:'',basisPoints:10000}])}>Add split share</button></fieldset>;
+const splitLabels = { percentage: 'Percentage', amount: 'Amount', quantity: 'Quantity', equal: 'Equally' };
+const shareInputs = { percentage: 'basisPoints', amount: 'amount', quantity: 'quantity' } as const;
+
+export function SplitEditor({ value, change, business, line, currency }: {
+    value: D[]; change: (value: D[]) => void; business: D; line?: D; currency?: string;
+}) {
+    const method = value.length ? splitMethod(value[0]) : 'percentage';
+    const formatAmount = (minor: number) => currency ? money(minor, currency) : amountText(minor);
+    let amounts: number[] = [], balance = '';
+    if (value.length) {
+        try {
+            const q = line && quantity(line.quantity);
+            const total = line && moneyInput(line, 'unitAmount', 'unitMinor', 'Unit price');
+            const totals = q !== undefined && total !== undefined ? { q, totalMinor: extended(q, total) } : undefined;
+            const split = splitCalculation(value, method, totals, true);
+            amounts = split.amounts;
+            balance = splitBalanceText(method, split.remaining, formatAmount);
+            if (amounts.length && method === 'quantity') {
+                balance += ' · ' + splitBalanceText('amount', 0, formatAmount);
+            }
+            if (amounts.length && method === 'equal') {
+                balance = splitBalanceText('amount', 0, formatAmount);
+            }
+        } catch (error) {
+            balance = (error as Error).message;
+        }
+    }
+    const edit = (index: number, part: D) => change(value.map((current, i) => i === index ? part : current));
+    const resetShare = ({ costCentre, project, location, glAccount }: D, next: SplitMethod, first = false) => ({
+        costCentre, project,
+        ...(location === undefined ? {} : { location }),
+        ...(glAccount === undefined ? {} : { glAccount }),
+        ...(next === 'percentage' ? { basisPoints: first ? 10000 : 0 } : { method: next }),
+    });
+    const editShare = (index: number, part: D, input: string) => {
+        if (method === 'equal') return;
+        const key = shareInputs[method];
+        edit(index, { ...resetShare(part, method), [key]: method === 'percentage' ? Math.round(Number(input) * 100) : input });
+    };
+    return <fieldset className="wide"><legend>Cost split</legend>
+        {line && value.length > 0 && <label>Split by<select aria-label="Split by" value={method} onChange={e => change(value.map((part, index) => resetShare(part, e.target.value as SplitMethod, index === 0)))}>
+            {Object.entries(splitLabels).map(([mode, label]) => <option key={mode} value={mode}>{label}</option>)}
+        </select></label>}
+        {value.map((part, index) => <div className="line" key={index}>
+            {['costCentre', 'project'].map(key => <label key={key}>{key === 'costCentre' ? 'Split cost centre' : 'Split project'}
+                <select aria-label={key === 'costCentre' ? 'Split cost centre' : 'Split project'} required value={part[key]} onChange={e => edit(index, { ...part, [key]: e.target.value })}>
+                    <option value="">Choose…</option>
+                    {business[key === 'costCentre' ? 'costCentres' : 'projects'].map((v: string) => <option key={v}>{v}</option>)}
+                </select>
+            </label>)}
+            {method === 'percentage' && <label>Share percent<input type="number" min="0.01" max="100" step="0.01" required value={part.basisPoints ? part.basisPoints / 100 : ''} onChange={e => editShare(index, part, e.target.value)}/></label>}
+            {method === 'amount' && <label>Share amount<input inputMode="decimal" required value={part.amount ?? amountText(part.amountMinor)} onChange={e => editShare(index, part, e.target.value)}/></label>}
+            {method === 'quantity' && <label>Share quantity<input inputMode="decimal" required value={part.quantity ?? (part.quantityMilli ? qty(part.quantityMilli) : '')} onChange={e => editShare(index, part, e.target.value)}/></label>}
+            {amounts.length > 0 && <p>Allocated {formatAmount(amounts[index])}</p>}
+            <button type="button" onClick={() => change(value.filter((_, i) => i !== index))}>Remove share</button>
+        </div>)}
+        {value.length > 0 && <p role="status">{balance}</p>}
+        <button type="button" disabled={value.length >= 20} onClick={() => change([...value, resetShare({ costCentre: '', project: '' }, method, value.length === 0)])}>Add split share</button>
+    </fieldset>;
 }
 export function IntakeSettings({data,mutate}:{data:D;mutate:(op:string,b:D)=>Promise<any>}) {
     const [reviews,setReviews]=useState<D[]>([]),[selected,setSelected]=useState<D>({}),[questions,setQuestions]=useState<D[]>([]),[header,setHeader]=useState<D[]>([]),[line,setLine]=useState<D[]>([]),[split,setSplit]=useState<D[]>([]),[serial,setSerial]=useState(0);

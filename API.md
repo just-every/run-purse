@@ -586,14 +586,34 @@ non-PO and allocation fields and incumbent imports remain unqualified under
 CODING-002. This native path makes no provider or payment claim.
 
 Defaults set configured `currency`, `location`, `costCentre`, `project`,
-`category` and optional `allocations:[{costCentre,project,basisPoints}]`.
-Line shares sum to 10,000 basis points. Amounts are calculated from each net
-line total with largest-remainder cent allocation, including current-price
-copies and permitted buyer conversion edits. Every split department/project
-must fit the current complete authority grant; policies must cover every split
-project. Splits do not duplicate the request's existing policy reservation.
-Full CODING-001 accounting/budget distribution and CODING-002 reporting/provider
-mapping retain their separate contract obligations.
+`category` and optional percentage `allocations:[{costCentre,project,basisPoints}]`.
+
+Each request line can set its own `allocations`. Every allocation has
+`costCentre` and `project`, with optional `location` and `glAccount`. Use one
+method for the entire line.
+
+- Percentage (`method:"percentage"` or omitted) takes `basisPoints` totaling
+  10,000. Existing percentage allocations round down and place spare cents on
+  the first share.
+- Amount (`method:"amount"`) takes either decimal currency text in `amount` or
+  integer `amountMinor` on each share. The amounts must sum to the net line total.
+- Quantity (`method:"quantity"`) takes either a positive decimal string with
+  up to three decimal places in `quantity` or integer thousandths in
+  `quantityMilli`. The quantities must sum to the line quantity.
+- Equal (`method:"equal"`) needs only the coding on each share.
+
+Quantity and equal splits calculate amounts half-up and apply the difference
+to the first share. On very small amounts, any cents that would take the
+first share below zero are removed from the following shares in order. A
+mismatched total returns HTTP 400 with the difference and leaves existing
+requests and budget reservations intact. Saved allocations contain exact
+`amountMinor` values. Each dated budget reserves its own share through the
+existing approval policy. Every split coding must fit the current authority
+grant. Copies at current catalog prices, permitted buyer conversion edits and
+reviewed supplier price or quantity changes recalculate the shares. Saved
+amounts keep their proportions where the total changes. If every saved amount
+is zero, the new total is split equally. CODING-001 and CODING-002 retain
+their broader approval, accounting and reporting obligations.
 
 `intake-draft` takes `{id?,version?,fields,proposal?,emailIntake?,emailIntakeVersion?}`.
 It saves arbitrary incomplete answers and lines, up to 100 kB and 100 lines,

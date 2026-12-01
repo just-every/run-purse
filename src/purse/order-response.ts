@@ -6,6 +6,7 @@ import { allowed, date, extended, get, qty, quantity, requirePermission, require
 import { load, save } from './store';
 import { moneyInput } from './money';
 import { requests } from './requests';
+import { repriceSplitValues } from './intake-fields';
 import { insertOrderSendRecord, liveOrderLink, orderSendSummary } from './order-send';
 
 /** The capability's creator must still hold current native purchasing authority. */
@@ -83,7 +84,9 @@ export async function adoptOrderResponse(env: Bindings, actor: Actor, orderId: s
     const reason = text(body.reason, 'Amendment reason');
     const lines = order.lines.map((line: Data) => {
         const proposed = response.lines.find((input: Data) => input.line === line.id);
-        return { ...line, ...(proposed ? { quantity: proposed.quantity, unitMinor: proposed.unitMinor } : {}) };
+        if (!proposed) return line;
+        const { quantity, q, unitMinor } = proposed;
+        return { ...line, quantity, unitMinor, allocations: repriceSplitValues(state, line, { q, totalMinor: extended(q, unitMinor) }) };
     });
     const draft = requests(state, actor, 'amend', { ...request, lines, reason, needDate: body.adoptDeliveryDate === true ? response.promisedDate : request.needDate });
     requireThat(draft, 'Amendment draft was not created', 409);

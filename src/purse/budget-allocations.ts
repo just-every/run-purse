@@ -1,17 +1,15 @@
 import { hasSupplierGroups, supplierLineExposure } from './po-supplier-groups';
 import { budgetCoding, budgetScopeMatches, selectBudgetPolicy } from './budget-dimensions';
 import { coveringPolicies } from './policy-match';
+import { splitAmounts } from './split-amounts.mjs';
 import { all, Fault, requireThat, type Data, type State } from './types';
 
 /** Half-up shares; the first allocation receives the remainder cent. */
 export function budgetApportion(amount: number, weights: number[]) {
     if (!weights.length) return [];
-    const total = weights.reduce((sum, value) => sum + value, 0);
-    if (!total) return weights.map((_, index) => index ? 0 : amount);
-    const values = weights.map(weight => Number((BigInt(amount) * BigInt(weight) * 2n + BigInt(total)) / (2n * BigInt(total))));
-    values[0] += amount - values.reduce((sum, value) => sum + value, 0);
-    requireThat(values.every(value => value >= 0), 'Allocation rounding cannot produce a negative share');
-    return values;
+    if (!weights.some(weight => weight > 0)) return weights.map((_, index) => index ? 0 : amount);
+    const parts = splitAmounts(Math.abs(amount), weights);
+    return amount < 0 ? parts.map(part => -part) : parts;
 }
 
 function allocationPolicy(request: Data, line: Data, code: Data, primary: Data, policies: Data[]) {

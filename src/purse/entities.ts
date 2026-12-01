@@ -54,7 +54,9 @@ export function bindRequestEntity(s: State, input: Data, prior?: Data) {
         requireThat(id==='main' || !line.supplier || line.supplier===input.supplier, 'Additional entities require one supplier',409);
         requireThat(!line.entity || line.entity === id, 'A line cannot charge a different legal entity', 409);
         requireThat(!line.entityId || line.entityId === id, 'A line cannot charge a different legal entity', 409);
-        for (const allocation of line.allocations ?? []) requireThat((!allocation.entity || allocation.entity === id) && (!allocation.entityId || allocation.entityId === id), 'A split cannot charge a different legal entity', 409);
+        if (Array.isArray(line.allocations)) for (const allocation of line.allocations) {
+            requireThat((!allocation?.entity || allocation.entity === id) && (!allocation?.entityId || allocation.entityId === id), 'A split cannot charge a different legal entity', 409);
+        }
     }
     for (const charge of input.charges ?? []) requireThat((!charge.entity || charge.entity === id) && (!charge.entityId || charge.entityId === id), 'A charge cannot use another legal entity', 409);
     const entity = activeEntity(s, id);

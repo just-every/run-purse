@@ -1,6 +1,12 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import {join} from 'node:path'
+import {createPortability} from '@runeditrun/rer/modules/portability'
+import {exportArchive,importArchive} from '@runeditrun/rer/modules/portability/files'
 import {harness} from './purse-harness.mjs'
+import {splitCodingFixture} from './split-coding-fixture.mjs'
+import portability from '../scripts/installer/portability.mjs'
+import {validatePurchasingArchive} from '../scripts/installer/restore-validation.mjs'
 
 test('REPORT-001 scoped HTTP dashboards filter source rows, preserve cents/currencies and distinguish reservations, issued commitments and invoice evidence',async t=>{
  const h=await harness();t.after(()=>h.close());const cmd=h.command;
@@ -150,4 +156,116 @@ test('Supplier group report sources retain charge cents and each allocation thro
  const positions=(await h.state()).data.periodBudgets;assert.deepEqual(f.policies.map(policy=>positions.find(position=>position.id===policy.id).committedMinor),[30003,20002]);
  await cmd('reopen-order',{id:groups[1].id,version:1,reason:'Reopen the exact supported balance'},buyer);assert.deepEqual(await figures(),[65008,20002]);assert.equal((await f.report()).totals[0].committedMinor,85010);
  await cmd('close-order',{id:groups[0].id,version:0,line:request.lines[1].id,reason:'Close only the Research line in a mixed-code group'},buyer);assert.deepEqual(await figures(),[65008,0]);const closedPositions=(await h.state()).data.periodBudgets;assert.deepEqual(f.policies.map(policy=>closedPositions.find(position=>position.id===policy.id).committedMinor),[80009,0]);assert.equal((await f.report()).totals[0].committedMinor,65008);
+});
+
+
+test('CODING-001 native HTTP preserves exact amount, quantity and equal splits and rejects invalid changes before any budget moves',async t=>{
+ const h=await harness();t.after(()=>h.close());
+ const {requester,approver,input,line,allocations,balances,policies}=await splitCodingFixture(h);
+ const create=(parts,values={})=>h.command('request',{...input,lines:[{...line,...values,allocations:parts}]},requester);
+ const amounts=request=>request.lines[0].allocations.map(share=>share.amountMinor);
+ const exact=[33334,33333,33333];
+ const equal=await create(allocations('equal'));
+ assert.deepEqual(amounts(equal),exact);
+ const explicit=await create(allocations('amount',[{amount:'333.34',location:'Denver',glAccount:'Equipment 5100'},{amountMinor:33333},{amount:'333.33'}]));
+ assert.deepEqual(amounts(explicit),exact);
+ const quarter=await create(allocations('quantity',[{quantity:'0.5'},{quantity:'0.25'},{quantityMilli:250}]));
+ assert.deepEqual(amounts(quarter),[50000,25000,25000]);
+ assert.deepEqual(quarter.lines[0].allocations.map(part=>part.quantityMilli),[500,250,250]);
+
+ await h.command('submit',{id:equal.id,revision:equal.revision},requester);
+ const funded=await balances();
+ assert.deepEqual(funded.map(row=>row.reservedMinor),exact);
+ assert.deepEqual(funded.map(row=>row.availableMinor),exact.map(amount=>200000-amount));
+ const before=(await h.state()).data;
+ const invalidCases=[
+  [allocations('amount',[{amount:'330'},{amount:'330'},{amount:'330'}]),/10\.00 left to allocate/],
+  [allocations('amount',[{amount:'340'},{amount:'340'},{amount:'330'}]),/10\.00 overallocated/],
+  [allocations('quantity',[{quantity:'0.5'},{quantity:'0.25'},{quantity:'0.125'}]),/0\.125 units left to allocate/],
+  [allocations('percentage',[{basisPoints:5000},{basisPoints:3000},{basisPoints:1500}]),/5% left to allocate/],
+  [allocations('equal',[{}, {method:'amount',amount:'333.33'}]),/same method/],
+  [{method:'equal'},/Use up to 20 split allocations/],
+  [[null],/Provide split allocation objects/],
+ ];
+ for(const [parts,message] of invalidCases) {
+  const bad={...input,id:equal.id,revision:equal.revision,reason:'Review new split',lines:[{...equal.lines[0],unitMinor:undefined,unitAmount:'1000',allocations:parts}]};
+  const response=await h.send('/api/purse/command/amend',bad,requester);
+  assert.equal(response.status,400,JSON.stringify(response.value));assert.match(response.value.error,message);
+  assert.deepEqual(await balances(),funded);
+ }
+ const after=(await h.state()).data;
+ for(const key of ['request','revision','commitment','audit'])assert.deepEqual(after[key],before[key],key+' unchanged');
+ const reservation=after.commitment.find(event=>event.request===equal.id);
+ assert.deepEqual(reservation.budgetAllocations,policies.map((policy,index)=>({policy:policy.id,amountMinor:exact[index]})));
+
+ // A conversion without edits carries the same shares to the PO.
+ await h.command('decision',{id:equal.id,revision:equal.revision,decision:'approved',reason:'Reviewed exact split'},approver);
+ const po=await h.command('convert',{id:equal.id,revision:equal.revision});
+ assert.deepEqual(amounts(po),exact);
+ const review=await h.command('request-again-preview',{kind:'request',id:explicit.id},requester);
+ assert.deepEqual(amounts(review.draft),exact);
+ const copy=await h.command('request-again',{kind:'request',id:explicit.id,...review,attachments:[]},requester);
+ assert.deepEqual(copy.lines[0].allocations,explicit.lines[0].allocations);
+
+ // A permitted buyer quantity and price edit preserves the quantity ratio.
+ await h.command('submit',{id:quarter.id,revision:quarter.revision},requester);
+ await h.command('decision',{id:quarter.id,revision:quarter.revision,decision:'approved',reason:'Reviewed quantity split'},approver);
+ const revised=await h.command('convert',{id:quarter.id,revision:quarter.revision,conversionEdits:{
+  lines:[{id:quarter.lines[0].id,quantity:'2',unitMinor:50000}],reason:'Two packs at the same total',
+ }});
+ assert.deepEqual(amounts(revised),[50000,25000,25000]);
+ assert.deepEqual(revised.lines[0].allocations.map(part=>part.quantityMilli),[1000,500,500]);
+
+ // Four half-up shares cannot all round up when the line contains two cents.
+ const tiny=await create([...allocations('equal'),allocations('equal')[0]],{unitAmount:'0.02'});
+ assert.deepEqual(amounts(tiny),[0,0,1,1]);
+
+ const service=async target=>createPortability({db:target.db,buckets:{ORIGINALS:target.originals},policy:portability});
+ const path=join(h.dir,'split-coding.rer');
+ await exportArchive(await service(h),path,[]);
+ const restored=await harness({empty:true});t.after(()=>restored.close());
+ await importArchive(await service(restored),path,[]);
+ const splitRecords=async target=>(await target.db.prepare("SELECT * FROM p_records WHERE kind IN ('request','revision','order','commitment') ORDER BY kind,id").all()).results;
+ assert.deepEqual(await splitRecords(restored),await splitRecords(h));
+
+ const archive=(await h.db.prepare('SELECT * FROM p_records').all()).results;
+ assert.equal(validatePurchasingArchive(archive),true);
+ const archived=archive.find(row=>row.kind==='request'&&row.id===equal.id);
+ const corrupted=JSON.parse(archived.value);
+ const [first,second]=corrupted.lines[0].allocations;
+ first.amountMinor--;second.amountMinor++;
+ archived.value=JSON.stringify(corrupted);
+ assert.throws(()=>validatePurchasingArchive(archive),/intake_split_amounts/);
+});
+
+test('Dated split budgets preserve exact cents through charges and a same-total buyer conversion',async t=>{
+ const h=await harness();t.after(()=>h.close());
+ const {requester,approver,input,line,allocations,balances,policies}=await splitCodingFixture(h);
+ const create=(details,parts,extra={})=>h.command('request',{...input,...extra,lines:[{...line,...details,allocations:parts}]},requester);
+ const submit=request=>h.command('submit',{id:request.id,revision:request.revision},requester);
+ const reserves=async()=>(await balances()).map(row=>row.reservedMinor);
+
+ // Half-up rounds four 1.5-cent shares to 2 each. Two shares must give back a cent.
+ const parts=allocations('equal');
+ const small=await create({unitAmount:'0.04'},[...parts,parts[0]],{freightMinor:2});
+ assert.deepEqual(small.lines[0].allocations.map(part=>part.amountMinor),[1,1,1,1]);
+ await submit(small);
+ assert.deepEqual(await reserves(),[2,2,2]);
+
+ const split=allocations('quantity',Array.from({length:3},()=>({quantityMilli:1})));
+ const request=await create({quantity:'0.003',unitAmount:'33333.33'},split);
+ await submit(request);
+ assert.deepEqual(await reserves(),[3336,3335,3335]);
+ await h.command('decision',{id:request.id,revision:request.revision,decision:'approved',reason:'Reviewed exact allocation'},approver);
+ const order=await h.command('convert',{id:request.id,revision:request.revision,conversionEdits:{
+  lines:[{id:request.lines[0].id,quantity:'0.004',unitMinor:2500000}],reason:'Accept the supplier quantity and price change',
+ }});
+ assert.equal(order.totalMinor,request.totalMinor);
+ assert.deepEqual(order.lines[0].allocations.map(part=>part.amountMinor),[5000,2500,2500]);
+ assert.deepEqual(await reserves(),[5002,2502,2502]);
+ const {data}=await h.state();
+ const revision=data.commitment.find(event=>event.request===request.id&&event.revision===order.revision);
+ assert.equal(revision.amountMinor,0);
+ assert.deepEqual(revision.budgetAllocations,policies.map((policy,index)=>({policy:policy.id,amountMinor:[1666,-833,-833][index]})));
+ assert.equal(validatePurchasingArchive((await h.db.prepare('SELECT * FROM p_records').all()).results),true);
 });

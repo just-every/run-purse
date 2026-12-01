@@ -1,11 +1,11 @@
 import { customValue } from './custom-fields';
-import { fieldValues, splitValues } from './intake-fields';
+import { fieldValues, repriceSplitValues } from './intake-fields';
 import { supplier } from './admin';
 import { catalogueAllows } from './catalogue-access';
 import { currentPrice } from './catalogue';
 import { recordScope } from './documents';
 import { requests } from './requests';
-import { all, audit, can, get, requireThat, type Actor, type Data, type State } from './types';
+import { all, audit, can, extended, get, quantity, requireThat, type Actor, type Data, type State } from './types';
 
 /** Review is read-only. Its fingerprint binds source bytes and current copy eligibility. */
 export async function requestAgain(s: State, a: Actor, op: string, b: Data) {
@@ -38,10 +38,17 @@ export async function requestAgain(s: State, a: Actor, op: string, b: Data) {
         }
         const unitMinor = item?.unitMinor ?? original.unitMinor;
         if (unitMinor !== original.unitMinor) changes.push({ label, beforeMinor: original.unitMinor, afterMinor: unitMinor });
+        let allocations: Data[] = [];
+        if (original.allocations?.length) {
+            try {
+                const q = quantity(original.quantity);
+                allocations = repriceSplitValues(s, original, { q, totalMinor: extended(q, unitMinor) });
+            } catch { flags.push({ field: 'split', label, reason: 'Split needs new coding or values; replace it' }); }
+        }
         draft.lines.push({ description: original.description, quantity: original.quantity,
             unitMinor, category: original.category, project: original.project, catalogue: original.catalogue,
             glAccount: original.glAccount, partNumber: original.partNumber, unit: original.unit,
-            shipTo: original.shipTo, allocations: structuredClone(original.allocations ?? []), customFields: structuredClone(original.customFields ?? {}) });
+            shipTo: original.shipTo, allocations, customFields: structuredClone(original.customFields ?? {}) });
     }
     if (source.intakeForm) {
         const form = s.get('intakeForm:' + source.intakeForm)?.value;
@@ -71,10 +78,6 @@ export async function requestAgain(s: State, a: Actor, op: string, b: Data) {
                 line.customFields = fieldValues(form.lineFields, values);
             });
         }
-    }
-    for (const line of draft.lines) {
-        try { line.allocations = splitValues(s, line.allocations); }
-        catch { line.allocations = []; flags.push({field: 'split', label: line.description, reason: 'Split has inactive coding; replace it'}); }
     }
     const files = all(s, 'attachment').filter(f => f.kind === b.kind && f.record === source.id && !f.privateSupplierDocument);
     const review = { draft, flags, changes, files: files.map(({ id, name, mediaType, size }) => ({ id, name, mediaType, size })) };

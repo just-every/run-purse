@@ -33,6 +33,8 @@ test('Native entity purchasing reconciles two independent budgets and frozen PDF
     const reservation=(await h.state()).data.commitment;
     for(const [index,amount]of [[0,60000],[1,40000]])assert.equal(reservation.filter(event=>event.policy===f.policies[index].id).reduce((sum,event)=>sum+event.amountMinor,0),amount);
     await refused(f,'request',{...f.requestInput(first,60000),lines:[{...f.requestInput(first,60000).lines[0],entity:second.id}]},f.requester,409);
+    const mainInput=f.requestInput({id:'main',legalName:'Main business'},60000);
+    await refused(f,'request',{...mainInput,lines:[{...mainInput.lines[0],allocations:[{method:'equal',costCentre:'Operations',project:'Equipment',entityId:second.id}]}]},h.owner,409);
     await refused(f,'amend',{...f.requestInput(second,60000),id:requests[0].id,revision:1,reason:'Cannot transfer'},f.requester,409);
     await refused(f,'request',{...f.requestInput(first,60000),lines:[{...f.requestInput(first,60000).lines[0],supplier:'synthetic-purse-7460'}]},f.requester,409);
     await refused(f,'request',{...f.requestInput(first,60000),policy:f.policies[1].id},f.requester,409);
