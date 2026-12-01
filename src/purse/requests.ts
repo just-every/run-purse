@@ -9,6 +9,7 @@ import { normalizePurchaseCharges } from './purchase-charges';
 import { eventBudgetPortion, requestBudgetShares } from './budget-allocations';
 import { budgetRoom } from './budget-position';
 import { startChain, chainDecision } from './approval-chain';
+import { stepAuthority } from './approval-chain-authority';
 import { operationalOrder } from './adoption-position';
 import { applyIntakeFields, splitValues, intakeDefaults } from './intake-fields';
 import { requestSupplier } from './supplier-proposals';
@@ -55,7 +56,7 @@ function conversionBudgetShares(s: State,r: Data,budgetFace: Data,amount: number
     }
     return requestBudgetShares(s,budgetFace,Math.abs(amount)).map(share=>({...share,amountMinor:amount<0?-share.amountMinor:share.amountMinor}));
 }
-export function authorizedApproval(s: State, a: Actor, r: Data) {
+export function authorizedApproval(s: State, a: Actor, r: Data, now = Date.now()) {
     requirePermission(s, a, 'request.approve', r);
     requireThat(a.id !== r.requester && a.email !== r.requesterEmail, 'Self approval is prohibited', 403);
     const p = get(s, 'policy', r.policy);
@@ -65,9 +66,10 @@ export function authorizedApproval(s: State, a: Actor, r: Data) {
         requireThat(scimAssignmentAllows(s, a, r), 'The current approval transfer does not authorize you', 403);
         return { p, delegated: undefined, assignment };
     }
-    const delegated = all(s, 'delegation').find(d => d.policy === p.id && d.from === p.approver && d.delegate === a.email && d.active && Date.parse(d.expires) > Date.now());
-    requireThat(a.email === p.approver || delegated, 'You do not hold authority for this policy', 403);
-    return { p, delegated, assignment: undefined };
+    const proof = stepAuthority(s, a, r, { email: p.approver }, now);
+    requireThat(proof, 'You do not hold authority for this policy', 403);
+    const delegated = proof.delegation ? get(s, 'delegation', proof.delegation) : undefined;
+    return { p, delegated, assignment: undefined, outOfOffice: proof.outOfOffice };
 }
 /** Resolve the UI's supplied-quotation authority before retaining agent input. */
 export function quoteRequest(s: State, a: Actor, b: Data, completed = false) {
@@ -199,7 +201,8 @@ export function requests(s: State, a: Actor, op: string, b: Data): Data | undefi
         requireThat(r.status === 'pending' && !r.imported, 'Request is not pending native authority', 409);
         if(b.decision === 'approved') requireReviews(s,r);
         const chained=chainDecision(s,a,r,b); if(chained) return chained;
-        const { p, delegated, assignment } = authorizedApproval(s, a, r);
+        const now = Date.now();
+        const { p, delegated, assignment, outOfOffice } = authorizedApproval(s, a, r, now);
         const decision = b.decision;
         requireThat(['approved', 'rejected', 'returned'].includes(decision), 'Choose approve, reject or return');
         const reason = text(b.reason, 'Decision reason');
@@ -212,9 +215,9 @@ export function requests(s: State, a: Actor, op: string, b: Data): Data | undefi
                 ledger(s, a, r, delta, r.amends ? 'amendment-reservation' : 'reservation');
         }
         const id = uid();
-        put(s, 'decision', id, { request: r.id, revision: r.revision, decision, reason, actor: a.id, email: a.email, owner: a.owner, operatorVersion:a.version, at: new Date().toISOString(), policy: p.id, policyVersion:s.get('policy:'+p.id)!.revision, policySnapshot:structuredClone(p), delegation: delegated?.id ?? null, ...(assignment ? {scimTransfer: assignment.id} : {}) });
+        put(s, 'decision', id, { request: r.id, revision: r.revision, decision, reason, actor: a.id, email: a.email, owner: a.owner, operatorVersion:a.version, at: new Date(now).toISOString(), policy: p.id, policyVersion:s.get('policy:'+p.id)!.revision, policySnapshot:structuredClone(p), delegation: delegated?.id ?? null, ...(assignment ? {scimTransfer: assignment.id} : {}), ...(outOfOffice ? {outOfOffice} : {}) });
         put(s, 'request', r.id, { ...r, status: decision });
-        audit(s, a, op, r.id, { revision: r.revision, decision, reason, decisionId: id });
+        audit(s, a, op, r.id, { revision: r.revision, decision, reason, decisionId: id, ...(outOfOffice ? {outOfOffice} : {}) });
         return get(s, 'request', r.id);
     }
     if (op === 'quote') {

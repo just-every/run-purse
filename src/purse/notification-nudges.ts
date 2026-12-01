@@ -1,4 +1,5 @@
 import type { Bindings } from '../auth.server';
+import { pendingApprovalSteps } from './approval-chain';
 import { notificationId } from './notification-preferences';
 import { notificationInserts, notificationView } from './notifications';
 import { load } from './store';
@@ -16,8 +17,20 @@ export async function runNotificationNudges(env: Bindings, now: number) {
         const principal=directory.find(o => o.id===n.recipient);
         if (!principal) continue;
         const a:Actor={...principal,owner:principal.role==='owner',session:'',dev:false} as Actor;
-        const v=notificationView(state,a,n), slot=Math.floor((now-Date.parse(n.at))/(policy.hours*3600000));
-        if (!v.canRead || !v.actionable || slot<1) continue;
+        const slot=Math.floor((now-Date.parse(n.at))/(policy.hours*3600000));
+        if (slot<1) continue;
+        const actionable = (actor: Actor) => {
+            const v = notificationView(state, actor, n);
+            return v.canRead && v.actionable;
+        };
+        if (!actionable(a)) {
+            const request = state.get('request:' + n.record)?.value;
+            if (!request) continue;
+            const step = pendingApprovalSteps(state, request).find(step => step.id === n.step);
+            // A notice keeps its opening event and cadence even while its step moves to another holder.
+            if (!(step?.outOfOffice || n.outOfOffice) || !directory.some(operator =>
+                step?.emails.includes(operator.email) && actionable({ ...operator, owner: operator.role === 'owner', session: '', dev: false } as Actor))) continue;
+        }
         const id=notificationId(['nudge',policy.version,n.source,n.record,n.sourceRevision,n.approvalAttempt,n.step,slot]);
         if (!state.has('audit:'+id)) candidates.set(id,{notice:n,slot});
     }

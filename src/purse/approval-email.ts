@@ -14,13 +14,15 @@ export function approvalEmailBinding(s: State, a: Actor, n: Data): Data | undefi
         || r.poDetails?.blanket || r.poDetails?.recurring || r.budgetDisposition
         || all(s, 'order').some(order => order.request === r.id)
         || r.approvalRoute?.some((step: Data) => step.emails || step.parallelGroup)) return;
-    const view = notificationView(s, a, n);
+    const now = Date.now();
+    const view = notificationView(s, a, n, now);
     if (!view.canRead || !view.actionable) return;
-    const step = actorStep(s, a, r);
-    let proof: Data;
+    const step = actorStep(s, a, r, now);
+    let proof: Data | undefined;
     try {
-        proof = step ? stepAuthority(s, a, r, step)! : authorizedApproval(s, a, r);
+        proof = step ? stepAuthority(s, a, r, step, now) : authorizedApproval(s, a, r, now);
     } catch { return; }
+    if (!proof) return;
     const member = all(s, 'member').find(m => m.email?.toLowerCase() === a.email.toLowerCase());
     const policy = s.get('policy:' + r.policy);
     const assignment = proof.scimTransfer ?? proof.assignment?.id;
@@ -32,6 +34,7 @@ export function approvalEmailBinding(s: State, a: Actor, n: Data): Data | undefi
         member && s.get('member:' + member.id)?.revision,
         step?.id ?? 'primary', assignment && s.get('scimApprovalTransfer:' + assignment)?.revision,
         delegation && s.get('delegation:' + delegation)?.revision,
+        ...(proof.outOfOffice ? [proof.outOfOffice] : []),
         all(s,'delegation').filter(d => d.policy === r.policy && d.from === (step?.email ?? policy?.value.approver))
             .map(d => [d.id,s.get('delegation:' + d.id)?.revision]).sort()
     ])).digest('hex');

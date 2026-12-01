@@ -73,10 +73,14 @@ export function planErasure(before:State,subject:ErasureSubject,id:string,revisi
   return value;
  };
  for(const [oldKey,row]of before) {
-  if(['nativeReviewAuthority','nativeTaxAuthority','nativeDepositAuthority','nativeBudgetAuthority'].includes(row.kind))continue;
+  if(['nativeReviewAuthority','nativeTaxAuthority','nativeDepositAuthority','nativeBudgetAuthority','nativeApprovalOperator'].includes(row.kind))continue;
   if(row.kind==='erasureReceipt'&&row.value.actor===subject.operator){const value={...row.value,actor:alias};state.set(oldKey,{...row,value});fields.push({kind:row.kind,id:row.id,path:['actor'],before:erasureDigest(row.value.actor),after:erasureDigest(alias)});continue;}
   if(['supplierMatchingKey','invoiceEvidenceKey','erasureReceipt'].includes(row.kind))continue;
   const affected=linked.has(row.id),value=visit(row.value,'',affected,row.kind==='agentRun'&&row.value.mode==='human-preparation');
+  if(row.kind==='approvalAbsence' && contains(row.value)) {
+   for(const field of Object.keys(value)) if(!['enabled','version','id'].includes(field)) delete value[field];
+   value.enabled=false;
+  }
   if(['notificationMailEvent','notificationPreference','notificationDelivery','notification','shipmentReference','depositRule','depositApplication','supplierProposal','supplierProposalReview','supplierTaxReview','supplierRma','supplierCredit','supplierCreditApplication','crossTeamReview','comment','orderThreadMessage','orderSend','recurringNoticeSend'].includes(row.kind)&&affected)value.erasure=id;
   if(row.kind==='travelExpense'&&affected)Object.assign(value,{erasure:id,originalStatus:'withdrawn',originalSourceVerified:false,sourceBasis:'Original withdrawn by personal-data erasure; normalized financial evidence retained. The original source cannot be reverified.'});
   if(row.kind==='attachment'&&affected)Object.assign(value,eraseFile(value));
@@ -88,7 +92,7 @@ export function planErasure(before:State,subject:ErasureSubject,id:string,revisi
    requireThat(row.value.evidence,'Migrate legacy invoice evidence before erasure',409);
    value.sourceValuesErased=id;
   }
-  const newId=['member','catalogueGrant','scimUser'].includes(row.kind)?replace(row.id):row.id;
+  const newId=['member','catalogueGrant','scimUser','approvalAbsence'].includes(row.kind)?replace(row.id):row.id;
   value.id=newId;
   if(JSON.stringify(value)===JSON.stringify(row.value)&&newId===row.id)continue;
   state.delete(oldKey);state.set(key(row.kind,newId),{...row,id:newId,value});

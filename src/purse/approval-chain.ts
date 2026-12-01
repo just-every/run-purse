@@ -1,10 +1,9 @@
 import { checkBudgetDisposition } from './budget-disposition';
 import { openReviews, requireReviews } from './cross-team-reviews';
-import { currentScimAssignment } from './scim-approvals';
 import { budgetDimensionInput } from './budget-dimensions';
 import { budgetOwnerSteps } from './budget-position';
 import { correctApprovalFields, correctionFields, defaultMaterialFields } from './approver-corrections';
-import { stepAuthority, stepHolderEmail, validateStepDecision, carryApprovalDecisions } from './approval-chain-authority';
+import { stepAuthority, stepHolder, validateStepDecision, carryApprovalDecisions } from './approval-chain-authority';
 export { carryApprovalDecisions } from './approval-chain-authority';
 import { projectApprovalEdit } from './approval-edit-view';
 import { remainingValue } from './orders';
@@ -92,11 +91,27 @@ export function currentSteps(s: State, request: Data): Data[] {
     return step.parallelGroup ? request.approvalRoute.filter((candidate: Data) => candidate.parallelGroup === step.parallelGroup && !stepDecision(s,request,candidate)) : [step];
 }
 export function currentStep(s: State, request: Data): Data | undefined { return currentSteps(s,request)[0]; }
-export function actorStep(s: State, a: Actor, request: Data): Data | undefined {
-    return currentSteps(s,request).find(step => stepAuthority(s,a,request,step));
+export function actorStep(s: State, a: Actor, request: Data, now = Date.now()): Data | undefined {
+    return currentSteps(s,request).find(step => stepAuthority(s,a,request,step,now));
 }
 export function chainHolder(s: State, a: Actor, request: Data) { return Boolean(actorStep(s,a,request)); }
-export function chainHolderEmail(s:State, request:Data) { return currentSteps(s,request).map(step => step.emails && !currentScimAssignment(s,request,step.id) ? step.emails.join(', ') : stepHolderEmail(s,request,step)).join(', '); }
+
+export function pendingApprovalSteps(s: State, request: Data) {
+    if (request.status !== 'pending' || request.imported) return [];
+    const policy = s.get('policy:' + request.policy)?.value;
+    const queue = request.approvalRoute ? currentSteps(s, request) : policy ? [{ id: 'primary', email: policy.approver }] : [];
+    if (!queue.length) return [];
+    const head = s.get('notificationRequestHead:' + request.id)?.value;
+    const first = queue[0];
+    const preceding = request.approvalRoute?.slice(0, request.approvalRoute.findIndex((step: Data) => step.id === first.id))
+        .filter((step: Data) => !first.parallelGroup || step.parallelGroup !== first.parallelGroup) ?? [];
+    const since = preceding.map((step: Data) => stepDecision(s, request, step)?.at).filter(Boolean).sort().at(-1)
+        ?? (head && head.revision === request.revision ? s.get('audit:' + head.source)?.value.at : undefined)
+        ?? all(s, 'audit').filter(event => event.record === request.id && event.revision === request.revision
+            && ['submit','approver-edit','buyer-conversion-revision'].includes(event.action)).map(event => event.at).sort().at(-1);
+    const now = Date.now();
+    return queue.map(step => ({ id: step.id, since, ...stepHolder(s, request, step, now) }));
+}
 export function approvalRouteView(s: State, a: Actor, request: Data) {
     let route = request.approvalRoute;
     if (!route) {
@@ -151,10 +166,11 @@ export function chainDecision(s: State, a: Actor, request: Data, input: Data) {
     const policy = currentRoute(s,request);
     const previous = input.chainStep && all(s,'decision').find(decision => decision.request === request.id && decision.revision === request.revision && decision.chainStep === input.chainStep && decision.approvalAttempt === request.approvalAttempt);
     requireThat(!previous, `Step already decided by ${previous?.email ?? ''} at ${previous?.at ?? ''}`,409);
-    const step = input.chainStep ? currentSteps(s,request).find(step => step.id === input.chainStep && stepAuthority(s,a,request,step)) : actorStep(s,a,request);
-    requireThat(step, 'You do not hold the current non-self approval step',403);
+    const now = Date.now();
+    const step = input.chainStep ? currentSteps(s,request).find(step => step.id === input.chainStep) : actorStep(s,a,request,now);
+    const proof = step && stepAuthority(s,a,request,step,now);
+    requireThat(step && proof, 'You do not hold the current non-self approval step',403);
     requireThat(!(step.emails || step.parallelGroup) || input.chainStep === step.id && input.approvalAttempt === request.approvalAttempt, 'Name the exact current approval step and submission',409);
-    requireThat(chainHolder(s,a,request),'You do not hold the current non-self approval step',403);
     requireThat(['approved','returned','rejected'].includes(input.decision),'Choose approve, reject or return');
     const reason = text(input.reason,'Decision reason'), id=uid();
     if (input.decision !== 'approved') {
@@ -162,11 +178,11 @@ export function chainDecision(s: State, a: Actor, request: Data, input: Data) {
         for(const event of all(s,'commitment').filter(event=>event.request===request.id))balances.set(event.policy,(balances.get(event.policy)??0)+event.amountMinor);
         for(const [id,balance]of balances){const retained=prior?.policy===id ? Math.min(balance,remainingValue(s,prior)) : 0;if(balance!==retained)ledger(s,a,{...request,policy:id},retained-balance,'chain-decision-release');}
     }
-    put(s,'decision',id,{request:request.id,revision:request.revision,decision:input.decision,chainStep:step!.id,approvalAttempt:request.approvalAttempt,reason,actor:a.id,email:a.email,owner:a.owner,operatorVersion:a.version,at:new Date().toISOString(),policy:policy.id,policyVersion:request.approvalPolicyVersion,policySnapshot:structuredClone(policy),...stepAuthority(s,a,request,step!)});
+    put(s,'decision',id,{request:request.id,revision:request.revision,decision:input.decision,chainStep:step.id,approvalAttempt:request.approvalAttempt,reason,actor:a.id,email:a.email,owner:a.owner,operatorVersion:a.version,at:new Date(now).toISOString(),policy:policy.id,policyVersion:request.approvalPolicyVersion,policySnapshot:structuredClone(policy),...proof});
     if(input.decision==='approved')reserve(s,a,request,policy);
     const status = input.decision === 'approved' && currentStep(s,request) ? 'pending' : input.decision;
     put(s,'request',request.id,{...request,status});
-    audit(s,a,'decision',request.id,{revision:request.revision,decision:input.decision,reason,decisionId:id,chainStep:step!.id,approvalAttempt:request.approvalAttempt,status,route:structuredClone(request.approvalRoute),policyVersion:request.approvalPolicyVersion});
+    audit(s,a,'decision',request.id,{revision:request.revision,decision:input.decision,reason,decisionId:id,chainStep:step.id,approvalAttempt:request.approvalAttempt,status,route:structuredClone(request.approvalRoute),policyVersion:request.approvalPolicyVersion,...(proof.outOfOffice ? {outOfOffice:proof.outOfOffice} : {})});
     return get(s,'request',request.id);
 }
 export function chainApproval(s: State, request: Data) {
@@ -185,8 +201,9 @@ export function approverEdits(s: State, a: Actor, op: string, input: Data): Data
     if (op !== 'approver-edit') return;
     const request=get(s,'request',input.id);
     requireThat(request.status==='pending' && request.revision===input.revision && !request.imported,'Exact pending revision required',409);
-    requireThat(chainHolder(s,a,request),'Only the current non-self approver may edit this request',403);
-    const policy=currentRoute(s,request), editing=actorStep(s,a,request)!;
+    const editing=actorStep(s,a,request);
+    requireThat(editing,'Only the current non-self approver may edit this request',403);
+    const policy=currentRoute(s,request);
     const kind=request.purchaseType ?? request.lines[0].category.toLowerCase(), rule=policy.editRules?.[kind] ?? policy.editRules?.['*'];
     requireThat(rule,'Approver edits are disabled for this purchase type',403);
     const {next,differences}=correctApprovalFields(s,a,request,input.changes,rule);

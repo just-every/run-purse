@@ -5,7 +5,7 @@ import { all, type Actor, type Data, type State } from './types';
 export const zeroBuyerLimits = { absoluteMinor: 0, percent: 0, quantityPercent: 0 };
 export const memberGrantList = (member: Data): Data[] => member.grants ?? (member.roles ?? []).map((role: string) => ({ role }));
 
-function dimensionValues(grant: Pick<AccessGrant, 'scope' | 'roleScope'>, dimension: typeof scopeDimensions[number]) {
+export function dimensionValues(grant: Pick<AccessGrant, 'scope' | 'roleScope'>, dimension: typeof scopeDimensions[number]) {
     const direct = grant.scope[dimension], role = grant.roleScope?.[dimension];
     return direct && role ? direct.filter(value => role.includes(value)) : direct ?? role;
 }
