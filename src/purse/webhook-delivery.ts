@@ -72,6 +72,8 @@ async function send(env: Bindings, sequence: number, now: number) {
 
 export async function runWebhookDeliveries(env: Bindings, now = Date.now(), sequence?: number) {
     if (env.RER_DEMO === '1') return;
+    // A delayed Cron invocation still needs a lease that starts when it runs.
+    now = Math.max(now, Date.now());
     if (sequence !== undefined) { await send(env, sequence, now); return; }
     const db = env.DB;
     await db.prepare(`UPDATE p_webhook_deliveries SET status='failed', due_at=NULL, claim=NULL,

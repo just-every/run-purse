@@ -33,7 +33,7 @@ test('Purchasing webhooks sign final approvals and issued POs, record failures a
     await once(receiver, 'listening');
     t.after(() => new Promise(resolve => receiver.close(resolve)));
     const origin = `http://127.0.0.1:${receiver.address().port}`;
-    const h = await harness({ mailRequest: async request => {
+    const h = await harness({ worker: 'tests/webhook-worker.ts', mailRequest: async request => {
         if (new URL(request.url).origin !== origin) return;
         const headers = Object.fromEntries(['content-type', 'purse-event-id', 'purse-webhook-timestamp', 'purse-webhook-signature']
             .map(name => [name, request.headers.get(name)]));

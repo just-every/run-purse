@@ -4600,7 +4600,7 @@
       "executable": false
     },
     "src/purse/webhook-delivery.ts": {
-      "sha256": "5513852b33c32b1f15bead29f5e840ecec4b3471edc2ff39fd2a70fa6684b04a",
+      "sha256": "46e4db8abdefcd9e0a3d97088f0bfc95807a007f4f527949ea1b42acc4e963dd",
       "executable": false
     },
     "src/purse/webhook-outbox.ts": {
@@ -6100,7 +6100,7 @@
       "executable": false
     },
     "tests/purchasing-webhooks.test.mjs": {
-      "sha256": "71d6b8470a6eed0d953b92b071c916fd8f3bad46dab014bccfd4676a11d12d35",
+      "sha256": "052b9731faf51a3957a435a206b5facada72d65d71fdacb58a8b512a2d8bd12a",
       "executable": false
     },
     "tests/purse-harness.mjs": {
@@ -6108,7 +6108,7 @@
       "executable": false
     },
     "tests/purse-worker.ts": {
-      "sha256": "7da7835b5b495f24ee5f79d6bf42c4a7688ac415de811d8bf4f33d9d461d9458",
+      "sha256": "953467756daf1722a343adde8c06497d8a9f1f4cc6cd713d30480162c8160ff7",
       "executable": false
     },
     "tests/purse.test.mjs": {
@@ -6301,6 +6301,10 @@
     },
     "tests/travel.test.mjs": {
       "sha256": "4453a28e15246d082f4b556668fef093e84fc267ba26fec240ce5de484bf3bf0",
+      "executable": false
+    },
+    "tests/webhook-worker.ts": {
+      "sha256": "5d86c9c6b63825c38ae81669d63af054e7087a48b4baff37144854fcea848ff7",
       "executable": false
     },
     "tsconfig.json": {
