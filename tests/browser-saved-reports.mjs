@@ -18,6 +18,12 @@ try {
  await page.reload();await views.getByLabel('Saved view',{exact:true}).selectOption(definition.id);const opening=page.waitForResponse(response=>response.url().endsWith('/'+definition.id+'/view'));await views.getByRole('button',{name:'Open saved view',exact:true}).click();const report=(await (await opening).json()).report;assertNativeReport(report,f);assert.equal(await page.getByLabel('Group by',{exact:true}).inputValue(),'glAccount');
  async function download(name) { const pending=page.waitForEvent('download');await views.getByRole('link',{name,exact:true}).click();const download=await pending;return readFile(await download.path()); }
  const csv=await download('Download CSV'),xlsx=await download('Download XLSX');await assertDownloads(csv.toString(),xlsx,report,f);
+ const email=views.getByRole('region',{name:'Scheduled CSV email'});
+ const cadence=email.getByLabel('Email cadence',{exact:true});
+ await cadence.selectOption('weekly');await email.getByRole('button',{name:'Save email schedule',exact:true}).click();
+ await email.getByRole('status').filter({hasText:/Next scheduled run .*9:00 am UTC/}).waitFor();
+ await page.reload();await views.getByLabel('Saved view',{exact:true}).selectOption(definition.id);await views.getByRole('button',{name:'Open saved view',exact:true}).click();
+ assert.equal(await cadence.inputValue(),'weekly');
  for(const width of [1440,390]) {
   await page.setViewportSize({width,height:1000});await views.getByRole('link',{name:'Download XLSX',exact:true}).scrollIntoViewIfNeeded();
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false,'Saved report fits '+width);
@@ -25,8 +31,10 @@ try {
   const small=await views.locator('input,select,button,a,p').evaluateAll(elements=>elements.filter(element=>parseFloat(getComputedStyle(element).fontSize)<13).map(element=>element.tagName));assert.deepEqual(small,[]);
   await page.screenshot({path:join(evidence,'REPORT-002-saved-view-'+width+'.png'),fullPage:true});
  }
+ await cadence.selectOption('off');await email.getByRole('button',{name:'Save email schedule',exact:true}).click();
+ await email.getByRole('status').filter({hasText:'Email delivery is off.'}).waitFor();
  // A stale page's original links cannot bypass a changed grant.
  await f.cmd('member',{email:reportMail(4101),name:'Report access revoked',active:true,roles:['receiver']});
  for(const format of ['view','csv','xlsx']){const response=await context.request.get(f.h.origin+'/api/purse/saved-reports/'+definition.id+'/'+format);assert.equal(response.status(),403);assert.equal(response.headers()['cache-control'],'no-store');}
- assert.deepEqual(errors,[]);console.log('Saved report public web door: filters, reopening, independent CSV and parsed XLSX, scope refusal; screens 1440 and 390 passed');
+ assert.deepEqual(errors,[]);console.log('Saved report web flow passed: filters, reopening, downloads, email schedule and scope refusal at 1440 and 390');
 } finally {await context?.close();await f.close();await browser.close();}

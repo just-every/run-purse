@@ -11,6 +11,7 @@ import { runSupplierReminders } from './supplier-reminders';
 import { runOrderChases } from './order-chasing';
 import { runReceiptPrompts } from './receipt-prompts';
 import { runTravelReleases } from './travel-release-schedule';
+import { runSavedReportDeliveries } from './saved-reports';
 
 export async function runPurchasingSchedule(env: Bindings, now: number) {
     await sendEmailIntakeLinks(env);
@@ -25,5 +26,6 @@ export async function runPurchasingSchedule(env: Bindings, now: number) {
     const agreements = await runAgreementReminders(env, now);
     const notifications = await runNotificationDeliveries(env, now);
     const travelReleases = await runTravelReleases(env, now);
+    await runSavedReportDeliveries(env, now);
     return { notifications, generation, recurring, documents, orders, receipts, rfqs, agreements, values, travelReleases, discovery };
 }

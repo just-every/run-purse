@@ -899,22 +899,28 @@ Current scoped state reads expose only permitted budget positions and alerts.
 
 REPORT-002 currently saves native REPORT-001 definitions, with each definition
 private to its creating native member. The current `report.read` permission is
-required on every list, open and download. Read-only auditors can read reports
-but cannot change saved definitions. No sharing or scheduled delivery is implied.
+required on every list, open and download. Read-only auditors can read reports.
+Changing a saved definition or its email schedule requires a non-auditor grant.
 
 - `GET /api/purse/saved-reports` lists currently usable private definitions and
   `maySave`. A definition whose filter is unavailable in the current scope is
   omitted; opening that definition directly is refused.
 - `POST /api/purse/saved-reports` with `{name,filters}` saves the last applied
   filters. Supported keys are `from`, `through`, `groupBy`, `department`,
-  `project`, `location`, `supplier`, `category`, `glAccount` and the native form
+  `project`, `location`, `supplier`, `category`, `glAccount`, `entity` and the native form
   dimension keys advertised by the current spend report. Dates are inclusive.
   Unavailable filter values and unsupported fields are refused.
 - The same POST with `{id,version,name,filters}` replaces a private definition;
   `{id,version,remove:true}` removes it. A stale version returns 409.
-- `GET /api/purse/saved-reports/:id/view` returns `{definition,report}` freshly
-  computed from current records. The final native-session and revision fence
+- `GET /api/purse/saved-reports/:id/view` returns
+  `{definition,report,schedule,mailAvailable,mailSuppressed}`, with the report freshly computed
+  from current records. The final native-session and revision fence
   also covers downloads at the same path ending in `csv` or `xlsx`.
+- `POST /api/purse/saved-reports/:id/schedule` takes the definition's `version`,
+  the displayed `scheduleVersion` (zero initially) and `cadence` of `weekly`,
+  `monthly` or `off`. It returns the updated schedule's `cadence`, `version`
+  and `nextAt`. Weekly slots are Mondays at 09:00 UTC and monthly slots are on
+  the first at 09:00 UTC.
 
 XLSX contains Rows, Groups and Totals sheets. CSV contains the same tables in a
 single header with a `recordType` column identifying Rows, Groups or Totals.
@@ -929,9 +935,18 @@ private native-actor binding and audit provenance, exclude native sessions,
 and do not automatically rebind definitions to a newly created identity.
 Restoring a definition cannot restore revoked authority. Erasure anonymizes its
 native actor and personal values through the existing reviewed erasure door.
-Weekly and monthly email scheduling, received matching attachments, scoped
-OData under API-001, the authorized scheduled Google Sheets connection and full
-CODING-001 and CODING-002 qualification remain REPORT-002 gaps.
+At delivery time, the hourly Worker schedule resolves the member's current
+native sign-in address and computes the same scoped CSV as the download.
+Unavailable filters or revoked access suppress that slot. The Worker claims
+each due slot once before sending. A delayed run sends one current export
+and advances to the next calendar slot. Interrupted attempts are consumed.
+Deleting or erasing a view clears its installation-local schedule. A restored
+installation requires a fresh schedule.
+
+CSV delivery uses the configured Resend, SendGrid or Cloudflare sender.
+The view shows when development mail is suppressed. Scoped OData under API-001, the authorized
+scheduled Google Sheets connection and full CODING-001 and CODING-002
+qualification remain REPORT-002 gaps.
 
 ## Native cross-team reviews (INTAKE-005)
 
