@@ -80,6 +80,7 @@ export function canReadRecord(s: State, a: Actor, kind: string, record: Data, vi
     if (kind === 'agentRun') {
         if (record.agent === 'AGENT-004') return invoiceExceptionAgentVisible(s,a,record);
         if (record.agent === 'AGENT-008') return codingAgentRunVisible(s,a,record);
+        if (record.agent === 'AGENT-001') return a.owner;
         if (a.owner) return true;
         if (record.agent === 'AGENT-011' && !allowed(s,a,'report.read')) return false;
         if (record.workflow === 'value-realization') {

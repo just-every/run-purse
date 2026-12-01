@@ -591,7 +591,7 @@ to a private unfinished draft.
 
 In Settings, the owner enables **Request drafting** in Agent controls for a
 catalogue category or all types. In Requests, **Draft from a description** uses
-the current requester session and the same company's accessible catalogue and
+the current requester session and the main entity's accessible catalogue and
 purchase history. It works without a category form.
 
 `intake-assist` takes `{description, quantity?}`. The description is up to
@@ -604,8 +604,11 @@ inaccessible sources are omitted when reading the saved draft. Add the need
 date and supplier terms in the editor if they are still missing. A route
 shown while completing these fields is an estimate.
 
-The proposal uses deterministic matching within the installation. It saves an
-unfinished intake draft and records its source versions and enabled control.
+The requester authorizes the draft-only proposal by asking for a draft.
+Deterministic matching saves an unfinished intake draft and retains the input,
+source versions, enabled control and executed proposal in the owner’s agent
+records. Portable archives retain that history. The proposal cannot run again
+through the generic action command.
 `intake-complete` still requires consent and checks the reviewed catalogue
 price against the current price. Only a separate requester `submit` action
 starts native approval. The drafting command has no supplier or payment

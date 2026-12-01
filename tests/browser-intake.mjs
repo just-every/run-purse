@@ -43,7 +43,7 @@ try {
    const archive=join(evidence,`INTAKE-001-${width}.rer`);await exportArchive(source,archive,[]);
    restored=await harness();const target=await createPortability({db:restored.db,buckets:{ORIGINALS:restored.originals},policy:portability});
    await importArchive(target,archive,[]);
-   for(const kind of ['intakeForm','intakeDraft','request','revision','attachment','supplier','policy','audit']) {
+   for(const kind of ['intakeForm','intakeDraft','request','revision','attachment','supplier','policy','audit','agentPolicy','agentRun','proposedAction']) {
     const values=async db=>(await db.prepare('SELECT * FROM p_records WHERE kind=? ORDER BY id').bind(kind).all()).results;
     assert.deepEqual(await values(restored.db),await values(h.db),kind+' retains exact draft, source and revision data');
    }
@@ -53,6 +53,9 @@ try {
    }
    const privateDraft=(await h.state(requester)).data.intakeDraft.find(d=>d.status==='draft');assert.ok(privateDraft);
    assert.equal((await restored.send('/api/purse/command/intake-draft',{id:privateDraft.id,version:privateDraft.version,fields:privateDraft.fields},restored.owner)).status,403,'Archive history never grants another native identity custody of a private draft');
+   const restoredProposal=(await restored.state()).data.proposedAction.find(row=>row.action==='intake-assist');
+   assert.ok(restoredProposal);
+   await restored.command('execute-action',{id:restoredProposal.id},restored.owner,403);
    console.log('INTAKE-001 App and actual portability continuation passed at '+width);
   } finally {for(const context of contexts)await context.close();await restored?.close();await h.close();}
  }

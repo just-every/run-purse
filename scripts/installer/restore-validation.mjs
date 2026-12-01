@@ -176,8 +176,13 @@ export function validatePurchasingArchive(rows) {
   let bytes; try { bytes = atob(a.base64); } catch { check(false,'attachment_bytes'); }
   check((bytes.length === a.size || erasedOriginal(all,a)) && a.size <= 1000000,'attachment_size');
  }
- for (const r of all('agentRun')) for (const ref of r.references) get(ref.kind,ref.id);
- for (const p of all('proposedAction')) { get('agentRun',p.run); for (const ref of p.references) get(ref.kind,ref.id); }
+ // Drafting citations are historical. A reviewed import undo can remove a cited purchase.
+ for (const r of all('agentRun')) if (r.agent !== 'AGENT-001') for (const ref of r.references) get(ref.kind,ref.id);
+ for (const p of all('proposedAction')) {
+  const run=get('agentRun',p.run);
+  if (run.agent !== 'AGENT-001') for (const ref of p.references) get(ref.kind,ref.id);
+  else check(run.proposals?.[0]?.id===p.id,'intake_drafting_proposal_link');
+ }
  for (const stock of all('stockroom')) {
   get('catalogue',stock.catalogue);
   if (stock.request) get('request',stock.request);

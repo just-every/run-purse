@@ -30,12 +30,25 @@ export function validateIntake(all,get,check) {
    check(!draft.emailIntake&&Array.isArray(references)&&references.length<=4&&references.every(ref=>ref&&['catalogue','order','request'].includes(ref.kind)&&
     typeof ref.id==='string'&&typeof ref.version==='string'&&(ref.kind==='catalogue'||typeof ref.line==='string')),'intake_drafting_references');
    check(Array.isArray(controls)&&controls.length===1&&controls.every(ref=>get('agentPolicy',ref.id).history.some(entry=>entry.agent==='AGENT-001'&&entry.version===ref.version&&entry.enabled)),'intake_drafting_controls');
+   if(draft.assistance.run)check(draft.assistance.run===draft.id&&get('agentRun',draft.id).agent==='AGENT-001','intake_drafting_run_link');
   }
   check(typeof draft.requester==='string'&&typeof draft.requesterEmail==='string'&&object(draft.fields)&&Array.isArray(draft.fields.lines)&&Number.isSafeInteger(draft.version)&&draft.version>0&&['draft','completed'].includes(draft.status),'intake_draft');
   check(!containsProtectedInput(draft.fields),'intake_draft_protected');
   check(!['policy','decision','integration','emailIntake','id','status','revision'].some(key=>Object.hasOwn(draft.fields,key)),'intake_draft_authority');
   if(draft.emailIntake)check(get('emailIntake',draft.emailIntake).requester===draft.requester&&Number.isSafeInteger(draft.emailIntakeVersion)&&draft.emailIntakeVersion>0&&draft.emailIntakeVersion<=get('emailIntake',draft.emailIntake).version,'intake_email_assignment');
   if(draft.status==='completed')check(get('request',draft.request).requester===draft.requester&&all('audit').some(e=>e.action==='intake-complete'&&e.record===draft.request&&e.draft===draft.id&&e.consent===true),'intake_completion');
+ }
+ for(const run of all('agentRun').filter(row=>row.agent==='AGENT-001')){
+  const draft=get('intakeDraft',run.id);
+  check(draft.assistance?.run===run.id&&run.workflow==='request-drafting'&&run.actor===draft.requester&&run.version===1
+   &&run.mode==='deterministic v1'&&run.model==='none'&&run.provider==='none'&&same(run.messages,[])
+   &&typeof run.inputs?.description==='string'&&typeof run.inputs.quantity==='string'
+   &&same(run.controls,draft.assistance.controls)&&same(run.references,draft.assistance.references)
+   &&same(run.outcomes,[{status:'draft-saved',draft:draft.id,version:1}])&&run.proposals?.length===1,'intake_drafting_run');
+  const proposal=get('proposedAction',run.proposals[0].id);
+  check(proposal.action==='intake-assist'&&run.proposals[0].action===proposal.action&&proposal.run===run.id&&proposal.runVersion===run.version
+   &&proposal.actor===run.actor&&proposal.executedBy===run.actor&&proposal.status==='executed'&&proposal.outcome===draft.id
+   &&same(proposal.references,run.references)&&same(proposal.input,run.proposals[0].input),'intake_drafting_proposal');
  }
  for(const proposal of all('supplierProposal')){
   get('supplier',proposal.supplier);

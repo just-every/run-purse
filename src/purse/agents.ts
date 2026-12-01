@@ -3,16 +3,19 @@ import { rejectProtectedInput } from './protected-input';
 import { cleanupProtectedContext, executablePreparationAction, preparationActions } from './protected-context';
 import { recordScope } from './documents';
 import { supplier } from './admin';
+import { accessGrants } from './access';
 import { requireAgentPolicies, purchaseTypes } from './agent-governance';
 import { catalogueAllows } from './catalogue-access';
 import { currentPrice } from './catalogue';
-import { all, allowed, audit, date, Fault, get, put, quantity, requirePermission, requireThat, text, uid, type Actor, type Data, type State, roles } from './types';
+import { entityId } from './entities';
+import { all, allowed, audit, date, Fault, get, put, quantity, requireThat, text, uid, type Actor, type Data, type State, roles } from './types';
 
 export const intakeAgent = 'AGENT-001';
 type IntakeSource = { kind: 'catalogue' | 'order' | 'request'; id: string; version: string; line?: string };
 const words = (value: string) => (value.toLowerCase().match(/[\p{L}\d]+/gu) ?? []).map(word => word.length > 3 ? word.replace(/s$/, '') : word);
 const numberWords = ['one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'];
 const nonItems = new Set(['need', 'want', 'buy', 'purchase', 'order', 'please', 'some', 'the', 'our', 'new', 'for', 'with', 'and', ...numberWords.map(word => words(word)[0])]);
+const measurementUnits = new Set(['inch', 'inches', 'mm', 'cm', 'gb', 'tb', 'kg', 'hz', 'watt', 'watts']);
 
 function purchasingSupplier(s: State, id: string) {
     try { return supplier(s, id); }
@@ -22,7 +25,7 @@ function eligibleCatalogue(s: State, a: Actor, item: Data) {
     return item.approved && currentPrice(item) && catalogueAllows(s, a, item) && purchasingSupplier(s, item.supplier);
 }
 function historicalPurchase(s: State, a: Actor, kind: 'order' | 'request', row: Data) {
-    if (row.entity && row.entity !== 'main') return false;
+    if (entityId(row) !== 'main') return false;
     return kind === 'order'
         ? Boolean(row.issuedAt || ['historical-issued', 'historical-received'].includes(row.status)) && allowed(s, a, 'po.read', row)
         : ['approved', 'historical-approved'].includes(row.status) && allowed(s, a, 'request.read', row);
@@ -51,9 +54,12 @@ export function intakeDraftView(s: State, a: Actor, draft: Data): Data {
 /** Deterministic, native request preparation. The only output is editable fields and provenance. */
 export function draftPurchaseNeed(s: State, a: Actor, input: Data) {
     requireThat(a.session && !a.agent, 'A current requester session is required', 403);
-    requirePermission(s, a, 'request.create');
+    requireThat(accessGrants(s, a).some(grant => grant.permissions.includes('request.create')
+        && (!grant.scope.entities || grant.scope.entities.includes('main'))
+        && (!grant.roleScope?.entities || grant.roleScope.entities.includes('main'))),
+    'Request drafting requires permission to create purchases for the main entity', 403);
     rejectProtectedInput(input);
-    requireThat(input && typeof input === 'object' && Object.keys(input).every(key => ['description', 'quantity'].includes(key)),
+    requireThat(input && typeof input === 'object' && !Array.isArray(input) && Object.keys(input).every(key => ['description', 'quantity'].includes(key)),
         'Supply a purchase description and optional quantity');
     const description = text(input.description, 'Purchase description', 500);
     const business = get(s, 'business', 'main');
@@ -83,12 +89,18 @@ export function draftPurchaseNeed(s: State, a: Actor, input: Data) {
     const past = purchases[0];
     const category = item?.category ?? past?.line.category ?? '';
     const controls = requireAgentPolicies(s, intakeAgent, purchaseTypes({ lines: [{ category }] }));
-    const itemWords = new Set(words(item?.description ?? past?.line.description ?? ''));
+    const itemWords = words(item?.description ?? past?.line.description ?? '');
     const datePattern = /\b\d{4}-\d{2}-\d{2}\b/g;
     const quantityTokens = description.toLowerCase().replace(datePattern, ' ').match(/[\p{L}]+|\d+(?:\.\d+)?/gu) ?? [];
-    const inferred = quantityTokens.find((word, index) => itemWords.has(words(quantityTokens[index + 1] ?? '')[0])
-        && (/^\d+(?:\.\d+)?$/.test(word) || numberWords.includes(word)));
-    const count = input.quantity ?? (inferred && (numberWords.includes(inferred) ? String(numberWords.indexOf(inferred) + 1) : inferred));
+    const inferred = quantityTokens.find((word, index) => {
+        const next = quantityTokens[index + 1] ?? '';
+        const itemWord = words(next)[0];
+        return (/^\d+(?:\.\d+)?$/.test(word) || numberWords.includes(word))
+            && !measurementUnits.has(next) && itemWords.includes(itemWord)
+            && !itemWords.some((token, position) => token === word && itemWords[position + 1] === itemWord);
+    });
+    const count = Object.hasOwn(input, 'quantity') ? input.quantity
+        : inferred && (numberWords.includes(inferred) ? String(numberWords.indexOf(inferred) + 1) : inferred);
     if (count === undefined) return { question: 'How many do you need?' } as const;
     quantity(count);
     const suppliedDate = description.match(datePattern)?.[0];
@@ -113,7 +125,8 @@ export function draftPurchaseNeed(s: State, a: Actor, input: Data) {
         ...(item ? [sourceRef(s, 'catalogue', item.id)] : []),
         ...purchases.map(({ kind, row, line }) => sourceRef(s, kind, row.id, line.id))
     ];
-    return { fields, assistance: { references, controls: controls.map(control => ({ id: control.id, version: control.version })) } } as const;
+    return { fields, inputs: { description, quantity: count },
+        assistance: { references, controls: controls.map(control => ({ id: control.id, version: control.version })) } } as const;
 }
 
 const workflows = { intake: ['need', 'supplied evidence', 'supplier', 'quantity', 'project', 'need date'], rfq: ['nominated suppliers', 'scope', 'response deadline', 'supplied offers'], renewal: ['agreement', 'usage evidence', 'notice date', 'keep/change/cancel options'], exception: ['PO', 'receipt or invoice evidence', 'correction or escalation'], negotiation: ['known counterparty', 'owner price bounds', 'owner term bounds', 'nonbinding draft'] };

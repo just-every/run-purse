@@ -46,6 +46,8 @@ export async function intakeAssistJourney({ h, context, width, evidence, request
     await controls.getByRole('row').filter({ hasText: 'Request drafting' }).getByText('Enabled', { exact: true }).waitFor();
     await cmd('intake-assist', { description, quantity: '3', bankAccount: 'synthetic-protected-value' }, requester, 400);
     await cmd('intake-assist', { description, quantity: '3', submit: true }, requester, 400);
+    await cmd('intake-assist', { description, quantity: null }, requester, 400);
+    assert.ok((await cmd('intake-assist', { description: 'I need 14-inch laptops' }, requester)).question);
 
     const device = await context(requester, width);
     const page = await device.newPage();
@@ -75,6 +77,20 @@ export async function intakeAssistJourney({ h, context, width, evidence, request
         [['catalogue', current.id, 148900], ['order', past.id, 129900]]);
     assert.ok(!JSON.stringify(draft).includes(privateOrder.id));
     assert.ok(!JSON.stringify(draft).includes(restricted.id));
+    const { agentRun, proposedAction } = await state();
+    const run = agentRun.find(row => row.id === draft.id);
+    const proposal = proposedAction.find(row => row.id === run.proposals[0].id);
+    assert.deepEqual(run.inputs, { description, quantity: '3' });
+    assert.deepEqual(run.references.map(source => source.id), [current.id, past.id]);
+    assert.deepEqual(run.messages, []);
+    assert.deepEqual(run.outcomes, [{ status: 'draft-saved', draft: draft.id, version: 1 }]);
+    assert.equal(proposal.status, 'executed');
+    assert.equal(proposal.executedBy, draft.requester);
+    const download = '/api/purse/download/agentRun/' + run.id;
+    assert.deepEqual((await h.send(download, undefined, h.owner)).value, run);
+    assert.equal((await h.send(download, undefined, requester)).status, 403);
+    await cmd('execute-action', { id: proposal.id }, requester, 403);
+    await cmd('execute-action', { id: proposal.id }, h.owner, 403);
     await sources.getByText('Current catalogue price · Engineering Laptop 14 inch · LT-14 · $1,489.00 per unit').waitFor();
     assert.equal(await sources.getByRole('link', { name: past.number, exact: true }).getAttribute('href'), '/app?tab=Orders&receipt=' + past.id);
     await sources.getByText(/\$1,299\.00 per unit/).waitFor();
@@ -125,6 +141,12 @@ export async function intakeAssistJourney({ h, context, width, evidence, request
     assert.equal(inferred.draft.fields.needDate, '2026-12-15');
     const decimal = await cmd('intake-assist', { description: 'Order 2.5 laptops' }, requester);
     assert.equal(decimal.draft.fields.lines[0].quantity, '2.5');
+    const forged = await cmd('intake-draft', { id: decimal.draft.id, version: decimal.draft.version,
+        fields: { ...decimal.draft.fields, lines: [{ ...decimal.draft.fields.lines[0], catalogue: restricted.id }] } }, requester);
+    const inaccessible = await cmd('intake-route', { id: forged.id, version: forged.version }, requester);
+    assert.equal(inaccessible.ready, false);
+    assert.match(inaccessible.message, /outside requester access/);
+    await cmd('intake-complete', { id: forged.id, version: forged.version, consent: true }, requester, 403);
     await cmd('catalogue', { ...current, unitMinor: 149900 });
     const saved = await cmd('intake-draft', { id: inferred.draft.id, version: inferred.draft.version,
         fields: { ...inferred.draft.fields, terms: 'Reviewed quote' } }, requester);
@@ -133,8 +155,10 @@ export async function intakeAssistJourney({ h, context, width, evidence, request
     await page.reload();
     await panel.getByRole('button', { name: 'Resume Order three laptops for 2026-12-15', exact: true }).click();
     await sources.getByText('Some original sources changed or are unavailable.', { exact: false }).waitFor();
+    await draftForm.getByLabel('Description', { exact: true }).fill('Laptop with reviewed specification');
     await draftForm.getByRole('button', { name: 'Review current catalogue price' }).click();
     assert.equal(await draftForm.getByLabel('Unit price', { exact: true }).inputValue(), '1499.00');
+    assert.equal(await draftForm.getByLabel('Description', { exact: true }).inputValue(), 'Laptop with reviewed specification');
     await draftForm.getByRole('button', { name: 'Preview approval route' }).click();
     await route.getByText('Predicted from current policy. Submission checks it again.').waitFor();
     await cmd('agent-pause', { agent: 'AGENT-001', reason: 'Pause after local review' });
