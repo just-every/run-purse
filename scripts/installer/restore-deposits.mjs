@@ -8,7 +8,7 @@ export function validateDeposits(all,get,check,same) {
         check(['amount','percentage'].includes(term.basis) && money(term.amountMinor) && term.amountMinor>0 && term.amountMinor<=purchase.totalMinor
             && term.supplier===purchase.supplier && term.currency===purchase.currency && term.totalMinor===purchase.totalMinor && term.prepaidAccount===null && term.posting==='unmapped','deposit_term');
         check(term.basis==='amount' ? term.percentageBps===null : Number.isInteger(term.percentageBps) && term.percentageBps>0 && term.percentageBps<=10000 && term.amountMinor===Number((BigInt(purchase.totalMinor)*BigInt(term.percentageBps)+5000n)/10000n),'deposit_percentage');
-        check(term.trigger==='issue' && term.dueDate===null || term.trigger==='date' && /^\d{4}-\d{2}-\d{2}$/.test(term.dueDate) && new Date(term.dueDate).toISOString().slice(0,10)===term.dueDate,'deposit_due');
+        check(['issue','acknowledgment'].includes(term.trigger) && term.dueDate===null || term.trigger==='date' && /^\d{4}-\d{2}-\d{2}$/.test(term.dueDate) && new Date(term.dueDate).toISOString().slice(0,10)===term.dueDate,'deposit_due');
     }
     for(const rule of all('depositRule')) {
         const order=get('order',rule.order); check(rule.id===order.id && rule.termKey===termKey(order) && rule.history?.length===rule.version,'deposit_rule');
@@ -38,6 +38,13 @@ export function validateDeposits(all,get,check,same) {
             check(invoice.allocations.every(line=>line.q===0 && line.quantity==='0') && !invoice.depositAppliedMinor,'deposit_no_goods');
             if(approval)check(invoice.totalMinor===order.poDetails.deposit.amountMinor
                 && all('invoice').filter(other=>other.order===order.id && other.depositKind==='deposit' && other.paymentApproval).length===1,'deposit_approved_cap');
+            if (approval && order.poDetails.deposit.trigger === 'acknowledgment') {
+                const send = get('orderSend', 'order-send:' + order.id);
+                const evidence = get(send.mode === 'initial' ? 'orderSupplierResponse' : 'orderAcknowledgment', approval.acknowledgment);
+                check(evidence.send === send.id && evidence.order === order.id && evidence.revision === order.revision
+                    && (send.mode !== 'initial' || evidence.decision === 'accept')
+                    && get('payable', invoice.id).dueDate === evidence.at.slice(0, 10), 'deposit_acknowledgment');
+            }
         } else {
             const deposit=get('invoice',invoice.nativeDepositInvoice);
             check(deposit.order===order.id && deposit.currency===invoice.currency && deposit.depositKind==='deposit' && deposit.paymentApproval

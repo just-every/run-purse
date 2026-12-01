@@ -1,6 +1,6 @@
 import { all, get, type Data, type State } from './types';
 import { openInvoiceFlags } from './invoice-status';
-import { depositTermKey } from './deposit-terms';
+import { depositAcknowledgment, depositDueDate, depositTermKey } from './deposit-terms';
 
 export const nativeDepositInvoice = (invoice: Data) => ['deposit', 'deposit-final'].includes(invoice.depositKind);
 export function liveDepositRule(s: State, order: Data) {
@@ -33,8 +33,11 @@ export function nativeDepositPosition(s: State, order: Data) {
     const deposits = invoices.filter(invoice => invoice.depositKind === 'deposit' && invoice.paymentApproval);
     const applications = all(s, 'depositApplication').filter(row => row.order === order.id);
     const approvedMinor = deposits.reduce((n, invoice) => n + invoice.totalMinor, 0), appliedMinor = applications.reduce((n, row) => n + row.amountMinor, 0);
+    const dueDate = order.poDetails.deposit.trigger === 'acknowledgment'
+        ? (deposits.length ? s.get('payable:' + deposits[0].id)?.value.dueDate : depositDueDate(order, depositAcknowledgment(s, order)))
+        : undefined;
     return { term: order.poDetails?.deposit, termKey: depositTermKey(order), ruleVersion: s.get('depositRule:' + order.id)?.value.version ?? 0,
-        enabled: Boolean(liveDepositRule(s, order)), approvedMinor, appliedMinor, unappliedMinor: Math.max(0, approvedMinor - appliedMinor),
+        dueDate, enabled: Boolean(liveDepositRule(s, order)), approvedMinor, appliedMinor, unappliedMinor: Math.max(0, approvedMinor - appliedMinor),
         eligibleMinor: deposits.filter(invoice => depositApprovalEligible(s, invoice)).reduce((n, invoice) => n + invoice.totalMinor, 0),
         depositInvoices: deposits.map(invoice => invoice.id), applications, posting: 'unmapped', postingAvailable: false, settlement: 'No settlement evidence recorded' };
 }

@@ -41,5 +41,12 @@ export async function depositsFixture(h) {
         return (await h.state()).data.invoice.find(row => row.id === reading.invoice);
     };
     const receive = order => cmd('receipt', { order: order.id, line: order.lines[0].id, event: 'receive', quantity: '10', reason: 'Full machinery physically received' }, receiver);
-    return { h, cmd, requester, approver, ap, buyer, receiver, supplier, input, purchase, ruleInput, stage, confirm, receive };
+    const supplierLink = async order => {
+        const sent = await h.send('/api/purse/order-send', { order: order.id, revision: order.revision, recipient: depositEmail(7206),
+            reason: 'Send the exact reviewed machinery PO', consent: true }, buyer);
+        if (sent.status !== 200) throw new Error('Order send failed with HTTP ' + sent.status);
+        const message = h.messages.at(-1);
+        return new URL(message.text.match(/http:\/\/[^\s]+\/api\/purse\/order-link\/[^\s]+/)[0]);
+    };
+    return { h, cmd, requester, approver, ap, buyer, receiver, supplier, input, purchase, ruleInput, stage, confirm, receive, supplierLink };
 }

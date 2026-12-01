@@ -4,7 +4,7 @@ import type { Bindings } from '../auth.server';
 import { all, audit, get, put, requireThat, text, type Actor, type Data, type State } from './types';
 import { allowed, requirePermission } from './access';
 import { linePosition, discrepancies } from './orders';
-import { depositTermKey } from './deposit-terms';
+import { depositAcknowledgment, depositDueDate, depositTermKey } from './deposit-terms';
 import { confirmedDepositSource, depositApprovalEligible, liveDepositRule, nativeDepositInvoice } from './deposit-position';
 import { termDates } from './payment-terms';
 
@@ -17,6 +17,8 @@ export function depositCommands(s: State, a: Actor, op: string, b: Data) {
         requireThat(!invoice.disputed && !invoice.exception && !invoice.flags.some((flag:Data)=>!invoice.riskReviews.some((review:Data)=>review.flag===flag.id))
             && !discrepancies(s).some(row=>row.invoiceId===invoice.id&&(row.priceMismatch||row.quantityMismatch||row.receiptShortfall||row.closedBalance||row.exception)),
             'Resolve source, receipt and risk holds before evaluation',409);
+        if (invoice.depositKind === 'deposit' && order.poDetails.deposit.trigger === 'acknowledgment')
+            requireThat(depositAcknowledgment(s, order), 'Waiting for supplier acknowledgment of this exact PO revision', 409);
         return invoice;
     }
     if (op !== 'deposit-rule') return;
@@ -82,13 +84,16 @@ export async function approveNativeDeposits(env: Bindings, s: State, a: Actor) {
                 || order.lines.some((line: Data) => linePosition(s, order.id, line).accepted !== line.q)
                 || discrepancies(s).some(row => row.invoiceId === invoice.id && (row.priceMismatch || row.quantityMismatch || row.receiptShortfall || row.closedBalance || row.exception))) continue;
         }
-        const term = order.poDetails.deposit, due = invoice.depositKind === 'deposit' ? (term.trigger === 'date' ? term.dueDate : order.issuedAt.slice(0, 10)) : invoice.invoiceDate;
+        const acknowledgment = invoice.depositKind === 'deposit' ? depositAcknowledgment(s, order) : null;
+        const due = invoice.depositKind === 'deposit' ? depositDueDate(order, acknowledgment) : invoice.invoiceDate;
+        if (!due) continue;
         const sourceTerms = get(s,'invoiceReading',invoice.confirmedReading).terms?.value;
         if(invoice.depositKind==='deposit-final' && !['Net 15','Net 30','Net 60','2/10 Net 30','Due on receipt'].includes(sourceTerms)) continue;
         const at = new Date().toISOString(), entry = { invoice: invoice.id, order: order.id, revision: order.revision, ruleVersion: rule.version,
             termKey: depositTermKey(order), owner: rule.actor, operatorVersion: rule.operatorVersion, documentSha256: invoice.document.sha256,
             reading: invoice.confirmedReading, amountMinor: invoice.totalMinor, currency: invoice.currency, actor: a.id, at,
-            match: invoice.depositKind === 'deposit' ? 'deposit-two-way' : 'deposit-final-three-way' };
+            match: invoice.depositKind === 'deposit' ? 'deposit-two-way' : 'deposit-final-three-way',
+            ...(acknowledgment ? { acknowledgment: acknowledgment.id } : {}) };
         if(invoice.depositKind==='deposit-final') {
             put(s,'depositApplication',invoice.id,{order:order.id,invoice:invoice.id,depositInvoice:invoice.nativeDepositInvoice,amountMinor:invoice.depositAppliedMinor,currency:invoice.currency,termKey:depositTermKey(order),actor:a.id,at});
             audit(s,a,'deposit-application',invoice.id,{order:order.id,invoice:invoice.id,depositInvoice:invoice.nativeDepositInvoice,amountMinor:invoice.depositAppliedMinor});

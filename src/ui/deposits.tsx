@@ -9,7 +9,7 @@ export function DepositTermFields({ term }: { term?: D }) {
         </select></label>
         {basis && <>{basis === 'amount' ? <Field label="Deposit amount" name="depositAmount" defaultValue={amountText(term?.amountMinor)}/>
             : <Field label="Deposit percentage" name="depositPercentage" defaultValue={term?.percentageBps == null ? '' : String(term.percentageBps / 100)}/>}
-            <Field label="Deposit due trigger" name="depositTrigger" defaultValue={term?.trigger ?? 'issue'} options={[{ value: 'issue', label: 'On issue' }, { value: 'date', label: 'Explicit date' }]}/>
+            <Field label="Deposit due trigger" name="depositTrigger" defaultValue={term?.trigger ?? 'issue'} options={[{ value: 'issue', label: 'On issue' }, { value: 'acknowledgment', label: 'On supplier acknowledgment' }, { value: 'date', label: 'Explicit date' }]}/>
             <Field label="Deposit due date" name="depositDate" type="date" required={false} defaultValue={term?.dueDate ?? ''}/>
             <p>One term for this goods PO. Prepaid account mapping and ledger posting are unavailable. Changes require renewed purchase approval.</p></>}
     </fieldset>;
@@ -23,10 +23,13 @@ export function Deposits({ order, data, mutate }: { order: D; data: D; mutate: (
     const term = order.poDetails?.deposit, position = order.nativeDepositPosition;
     if (!term) return null;
     const invoices = data.invoice.filter((invoice: D) => invoice.order === order.id && invoice.depositKind);
+    const due = term.trigger === 'acknowledgment' ? 'Due on supplier acknowledgment' : term.trigger === 'issue' ? 'Due on issue' : 'Due ' + term.dueDate;
     return <section aria-label="Deposit position"><h4>Deposit and final billing</h4>
-        <p>{term.basis === 'percentage' ? term.percentageBps / 100 + '% · ' : ''}{money(term.amountMinor, order.currency)} · {term.trigger === 'issue' ? 'Due on issue' : 'Due ' + term.dueDate}</p>
+        <p>{term.basis === 'percentage' ? term.percentageBps / 100 + '% · ' : ''}{money(term.amountMinor, order.currency)} · {due}</p>
         <p>Prepaid account unmapped · ledger posting unavailable.</p>
-        {position && <><p>Approved deposit {money(position.approvedMinor, order.currency)} · Applied {money(position.appliedMinor, order.currency)} · Unapplied {money(position.unappliedMinor, order.currency)}</p>
+        {position && <>{term.trigger === 'acknowledgment' && (position.dueDate
+            ? <p>Deposit due date {position.dueDate}</p> : <p>Waiting for supplier acknowledgment of this exact PO revision.</p>)}
+            <p>Approved deposit {money(position.approvedMinor, order.currency)} · Applied {money(position.appliedMinor, order.currency)} · Unapplied {money(position.unappliedMinor, order.currency)}</p>
             <p>Approval consent {position.enabled ? 'enabled' : 'off or held'}. Deposit application leaves the separate deposit payable outstanding until genuine settlement evidence exists.</p>
             <Table heads={['Invoice', 'Kind', 'Gross', 'Applied', 'Net payable', 'Approval']} figures={['Gross', 'Applied', 'Net payable']}>
                 {invoices.map((invoice: D) => <tr key={invoice.id}><td><a href={'#invoice-' + invoice.id}>{invoice.reference}</a></td><td>{invoice.depositKind === 'deposit' ? 'Deposit obligation' : 'Final goods bill'}</td>

@@ -1125,7 +1125,8 @@ payment or connected-ledger posting.
 An ordinary native goods request may include one `poDetails.deposit` object.
 Choose `basis: "amount"` with exact currency text `amount`, or
 `basis: "percentage"` with up to two decimal places in `percentage`.
-Choose `trigger: "issue"`, or `trigger: "date"` with `dueDate`.
+Choose `trigger: "issue"`, `trigger: "acknowledgment"`, or `trigger: "date"`
+with `dueDate`.
 The server calculates exact minor units, caps the term at the full PO total,
 and freezes supplier, currency and amount on the approval revision and document.
 Evidence-free term changes require a new purchase approval. Once receiving or
@@ -1142,8 +1143,13 @@ In Settings the current native owner can submit `deposit-rule` with the exact
 `order`, `revision`, current rule `version`, projected `termKey`,
 `enabled`, explicit `consent: true` and a reason. Consent defaults off.
 Only exact source-confirmed amounts without unresolved invoice holds qualify.
-After full receiving, AP can submit `deposit-evaluate` with `invoice`,
-`termKey`, `ruleVersion` and `documentSha256` to recheck a pending final bill.
+An acknowledgment-triggered deposit waits for the current issued revision's
+supplier-link acceptance, or the explicit acknowledgment on a change-order
+link. Its payable is due on the recorded UTC acceptance date. Rejection,
+proposed changes and responses to superseded revisions leave it waiting.
+AP can submit `deposit-evaluate` with `invoice`, `termKey`, `ruleVersion` and
+`documentSha256` to recheck a waiting deposit after acknowledgment or a
+pending final bill after full receiving.
 Direct cash-planning approval cannot bypass this rule. Changed or paused
 consent, revoked native owner authority, withdrawn sources and later risk
 holds suspend eligibility while retaining approval and application history.

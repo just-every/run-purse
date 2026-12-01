@@ -16,7 +16,10 @@ try {
     const f = await depositsFixture(h);
     const pageFor = async cookie => { const context = await nativeWebContext(browser, h, 1440, bundle.outputFiles[0].text, cookie); contexts.push(context); return context.newPage(); };
     const requester = await pageFor(f.requester), owner = await pageFor(h.owner), ap = await pageFor(f.ap), receiver = await pageFor(f.receiver);
-    const errors = []; for (const page of [requester, owner, ap, receiver]) page.on('pageerror', error => errors.push(error.message));
+    const supplierContext = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
+    contexts.push(supplierContext);
+    const supplier = await supplierContext.newPage();
+    const errors = []; for (const page of [requester, owner, ap, receiver, supplier]) page.on('pageerror', error => errors.push(error.message));
     const capture = async (page, locator, name) => {
         for (const width of [1440, 390]) { await page.setViewportSize({ width, height: 1000 }); await locator.scrollIntoViewIfNeeded(); await locator.screenshot({ path: join(evidence, name + '-' + width + '.png') }); }
         await page.setViewportSize({ width: 1440, height: 1000 });
@@ -27,7 +30,7 @@ try {
     const form = requester.locator('form').filter({ has: requester.getByRole('button', { name: 'Save revised draft', exact: true }) });
     await form.getByText('PO delivery and notes', { exact: true }).click();
     await form.getByLabel('Deposit basis', { exact: true }).selectOption('percentage'); await form.getByLabel('Deposit percentage', { exact: true }).fill('50');
-    await form.getByLabel('Deposit due trigger', { exact: true }).selectOption('issue'); await form.getByLabel('Amendment reason', { exact: true }).fill('Record reviewed machinery deposit term');
+    await form.getByLabel('Deposit due trigger', { exact: true }).selectOption({ label: 'On supplier acknowledgment' }); await form.getByLabel('Amendment reason', { exact: true }).fill('Record reviewed machinery deposit term');
     await capture(requester, form, 'PO-011-request-term');
     const saving = requester.waitForResponse(response => response.url().endsWith('/command/amend'));
     await form.getByRole('button', { name: 'Save revised draft', exact: true }).click(); assert.equal((await saving).status(), 200);
@@ -64,13 +67,35 @@ try {
         await sourceRegion.getByRole('button', { name: 'Create invoice from reviewed original', exact: true }).click(); assert.equal((await confirming).status(), 200);
         return (await h.state()).data.invoice.find(row => row.reference === reference);
     }
-    const deposit = await sourceBill('synthetic-purse-7250', 1000000, 'deposit', true);
-    assert.equal(deposit.paymentApproval.match, 'deposit-two-way'); assert.equal(deposit.allocations[0].q, 0);
+    const pending = await sourceBill('synthetic-purse-7250', 1000000, 'deposit', true);
+    assert.equal(pending.paymentApproval, undefined); assert.equal(pending.allocations[0].q, 0);
+    const position = ap.getByRole('region', { name: 'Deposit position', exact: true });
+    await position.getByText('Waiting for supplier acknowledgment of this exact PO revision.', { exact: true }).waitFor();
+    await capture(ap, position, 'PO-011-awaiting-acknowledgment');
+
+    const link = await f.supplierLink(order);
+    await supplier.goto(link.href);
+    await supplier.getByText(/USD 10000\.00 due on supplier acknowledgment/).waitFor();
+    await supplier.getByLabel('Your name', { exact: true }).fill('Synthetic supplier contact');
+    await supplier.getByLabel('Promised delivery date (required for acceptance; leave blank for rejection)', { exact: true }).fill(order.needDate);
+    await supplier.getByRole('checkbox', { name: /I am responding to/ }).check();
+    await supplier.getByRole('button', { name: 'Record supplier response', exact: true }).click();
+    await supplier.getByRole('heading', { name: 'Supplier response recorded', exact: true }).waitFor();
+    const { event: send } = (await h.send('/api/purse/order-send/' + order.id, undefined, f.buyer)).value;
+    const dueDate = send.response.at.slice(0, 10);
+    await ap.reload();
+    await position.getByText('Deposit due date ' + dueDate, { exact: true }).waitFor();
+    await position.getByText('Evaluate ' + pending.reference, { exact: true }).click();
+    const depositEvaluation = ap.waitForResponse(response => response.url().endsWith('/command/deposit-evaluate'));
+    await position.getByRole('button', { name: 'Evaluate reviewed deposit bill', exact: true }).click();
+    assert.equal((await depositEvaluation).status(), 200);
     let data = (await h.state()).data;
+    const deposit = data.invoice.find(row => row.id === pending.id);
+    assert.equal(deposit.paymentApproval.match, 'deposit-two-way');
+    assert.equal(data.payable.find(row => row.invoice === deposit.id).dueDate, dueDate);
     assert.equal(data.order.find(row => row.id === order.id).positions[0].accepted, 0);
     assert.equal(data.cashRequirements.bills.filter(row => row.order === order.id).reduce((n, row) => n + row.amountMinor, 0), 1000000);
     assert.equal(data.cashRequirements.commitments.find(row => row.order === order.id).amountMinor, 1000000);
-    const position = ap.getByRole('region', { name: 'Deposit position', exact: true });
     await position.getByRole('link', { name: deposit.reference, exact: true }).click(); await ap.locator('[id="invoice-' + deposit.id + '"]').getByText('Two-way deposit match; no goods receipt required', { exact: true }).waitFor();
     await capture(ap, position, 'PO-011-prepaid-obligation');
     await ap.goto(h.origin+'/app?tab=Reports');await ap.getByRole('button',{name:'Received not billed',exact:true}).click();

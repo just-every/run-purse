@@ -1,9 +1,11 @@
-import { depositsJourney } from './deposits.test.mjs';
+import { depositAcknowledgmentJourney, depositsJourney } from './deposits.test.mjs';
 import { supplierCreditsJourney } from './supplier-credits.test.mjs';
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {harness} from './purse-harness.mjs'
 import {validatePurchasingArchive} from '../scripts/installer/restore-validation.mjs'
+
+test('PO-011 deposits wait for the exact supplier-link acceptance and create one payable', depositAcknowledgmentJourney);
 
 test('AP-003 terms, ordered due bills, expiring discount and weekly cash obligations through native HTTP',async t=>{
  const h=await harness();t.after(()=>h.close());const {command:cmd,state}=h;
