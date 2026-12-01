@@ -3,7 +3,7 @@ import { invoiceCreditApplied } from './invoices';
 import { adoptionDeposits, currentOperationalOrder, operationalOrder } from './adoption-position';
 import { openInvoiceFlags } from './invoice-status';
 import { all, extended, get, type Actor, type Data, type State } from './types';
-import { discrepancies, linePosition } from './orders';
+import { discrepancies, hasMatchingException, linePosition } from './orders';
 import { weekOf } from './payment-terms';
 import { allowed, requirePermission } from './access';
 export function cashRequirements(s: State, a: Actor) {
@@ -12,7 +12,12 @@ export function cashRequirements(s: State, a: Actor) {
 }
 /** Arithmetic over an explicitly selected source set; callers authorize that set first. */
 export function cashRequirementsFromRecords(s:State,accepts:(record:Data)=>boolean) {
-    const heldInvoices = new Set(discrepancies(s).filter(d => d.priceMismatch || d.quantityMismatch || d.receiptShortfall || d.closedBalance || d.exception).map(d => d.invoiceId));
+    const matches = discrepancies(s);
+    const heldInvoices = new Set(matches.filter(hasMatchingException).map(d => d.invoiceId));
+    const acceptedDifferences = new Map<string, number>();
+    for (const row of matches.filter(d => d.priceAccepted)) {
+        acceptedDifferences.set(row.invoiceId, (acceptedDifferences.get(row.invoiceId) ?? 0) + row.invoiceMinor - row.expectedMinor);
+    }
     const payables = all(s, 'payable').filter(p => accepts(get(s, 'invoice', p.invoice)));
     const eligibleBills = payables.filter(p => p.approvedAt && depositApprovalEligible(s, get(s, 'invoice', p.invoice)) && !heldInvoices.has(p.invoice) && !get(s, 'invoice', p.invoice).disputed && !openInvoiceFlags(get(s, 'invoice', p.invoice)).length).map((p): Data => {
         const invoice = get(s, 'invoice', p.invoice), order = get(s, 'order', invoice.order);
@@ -27,7 +32,9 @@ export function cashRequirementsFromRecords(s:State,accepts:(record:Data)=>boole
         const active = o.lines.reduce((n: number, l: Data) => { const p = linePosition(s, o.id, l); return n + extended(Math.max(0, l.q - p.cancelled - p.closed), l.unitMinor); }, 0);
         const liability = base ? Number((BigInt(o.totalMinor) * BigInt(active) + BigInt(base) / 2n) / BigInt(base)) : 0;
         const lineage = new Set(all(s, 'order').filter(p => p.request === o.request && operationalOrder(s, p) && accepts(p)).map(p => p.id));
-        const billed = eligibleBills.filter(p => lineage.has(p.order) && p.currency === o.currency).reduce((n, p) => n + p.approvedMinor, 0);
+        // Accepted price differences change the bill amount but not the PO value it covers.
+        const billed = eligibleBills.filter(p => lineage.has(p.order) && p.currency === o.currency)
+            .reduce((n, p) => n + p.approvedMinor - (acceptedDifferences.get(p.invoice) ?? 0), 0);
         const expectedDate = s.get('cashExpectation:' + o.id)?.value.expectedDate ?? o.needDate;
         return { order: o.id, number: o.number, currency: o.currency, expectedDate, week: weekOf(expectedDate), amountMinor: Math.max(0, liability - billed - adoptionDeposits(s, o).amountMinor), basis: s.has('cashExpectation:' + o.id) ? 'Recorded forecast' : 'PO need date' };
     }).filter(o => o.amountMinor > 0);

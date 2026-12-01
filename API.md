@@ -992,6 +992,25 @@ invoice review and read permissions, the exception `id`, `version`,
 retains the first recorded time. Exception comments use the existing private
 comment door with `kind: "invoiceException"`; mentions never widen access.
 
+The native owner can set a per-currency single-approver limit in Settings or
+via `POST /api/purse/command/invoice-variance-limit` with `currency`,
+`version` and either `limitAmount` (decimal text) or `limitMinor` (integer).
+The default is zero. The queue adds the absolute differences on each price
+line in the invoice's currency.
+
+`POST /api/purse/command/accept-invoice-price-variance` takes the exception
+`id`, the current `priceVariance` review's `version`, `contextVersion` and
+`stage`, and a `reason`. The approver needs current invoice review and
+cash-planning approval scope on the invoice and current PO. Payment terms
+must already be recorded and receipt, quantity, balance, dispute and risk
+holds must clear. Above the limit, a different currently authorized AP
+member records the second decision against the same review context.
+Changes to the source, terms, authority or limit require a fresh review.
+Final acceptance keeps the invoice and PO amounts, records the decisions in
+audit and includes the bill at its invoice amount once in cash planning.
+Expected PO liability uses the PO value those lines cover. Later holds
+suspend cash eligibility while the approval stays in history.
+
 `POST /api/purse/command/receipt-correction` requires the current receiver
 authority and an original native goods `receipt`, current `receiptVersion`,
 `expectedQ` in thousandths, corrected decimal-string `quantity`, a unique

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { harness } from './purse-harness.mjs';
 
 export const address = n => ['synthetic-purse-' + n, 'example.test'].join('@');
-export async function invoiceExceptionsFixture(t) {
+export async function invoiceExceptionsFixture(t, { amountMinor = 100000 } = {}) {
     const h = await harness(); t?.after(() => h.close());
     await h.command('business', { name: 'synthetic-purse-6201', currencies: ['USD'], locations: ['Denver', 'Austin'], costCentres: ['Operations'], projects: ['Equipment'] });
     const requester = await h.member(address(6202), ['requester']), approver = await h.member(address(6203), ['approver']);
@@ -17,7 +17,7 @@ export async function invoiceExceptionsFixture(t) {
     await h.command('decision', { id: request.id, revision: 1, decision: 'approved', reason: 'Approved equipment' }, approver);
     const order = await h.command('convert', { id: request.id, revision: 1, issue: true }, buyer);
     const receipt = await h.command('receipt', { order: order.id, line: order.lines[0].id, event: 'receive', quantity: '8', reason: 'Initial eight recorded' }, receiver);
-    const invoice = await h.command('invoice', { order: order.id, reference: 'synthetic-purse-6212', source: 'synthetic-purse-6213 private original', document: { name: 'synthetic-purse-6213.txt', mediaType: 'text/plain', base64: Buffer.from('synthetic-purse-6213 private original').toString('base64') }, allocations: [{ line: order.lines[0].id, quantity: '10', amountMinor: 100000 }] }, buyer);
+    const invoice = await h.command('invoice', { order: order.id, reference: 'synthetic-purse-6212', source: 'synthetic-purse-6213 private original', document: { name: 'synthetic-purse-6213.txt', mediaType: 'text/plain', base64: Buffer.from('synthetic-purse-6213 private original').toString('base64') }, allocations: [{ line: order.lines[0].id, quantity: '10', amountMinor }] }, buyer);
     const queue = async (cookie = buyer) => { const r = await h.send('/api/purse/invoice-exceptions', undefined, cookie); assert.equal(r.status, 200, JSON.stringify(r.value)); return r.value.queue; };
     const current = async cookie => (await h.state(cookie)).data.order.find(o => o.id === order.id);
     const correction = async (extra = {}, cookie = receiver) => ({ receipt: receipt.id, expectedQ: 8000, receiptVersion: (await current(cookie)).receiptVersion,
