@@ -4,6 +4,7 @@ import { NotificationSettings } from './notifications';
 import { CatalogueImport } from './catalogue';
 import { BudgetImport } from './budget-import';
 import { SupplierInvoiceSettings } from './supplier-invoice-settings';
+import { InvoiceMatchSettings } from './invoice-match-settings';
 import { TravelReleaseRule } from './travel-release-rule';
 import {PoGenerationSettings} from './po-generation';
 import { AgentGovernance } from './agent-governance';
@@ -22,7 +23,7 @@ import { CatalogueGrants } from './catalogue-access';
 import { useState } from 'react';
 import { Form, Field, Table, Chip, money, amountText, when, type D, options } from './shared';
 export function Settings({data,actor,mutate,reload}:{data:D;actor:D;mutate:(op:string,b:D)=>Promise<any>;reload:()=>Promise<void>}) {
- return <><NotificationSettings owner={actor.roles.includes('owner')}/>{(data.mayManageSupplierRegister || actor.permissions.includes('access.manage')) && <>{data.mayManageSupplierRegister && <CatalogueImport data={data} mutate={mutate}/>}<IntakeSettings data={data} mutate={mutate}/><AccessSettings data={data} actor={actor} mutate={mutate}/></>}{actor.roles.includes('owner')&&<><section className="panel"><h2>Identity and provisioning</h2><p><a href="/auth/purse/identity">Manage single sign-on</a></p><p>Provider identity never grants native owner authority. SCIM provisioning starts only after explicit owner consent and department grant mapping.</p></section><ScimSettings owner/><AgentGovernance data={data} mutate={mutate}/><PoGenerationSettings data={data} actor={actor} mutate={mutate}/><SupplierInvoiceSettings data={data} mutate={mutate}/><DepositSettings data={data} mutate={mutate}/><TravelReleaseRule data={data} mutate={mutate}/><BudgetImport data={data} mutate={mutate}/><Entities data={data} mutate={mutate}/><OwnerSettings data={data} mutate={mutate} reload={reload}/></>}</>;
+ return <><NotificationSettings owner={actor.roles.includes('owner')}/>{(data.mayManageSupplierRegister || actor.permissions.includes('access.manage')) && <>{data.mayManageSupplierRegister && <CatalogueImport data={data} mutate={mutate}/>}<IntakeSettings data={data} mutate={mutate}/><AccessSettings data={data} actor={actor} mutate={mutate}/></>}{actor.roles.includes('owner')&&<><section className="panel"><h2>Identity and provisioning</h2><p><a href="/auth/purse/identity">Manage single sign-on</a></p><p>Provider identity never grants native owner authority. SCIM provisioning starts only after explicit owner consent and department grant mapping.</p></section><ScimSettings owner/><AgentGovernance data={data} mutate={mutate}/><PoGenerationSettings data={data} actor={actor} mutate={mutate}/><SupplierInvoiceSettings data={data} mutate={mutate}/>{data.business[0] && <InvoiceMatchSettings policy={data.invoiceMatchPolicy} mutate={mutate}/>}<DepositSettings data={data} mutate={mutate}/><TravelReleaseRule data={data} mutate={mutate}/><BudgetImport data={data} mutate={mutate}/><Entities data={data} mutate={mutate}/><OwnerSettings data={data} mutate={mutate} reload={reload}/></>}</>;
 }
 function OwnerSettings({ data, mutate, reload }: {
     data: D;

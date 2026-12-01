@@ -179,8 +179,40 @@ For scans, images and any layout, `quote-reading-instructions` takes the same in
 
 All reading commands require the current owner/buyer. `invoice-source` takes `{order,document:{name,mediaType,base64}}` and stages an exact original (up to 1 MB) without an invoice. `invoice-extract` and `invoice-reading-instructions` take `{source:id}`. The latter returns a private descriptor, schema and external-reader template; `invoice-reading-propose` takes that exact descriptor, declared reader and structured fields. Money remains decimal text, missing fields null with zero confidence. Each supplied field has confidence/page/quotation; remit keeps only safe payee/postal value and the original/page link. Raw bank/TIN fields or quotations are refused.
 
-`invoice-reading-edit` takes `{id,version,changes:[{line?,field,value}]}`. `invoice-reading-confirm` takes `{id,version,reviewed:true,reason,lines:[{id,orderLine}],remit?:{bankRouting,bankAccount}}`. It requires complete exact reconciliation and current PO identity and records invoice evidence through INVOICE-003. Bank values are transient. Original/read/event state is buyer-only; originals from both current and earlier invoice doors now require owner/buyer download access. No reading grants approval or verification.
+`invoice-reading-edit` takes `{id,version,changes:[{line?,field,value}]}`. `invoice-reading-confirm` takes `{id,version,reviewed:true,reason,lines:[{id,orderLine}],remit?:{bankRouting,bankAccount}}`. It requires complete exact reconciliation and current PO identity and records invoice evidence through INVOICE-003. Bank values are transient. Original/read/event state is buyer-only; originals from both current and earlier invoice doors now require owner/buyer download access. Source confirmation supplies evidence for the company’s automatic PO invoice matching rule when enabled.
 
+
+## MATCH-001 automatic PO invoice matching
+
+In Settings, the native owner enables **Automatic PO invoice matching**. The
+`invoice-match-policy` command takes `{version, enabled, priceBps, quantityBps,
+reason}`. The company's initial version is zero and matching starts off.
+Each tolerance is an integer from 0 to 10000 basis points. The owner's state
+returns the current `invoiceMatchPolicy`. Restore preserves the saved policy and
+approval history. A restored policy or one whose author lost native owner
+authority shows as off with `needsRenewal` until a current owner enables it again.
+
+The rule covers confirmed AP inbox originals for ordinary issued native goods
+POs in the main entity with zero freight, tax and other charges. The confirmer
+needs payable approval permission for the invoice's scope. Each reviewed unit
+price is compared with the issued PO line price. The bill's quantity is checked
+against the ordered and received balances after earlier invoice evidence.
+Each billed line needs a positive remaining receipt balance. Unresolved risk
+flags, disputes, and invoices against closed or canceled quantities hold
+approval. Confirmation, receipt additions and increases from receipt
+corrections can advance a match. An approver can use **Recheck automatic match**
+or submit `invoice-match-evaluate` with `{invoice, reading}` after resolving a hold
+or renewing the policy. The reading must be the invoice's current confirmed
+source. Risk review itself records only the review.
+
+The cash view uses the supported payment term from the confirmed original,
+or the issued PO term if the original omits one. Unsupported terms and
+conflicting due dates stay with AP for manual review. Approval
+and its source, policy version and tolerances are recorded once on the payable
+and audit log. The current cash view uses the approved bill's original
+tolerances and drops it on later risk or receipt holds. Policy edits apply to
+future approvals. Cash approval records a planning obligation. Pantry posting
+still requires an exact match and separate confirmation through its native door.
 
 ## SOURCE-001 supplier RFQs
 
@@ -1062,10 +1094,11 @@ The corrected net position, including separate returns, must stay within the
 PO balance: receiving 8, returning 2 and correcting that delivery to 11 leaves
 9 accepted against a 10-unit PO. Archives preserve the same net position.
 Receivers continue to see only the PO's aggregate invoice matching state.
-Correction recalculates matching context and commitment position, preserves
-invoice originals and all risk holds, and creates no invoice or payment
-approval. Existing independent cash-planning review remains required. An open matching
-exception suspends current cash eligibility while retaining historical approval.
+Correction recalculates matching context and commitment position and preserves
+invoice originals and all risk holds. A positive correction can satisfy an
+enabled MATCH-001 cash-planning rule. Other bills still need independent
+cash-planning review. An open matching exception suspends current cash
+eligibility while retaining historical approval.
 
 ## Native received-not-billed report
 

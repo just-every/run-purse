@@ -254,3 +254,170 @@ test('INVOICE-001 AP inbox captures signed supplier mail as private drafts, hold
         assert.equal(restoredFile.status, 200); assert.equal(sha(Buffer.from(await restoredFile.arrayBuffer())), f.sha256);
     }
 });
+
+test('MATCH-001 confirmed AP inbox goods bills enter cash planning once within configured PO and receipt tolerances', async t => {
+    const edge = apMailEdge(), h = await harness({ mailRequest: edge.mailRequest, protectedKey: 'a'.repeat(64) });
+    t.after(() => h.close());
+    const { command: cmd, state, owner } = h;
+    await cmd('business', { name: 'Canyon Field Services', currencies: ['USD'], locations: ['Denver'], costCentres: ['Operations'], projects: ['Safety'] });
+    const requester = await h.member('requester@example.test', ['requester']);
+    const approver = await h.member('approver@example.test', ['approver']);
+    const buyer = await h.member('buyer@example.test', ['buyer']);
+    const supplier = await cmd('supplier', { name: 'Canyon Field Supply', status: 'preferred', reason: 'Known supplier',
+        contacts: [{ name: 'Billing', email: 'invoices@canyon.example.test' }], remitTo: 'Canyon Field Supply, 1550 Market Street, Denver CO 80202' }, buyer);
+    await cmd('policy', { name: 'Safety budget', currency: 'USD', category: '*', project: '*', approver: 'approver@example.test', limitMinor: 1000000, budgetMinor: 1000000 });
+    await cmd('invoice-inbox-config', { address: 'ap@example.test' });
+    const policy = { version: 0, enabled: true, priceBps: 200, quantityBps: 200, reason: 'Approve small reconciled variances' };
+    assert.deepEqual((await state()).data.invoiceMatchPolicy, { version: 0, enabled: false, priceBps: 0, quantityBps: 0 });
+    await cmd('invoice-match-policy', policy, '', 401);
+    await cmd('invoice-match-policy', policy, buyer, 403);
+    await cmd('invoice-match-policy', { ...policy, quantityBps: -1 }, owner, 400);
+    const saved = await cmd('invoice-match-policy', policy);
+    await cmd('invoice-match-policy', policy, owner, 409);
+    assert.equal(saved.version, 1);
+
+    async function issue(title) {
+        const request = await cmd('request', { title, supplier: supplier.id, currency: 'USD', needDate: '2026-11-30', location: 'Denver',
+            costCentre: 'Operations', terms: 'Net 30', lines: [{ description: 'Field inspection kit', quantity: '3', unitMinor: 5000, category: 'Equipment', project: 'Safety' }] }, requester);
+        await cmd('submit', { id: request.id, revision: 1 }, requester);
+        await cmd('decision', { id: request.id, revision: 1, decision: 'approved', reason: 'Approved' }, approver);
+        const order = await cmd('convert', { id: request.id, revision: 1 }, buyer);
+        return cmd('issue', { id: order.id, revision: 1, reason: 'Issued approved PO' }, buyer);
+    }
+    async function capture(order, reference, options, sender = 'invoices@canyon.example.test') {
+        const document = await textInvoice({ reference, po: order.number, tax: '0.00', ...options });
+        const mail = edge.addMail(reference, sender, [{ ...document, bytes: Buffer.from(document.base64, 'base64') }]);
+        const response = await h.mf.dispatchFetch(h.origin + '/api/purse/email-intake/inbound', signedInbound(mail.id));
+        assert.equal(response.status, 202);
+        let capture = (await state(buyer)).data.apInvoiceEmail.find(row => row.providerEmailId === mail.id);
+        if (capture.status === 'held') {
+            capture = await cmd('invoice-inbox-assign', { id: capture.id, version: capture.version, supplier: supplier.id, reason: 'AP reviewed routing' }, buyer);
+        }
+        const source = await cmd('invoice-inbox-source', { id: capture.id, version: capture.version, file: capture.files[0].id, order: order.id }, buyer);
+        const reading = await cmd('invoice-extract', { source: source.id }, buyer);
+        assert.equal(reading.status, 'review', reading.reason);
+        const input = { id: reading.id, version: reading.version, reviewed: true, reason: 'Checked the retained invoice against the PO',
+            lines: [{ id: reading.lines[0].id, orderLine: order.lines[0].id }] };
+        const confirmed = await cmd('invoice-reading-confirm', input, buyer);
+        return { invoice: confirmed.invoice, reading: confirmed.id, input, document };
+    }
+    const receive = (order, quantity, event = 'receive') => cmd('receipt', { order: order.id, line: order.lines[0].id, event, quantity, reason: 'Verified physical count' }, requester);
+    const bills = async () => (await state(buyer)).data.cashRequirements.bills;
+    const invoiceState = async id => (await state(buyer)).data.invoice.find(row => row.id === id);
+    const payables = async id => (await state(buyer)).data.payable.filter(row => row.invoice === id);
+
+    const order = await issue('Inside price tolerance');
+    const clean = await capture(order, 'MATCH-CLEAN', { unit: '51.00', subtotal: '102.00', total: '102.00', term: '2/10 Net 30' });
+    assert.equal((await invoiceState(clean.invoice)).receiptMatch, 'Held for receipt');
+    assert.deepEqual(await bills(), []);
+    await receive(order, '1');
+    assert.equal((await invoiceState(clean.invoice)).receiptMatch, 'Held for receipt');
+    assert.deepEqual(await bills(), []);
+    const finalReceipt = await receive(order, '1');
+    const [bill] = await bills();
+    assert.deepEqual([bill.invoice, bill.amountMinor, bill.term, bill.dueDate, bill.discountDate, bill.discountMinor],
+        [clean.invoice, 10200, '2/10 Net 30', '2026-11-18', '2026-10-29', 204]);
+    assert.equal(bill.automaticMatch.version, 1);
+    assert.equal((await state(buyer)).data.cashRequirements.weeks.find(week => week.week === bill.week).billsMinor, 10200);
+    assert.deepEqual((await state()).data.audit.filter(event => event.action === 'automatic-po-match').map(event => event.receipt), [finalReceipt.id]);
+    const auditRole = await cmd('access-role', { name: 'Audit without invoice sources', permissions: ['audit.read','audit.export'] });
+    const auditOnly = await h.member('audit-only@example.test', [auditRole.id]);
+    const auditPath = '?action=automatic-po-match';
+    const events = (await h.send('/api/purse/audit' + auditPath, undefined, auditOnly)).value.events;
+    assert.equal(events.length, 1);
+    assert.equal(events[0].record, clean.invoice);
+    for (const exposed of [events[0], (await state(auditOnly)).data.audit.find(event => event.id === events[0].id)]) {
+        assert.equal(exposed.documentSha256, undefined);
+        assert.equal(exposed.reading, undefined);
+    }
+    const csv = (await h.send('/api/purse/audit.csv' + auditPath, undefined, auditOnly)).value;
+    assert.match(csv, /automatic-po-match/);
+    assert.ok(!csv.includes(bill.automaticMatch.documentSha256));
+    assert.equal((await h.send('/api/purse/pantry/connection', { origin: 'https://pantry.example.test', currency: 'USD',
+        token: 'synthetic-test-input', generation: 0, confirmed: true }, owner)).status, 200);
+    const posting = await h.send('/api/purse/pantry/preview', { invoice: clean.invoice, payableVersion: bill.version, accountId: 'test-expense' }, owner);
+    assert.equal(posting.status, 409);
+    assert.match(posting.value.error, /Resolve invoice discrepancies/);
+    await cmd('invoice-reading-confirm', clean.input, buyer, 409);
+    await receive(order, '1', 'return');
+    assert.deepEqual(await bills(), [], 'A return suspends the current cash obligation');
+    assert.equal((await payables(clean.invoice))[0].version, 2, 'Approval history survives the return');
+    await receive(order, '1');
+    assert.deepEqual((await bills()).map(row => row.invoice), [clean.invoice]);
+    assert.equal((await state()).data.audit.filter(event => event.action === 'automatic-po-match').length, 1);
+
+    const dearOrder = await issue('Outside price tolerance');
+    await receive(dearOrder, '3');
+    const dear = await capture(dearOrder, 'MATCH-PRICE', { unit: '51.01', subtotal: '102.02', total: '102.02' });
+    const dearInvoice = await invoiceState(dear.invoice);
+    assert.deepEqual(dearInvoice.flags, []);
+    assert.equal(dearInvoice.receiptMatch, 'Matching exception');
+    assert.deepEqual(await payables(dear.invoice), []);
+
+    const riskyOrder = await issue('Unresolved sender risk');
+    const risky = await capture(riskyOrder, 'MATCH-RISK', { total: '100.00' }, 'invoices@canyom.example.test');
+    await receive(riskyOrder, '3');
+    const riskyInvoice = await invoiceState(risky.invoice);
+    const senderFlag = riskyInvoice.flags.find(flag => flag.code === 'sender-domain');
+    assert.ok(senderFlag);
+    assert.deepEqual(await payables(risky.invoice), []);
+    const recheck = { invoice: risky.invoice, reading: risky.reading };
+    await cmd('invoice-match-evaluate', recheck, '', 401);
+    await cmd('invoice-match-evaluate', recheck, requester, 403);
+    await cmd('invoice-match-evaluate', recheck, buyer, 409);
+    await cmd('invoice-risk-review', { invoice: risky.invoice, flag: senderFlag.id, version: riskyInvoice.riskVersion, reason: 'Verified the original with the recorded billing contact' }, buyer);
+    assert.deepEqual(await payables(risky.invoice), [], 'Risk review alone does not approve the invoice');
+    await cmd('invoice-match-evaluate', { ...recheck, reading: clean.reading }, buyer, 409);
+    assert.equal((await cmd('invoice-match-evaluate', recheck, buyer)).approvedMinor, 10000);
+    await cmd('invoice-match-evaluate', recheck, buyer, 409);
+
+    const quantityOrder = await issue('Inside quantity tolerance');
+    await receive(quantityOrder, '2');
+    const quantity = await capture(quantityOrder, 'MATCH-QUANTITY', { quantity: '2.04', unit: '50.25', subtotal: '102.51', total: '102.51' });
+    assert.equal((await payables(quantity.invoice))[0].approvedMinor, 10251, 'A bill at the 2% receipt boundary matches on confirmation');
+
+    const shortageOrder = await issue('Outside quantity tolerance');
+    await receive(shortageOrder, '2');
+    const shortage = await capture(shortageOrder, 'MATCH-SHORT', { quantity: '2.041', unit: '49.50', subtotal: '101.03', total: '101.03' });
+    assert.equal((await invoiceState(shortage.invoice)).receiptMatch, 'Held for receipt');
+    assert.deepEqual(await payables(shortage.invoice), []);
+    assert.deepEqual(new Set((await bills()).map(row => row.invoice)), new Set([clean.invoice, quantity.invoice, risky.invoice]));
+    assert.equal((await state(requester)).data.cashRequirements, null);
+    assert.equal((await state(requester)).data.invoiceMatchPolicy, undefined);
+
+    const paused = await cmd('invoice-match-policy', { ...policy, version: saved.version, enabled: false, reason: 'Pause future matches' });
+    await receive(shortageOrder, '1');
+    assert.deepEqual(await payables(shortage.invoice), [], 'Disabling the policy pauses new approvals');
+    assert.deepEqual(new Set((await bills()).map(row => row.invoice)), new Set([clean.invoice, quantity.invoice, risky.invoice]),
+        'Existing approvals retain their recorded tolerances');
+
+    await cmd('attachment', { kind: 'invoice', record: clean.invoice, ...risky.document }, buyer);
+    assert.ok((await invoiceState(clean.invoice)).flags.some(flag => flag.code === 'duplicate-document'));
+    assert.deepEqual(new Set((await bills()).map(row => row.invoice)), new Set([quantity.invoice, risky.invoice]));
+    assert.equal((await payables(clean.invoice))[0].version, 2, 'A later risk hold preserves approval provenance');
+
+    const enabled = await cmd('invoice-match-policy', { ...policy, version: paused.version, reason: 'Resume eligible matches' });
+    const correctedOrder = await issue('Positive correction completes receiving');
+    const corrected = await capture(correctedOrder, 'MATCH-CORRECTED', { unit: '49.75', subtotal: '99.50', total: '99.50' });
+    const originalReceipt = await receive(correctedOrder, '1');
+    assert.deepEqual(await payables(corrected.invoice), []);
+    const receiptVersion = (await state(requester)).data.order.find(order => order.id === correctedOrder.id).receiptVersion;
+    await cmd('receipt-correction', { receipt: originalReceipt.id, receiptVersion, expectedQ: 1000,
+        quantity: '2', attempt: 'match-positive-correction', reason: 'Verified the originally delivered count' }, requester);
+    assert.equal((await payables(corrected.invoice))[0].approvedMinor, 9950);
+
+    const archive = join(h.dir, 'invoice-matching.rer');
+    await exportArchive(await createPortability({ db: h.db, buckets: { ORIGINALS: h.originals }, policy: portability }), archive, []);
+    const restored = await harness({ empty: true }); t.after(() => restored.close());
+    await importArchive(await createPortability({ db: restored.db, buckets: { ORIGINALS: restored.originals }, policy: portability }), archive, []);
+    const bootstrap = await restored.send('/auth/bootstrap', { token: 'synthetic-local-test-bootstrap-token-0123456789', displayName: 'Restored owner' });
+    assert.equal(bootstrap.status, 303);
+    const restoredState = (await restored.send('/api/purse/state', undefined, bootstrap.cookie)).value.data;
+    assert.deepEqual(restoredState.invoiceMatchPolicy, { ...enabled, enabled: false, needsRenewal: true });
+    assert.deepEqual(new Set(restoredState.cashRequirements.bills.map(row => row.invoice)), new Set([quantity.invoice, risky.invoice, corrected.invoice]));
+    assert.deepEqual(restoredState.payable.find(row => row.invoice === clean.invoice), (await payables(clean.invoice))[0]);
+    const restoredInput = { invoice: shortage.invoice, reading: shortage.reading };
+    assert.equal((await restored.send('/api/purse/command/invoice-match-evaluate', restoredInput, bootstrap.cookie)).status, 409);
+    assert.equal((await restored.send('/api/purse/command/invoice-match-policy', { ...policy, version: enabled.version }, bootstrap.cookie)).status, 200);
+    assert.equal((await restored.send('/api/purse/command/invoice-match-evaluate', restoredInput, bootstrap.cookie)).status, 200);
+});

@@ -6,6 +6,7 @@ import { operationalOrder } from './adoption-position';
 import { servicePosition, serviceInvoiceMatches, serviceReceipt } from './service-orders';
 import { blanketRemaining, requireBlanketValidity } from './blanket-orders';
 import { openInvoiceFlags } from './invoice-status';
+import { invoiceMatchPosition, withinMatchTolerance } from './invoice-match-policy';
 import { poProfileSnapshot } from './po-profiles';
 import { currentDecision } from './approval';
 import { all, audit, get, put, requireThat, text, extended, uid, type Actor, type Data, type State } from './types';
@@ -125,20 +126,41 @@ export function orders(s: State, a: Actor, op: string, b: Data, issuingGroup = f
 }
 // An issued amendment continues the same request-line purchase. Earlier orders
 // remain immutable evidence; their invoice quantities still consume this line.
-export function discrepancies(s: State) {
+export function discrepancies(s: State, invoiceId?: string, exact = false) {
     const invoices = all(s, 'invoice').sort((a, b) => (a.entrySequence ?? 0) - (b.entrySequence ?? 0)
         || (a.at ?? '').localeCompare(b.at ?? '') || a.id.localeCompare(b.id)), orders = all(s, 'order');
-    return invoices.flatMap((i, index) => (i.depositKind === 'deposit' ? [] : i.allocations).map((x: Data) => {
-        const o = get(s, 'order', i.order), l = o.lines.find((l: Data) => l.id === x.line);
-        const lineage = orders.filter(p => p.request === o.request && operationalOrder(s, p) && p.lines.some((z: Data) => z.id === l.id));
-        const current = lineage.reduce((latest, p) => p.revision > latest.revision ? p : latest, o);
-        const currentLine = current.lines.find((z: Data) => z.id === l.id);
-        const orderIds = new Set(lineage.map(p => p.id));
-        const service = Boolean(currentLine.service), valueMatch = service ? serviceInvoiceMatches(s, current, currentLine).has(i.id) : false;
-        // Later evidence consumes the remaining balance; it cannot retroactively
-        // hold an earlier bill. Current returns and closures still apply to each
-        // bill's cumulative position across issued amendments.
-        const totalInvoiced = invoices.slice(0, index + 1).filter(z => orderIds.has(z.order)).flatMap(z => z.allocations).filter((z: Data) => z.line === l.id).reduce((n: number, z: Data) => n + z.q, 0);
-        return { invoiceId: i.id, orderId: o.id, lineId: l.id, invoice: i.reference, exception: i.exception ?? (openInvoiceFlags(i).length ? 'Unresolved invoice risk flags' : service && !valueMatch ? 'Invoice exceeds received service value' : null), order: o.number, line: l.description, currency: i.currency, invoiceMinor: x.amountMinor, expectedMinor: x.orderedMinor, priceMismatch: service ? false : x.amountMinor !== x.orderedMinor, closedBalance: linePosition(s, current.id, currentLine).closed > 0 && totalInvoiced > currentLine.q - linePosition(s, current.id, currentLine).closed, quantityMismatch: service ? false : totalInvoiced > currentLine.q, receiptShortfall: service ? !valueMatch : totalInvoiced > linePosition(s, current.id, currentLine).accepted };
-    }));
+    return invoices.flatMap((i, index) => {
+        if (i.depositKind === 'deposit' || invoiceId && i.id !== invoiceId) return [];
+        const o = get(s, 'order', i.order);
+        const payable = s.get('payable:' + i.id)?.value;
+        const match = exact ? undefined : invoiceMatchPosition(s, i, o, payable);
+        const unavailableOriginal = !exact && payable?.automaticMatch && !match;
+        return i.allocations.map((x: Data) => {
+            const l = o.lines.find((l: Data) => l.id === x.line);
+            const lineage = orders.filter(p => p.request === o.request && operationalOrder(s, p) && p.lines.some((z: Data) => z.id === l.id));
+            const current = lineage.reduce((latest, p) => p.revision > latest.revision ? p : latest, o);
+            const currentLine = current.lines.find((z: Data) => z.id === l.id);
+            const orderIds = new Set(lineage.map(p => p.id));
+            const service = Boolean(currentLine.service), valueMatch = service ? serviceInvoiceMatches(s, current, currentLine).has(i.id) : false;
+            // Later evidence consumes the remaining balance; it cannot retroactively
+            // hold an earlier bill. Current returns and closures still apply to each
+            // bill's cumulative position across issued amendments.
+            const totalInvoiced = invoices.slice(0, index + 1).filter(z => orderIds.has(z.order)).flatMap(z => z.allocations).filter((z: Data) => z.line === l.id).reduce((n: number, z: Data) => n + z.q, 0);
+            const position = linePosition(s, current.id, currentLine), priorInvoiced = totalInvoiced - x.q;
+            const withinQuantity = (available: number) => match && withinMatchTolerance(available - priorInvoiced, x.q, match.quantityBps);
+            const billedLine = match?.lines.find(line => line.line === x.line);
+            const priceMismatch = match ? !billedLine || !withinMatchTolerance(l.unitMinor, billedLine.unitMinor, match.priceBps) : x.amountMinor !== x.orderedMinor;
+            return {
+                invoiceId: i.id, orderId: o.id, lineId: l.id, invoice: i.reference,
+                exception: i.exception ?? (openInvoiceFlags(i).length ? 'Unresolved invoice risk flags' :
+                    unavailableOriginal ? 'Confirmed AP invoice original is unavailable' : service && !valueMatch ? 'Invoice exceeds received service value' : null),
+                order: o.number, line: l.description, currency: i.currency, invoiceMinor: x.amountMinor, expectedMinor: x.orderedMinor,
+                priceMismatch: !service && priceMismatch,
+                closedBalance: position.closed > 0 && totalInvoiced > currentLine.q - position.closed,
+                quantityMismatch: !service && (totalInvoiced > currentLine.q && !withinQuantity(currentLine.q) ||
+                    Boolean(match && (position.cancelled || position.closed) && totalInvoiced > currentLine.q - position.cancelled - position.closed)),
+                receiptShortfall: service ? !valueMatch : totalInvoiced > position.accepted && !withinQuantity(position.accepted),
+            };
+        });
+    });
 }
