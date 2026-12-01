@@ -3,8 +3,21 @@ import { containsProtectedInput } from './protected-context-fields.mjs';
 import { get, requireThat, text, type Data, type State } from './types';
 
 export const purchaseTypes = ['goods', 'software', 'services', 'contractors', 'equipment'];
+export const intakeDefaultSources = ['catalogue', 'supplier', 'department'] as const;
+export type IntakeDefaultSource = typeof intakeDefaultSources[number];
+export type IntakeFieldDefault = { source: IntakeDefaultSource; match: string; value: string };
+
 export function shown(field: Data, answers: Data) { return !field.when || answers[field.when.field] === field.when.equals; }
-export function fieldDefinitions(input: unknown) {
+function fieldDefaults(field: Data, input: unknown): IntakeFieldDefault[] {
+    requireThat(Array.isArray(input) && input.length <= 50, 'Use up to 50 defaults for ' + field.label);
+    const rules = input.map((rule: IntakeFieldDefault) => {
+        requireThat(rule && intakeDefaultSources.includes(rule.source), 'Choose a default source for ' + field.label);
+        return { source: rule.source, match: text(rule.match, 'Default source selection', 200), value: customValue(field, rule.value) };
+    });
+    requireThat(new Set(rules.map(rule => rule.source + ':' + rule.match)).size === rules.length, 'Use one default per source selection for ' + field.label);
+    return rules;
+}
+export function fieldDefinitions(input: unknown, allowDefaults = false) {
     requireThat(Array.isArray(input) && input.length <= 30, 'Use up to 30 fields');
     const fields: Data[] = input.map((f: Data) => {
         const id = text(f.id, 'Field key', 60); requireThat(!containsProtectedInput({field:id}) && !containsProtectedInput({field:f.label}), 'Protected tax, bank and credential fields use their dedicated owner door'); requireThat(/^[a-z][a-z0-9_]*$/.test(id), 'Use lowercase field keys');
@@ -14,12 +27,43 @@ export function fieldDefinitions(input: unknown) {
         requireThat(f.type !== 'choice' || options.length > 0 && options.length <= 50 && new Set(options).size === options.length, 'Supply unique choices');
         const inactiveOptions = f.type === 'choice' ? (f.inactiveOptions ?? []).map((v: unknown) => text(v, 'Inactive choice', 200)) : [];
         requireThat(inactiveOptions.length <= 50 && new Set(inactiveOptions).size === inactiveOptions.length && inactiveOptions.every((value: string) => options.includes(value)), 'Inactive choices must belong to this list');
-        return { id, label: text(f.label, 'Field label', 200), type: f.type, options, inactiveOptions, required: f.required === true, active: f.active !== false,
+        const field: Data = { id, label: text(f.label, 'Field label', 200), type: f.type, options, inactiveOptions, required: f.required === true, active: f.active !== false,
             ...(f.when ? { when: { field: text(f.when.field, 'Conditional field'), equals: text(f.when.equals, 'Conditional answer') } } : {}) };
+        if (allowDefaults && f.defaults !== undefined) {
+            const defaults = fieldDefaults(field, f.defaults);
+            if (defaults.length) field.defaults = defaults;
+        }
+        return field;
     });
     requireThat(new Set(fields.map(f => f.id)).size === fields.length, 'Field keys must be unique');
     fields.forEach((f, i) => { if (f.when) requireThat(fields.slice(0, i).some(before => before.id === f.when.field && before.type === 'choice' && before.options.includes(f.when.equals)), 'Conditions must reference an earlier choice'); });
     return fields;
+}
+
+export function prefillIntakeFields(form: Data, input: Data) {
+    const lines: Data[] = input.lines ?? [];
+    const costCentre = Object.hasOwn(input, 'costCentre') ? input.costCentre : form.defaults.costCentre;
+    const department = typeof costCentre === 'string' ? costCentre.trim() : costCentre;
+    const filled = (definitions: Data[], entered: Data = {}, items: unknown[]) => {
+        // Keep malformed input for the ordinary request validator to reject.
+        if (!entered || typeof entered !== 'object' || Array.isArray(entered)) return entered;
+        const visible: Data = {};
+        for (const field of definitions) {
+            if (!field.active || !shown(field, visible)) continue;
+            if (Object.hasOwn(entered, field.id)) {
+                visible[field.id] = entered[field.id];
+                continue;
+            }
+            const rules: IntakeFieldDefault[] = field.defaults ?? [];
+            const match = items.map(item => rules.find(rule => rule.source === 'catalogue' && rule.match === item)).find(Boolean)
+                ?? rules.find(rule => rule.source === 'supplier' && rule.match === input.supplier)
+                ?? rules.find(rule => rule.source === 'department' && rule.match === department);
+            if (match) visible[field.id] = match.value;
+        }
+        return visible;
+    };
+    return { ...input, customFields: filled(form.headerFields, input.customFields, lines.map(line => line.catalogue)),
+        lines: lines.map(line => ({ ...line, customFields: filled(form.lineFields, line.customFields, [line.catalogue]) })) };
 }
 export function fieldValues(fields: Data[], input: Data = {}, required = false) {
     requireThat(input && typeof input === 'object' && !Array.isArray(input), 'Field values must be an object');
@@ -56,7 +100,9 @@ export function applyIntakeFields(s: State, r: Data, input: Data, required = fal
     const form = get(s, 'intakeForm', input.intakeForm);
     requireThat(form.active, 'This purchase form is inactive', 409);
     r.intakeForm = form.id; r.intakeFormVersion = form.version;
-    r.intakeFormSnapshot = structuredClone(form);
+    // Only definitions and resolved values travel with a request. Default rules can name unrelated catalogue items.
+    const withoutDefaults = ({ defaults, ...field }: Data) => field;
+    r.intakeFormSnapshot = structuredClone({ ...form, headerFields: form.headerFields.map(withoutDefaults), lineFields: form.lineFields.map(withoutDefaults) });
     r.answers = fieldValues(form.questions, input.answers, required);
     r.customFields = fieldValues(form.headerFields, input.customFields, required);
     r.lines.forEach((line: Data, index: number) => { line.customFields = fieldValues(form.lineFields, input.lines[index]?.customFields, required); });

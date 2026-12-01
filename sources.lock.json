@@ -92,7 +92,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "30daad04919932aba42bef6c1b636bded0a7cba38421404d7c48ab2e139c6529",
+      "sha256": "f7dc9c91ed0cf1a8ae3e61f69797d3a13f30a8aa55048de01b0a9adb56cd25a9",
       "executable": false
     },
     "agent-surface.json": {
@@ -108,7 +108,7 @@
       "executable": false
     },
     "API.md": {
-      "sha256": "7cb6f2b657560a07ea5bf9e2da74b4d6a66730a0105382f2ee54156b25f779ba",
+      "sha256": "2959a552b65f0b83e49ed1c96e223eac7aaf54b0cc7d1c8e10a242e217ec80fe",
       "executable": false
     },
     "base-copies.json": {
@@ -124,7 +124,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "2039d8ebffa53b41e1307384a783da94d35aed60fca4daa9627ac4aa01d8238c",
+      "sha256": "b2db1227a7a379cd1eb03ca3cbdc1e182445304dc864323e7995815193368837",
       "executable": false
     },
     "DEMO.md": {
@@ -1032,7 +1032,7 @@
       "executable": false
     },
     "scripts/installer/restore-intake.mjs": {
-      "sha256": "9ad94bcec0b3bc2b2feaa1ecdc034b3a083a0753c4a9cbde2e8fb37189339be9",
+      "sha256": "92f772988a0b606f28b0e57f2e0a6ed177961f53f2fcb5cd1486081317136513",
       "executable": false
     },
     "scripts/installer/restore-invoice-evidence.mjs": {
@@ -3688,7 +3688,7 @@
       "executable": false
     },
     "src/purse/catalogue.ts": {
-      "sha256": "0f32904c64cc25fa8fd344d9ad2647b94da27ddd21801e4cb18f86f36e49556d",
+      "sha256": "5d1b4c0b768952d24088a6004e14af44548857ad7f5b4bb8e82161790d60773e",
       "executable": false
     },
     "src/purse/coding-agent.ts": {
@@ -3836,7 +3836,7 @@
       "executable": false
     },
     "src/purse/guided-intake.ts": {
-      "sha256": "e809010507ee4abd21753dfebeb22008ecad58dd401905a752f40387d3b65973",
+      "sha256": "4f7ded8ff0e164fc81334861ec5730d37096745a3e38cd9cb09a470cf616abd2",
       "executable": false
     },
     "src/purse/identity-authority.ts": {
@@ -3876,11 +3876,11 @@
       "executable": false
     },
     "src/purse/intake-fields.ts": {
-      "sha256": "5f54d264a76d6666a427bfa02423aed3d0411accd10def162c72fe7b30214373",
+      "sha256": "d4f2c1cd842add79b39ce3d9d2bf0ef43880853a4a150332267222945a38cc84",
       "executable": false
     },
     "src/purse/intake-forms.ts": {
-      "sha256": "ea2bd28b39096436aec5af6e139c5fa5c5f88b70645196ebab7830061ff9173e",
+      "sha256": "8ff018e7c4e8bcec3678fc6aa14b846f4a471e1ce712325bb3bbc25621e1f0a1",
       "executable": false
     },
     "src/purse/integration-audit.ts": {
@@ -5004,7 +5004,7 @@
       "executable": false
     },
     "src/ui/guided-intake.tsx": {
-      "sha256": "e51bf70adb24121031de287c7f04e8657cda23bfafce7e6f36710f78eb7e2976",
+      "sha256": "0522850b34e3cc47d1c9c5cb2663389dfb8f044dda5e5ae232bc8748b2ce3017",
       "executable": false
     },
     "src/ui/import-history.tsx": {
@@ -5016,7 +5016,7 @@
       "executable": false
     },
     "src/ui/intake-settings.tsx": {
-      "sha256": "e4d9e901ce60964b71f5423bc11e5a061ff82a3b20aa455d4e5822d0c0216e5d",
+      "sha256": "cc8fdbd793bbf4ebb6458dc05518b0b68af5f9c76af352a9ec51d1b85b4cecc2",
       "executable": false
     },
     "src/ui/intake-values.tsx": {
@@ -5568,7 +5568,7 @@
       "executable": false
     },
     "tests/browser-custom-fields.mjs": {
-      "sha256": "c74feac39f40c768b5c8c149d2a268bdbc4c036c682d327526a62e5a1e3f5aac",
+      "sha256": "8fddaf18ee4cd1d2e5dbfddf75f25c26e3641c101ca0a993e73e4435d9cf2488",
       "executable": false
     },
     "tests/browser-deposits.mjs": {
@@ -5860,11 +5860,11 @@
       "executable": false
     },
     "tests/custom-fields-fixture.mjs": {
-      "sha256": "37f3eccf99c6612952445b06e8b4a93d924f2245ca426400e3b8cdfe6aa8b254",
+      "sha256": "2aae0962e576449df11588ba6fff6b9d8e3d5a6dd0954c42ad248eb1a619da28",
       "executable": false
     },
     "tests/custom-fields.test.mjs": {
-      "sha256": "8a3d95bd0ed23f4ce7eaa9fbf6d0dccae3b8030286f59c92085156d6b1b8b73d",
+      "sha256": "0ee99e4e11612c4c8ddc7ecc2f4f04f31c16a4ecf6b4d7953c305baf4bd44c87",
       "executable": false
     },
     "tests/demo-seed.test.mjs": {

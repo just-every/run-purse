@@ -517,6 +517,25 @@ Changing definitions never rewrites an approved revision. Applying a current
 form discards obsolete or hidden field keys from an unfinished draft. Request-again review
 omits obsolete values and asks for replacements under the current definition.
 
+Header and line field definitions accept up to 50 `defaults` entries each.
+Each entry has `{source,match,value}`. Use `source:"department"` with the
+request's configured `costCentre`, `source:"supplier"` with its supplier ID, or
+`source:"catalogue"` with a catalogue item ID. Publish one rule per source and
+match for each field. The usual field type and active-list validation applies
+to default values.
+
+Guided intake uses the matching catalogue rule first, then the supplier rule,
+then the department rule. For header fields, the first matching catalogue
+item in request order wins. Each line uses its own catalogue item. A supplied
+field value takes precedence, including an empty optional field. Saving an
+unfinished guided draft keeps these explicit edits. Route preview and draft
+creation resolve remaining defaults from the current form. The resulting
+values become ordinary fields on the purchase revision and issued PO.
+Requester state exposes rules for departments in the current main-entity
+request scope, visible purchasing suppliers and currently requestable catalogue
+items. Intake administrators can still manage the configured rules. Native
+archives retain the full published rules and the resolved purchase values.
+
 PO-backed invoice capture copies header values, line values, the exact form
 snapshot and the issued source revision from the PO. Caller-supplied replacement
 custom values are refused. Source confirmation, private original access,
@@ -530,7 +549,7 @@ REPORT-001 returns namespaced custom dimensions from permitted retained purchase
 snapshots, including fields no longer present on the current revision. Its
 filters, choices, grouping and drill-through use current record access, retain
 issued bill values and keep currency totals separate. Ledger-origin lists,
-connection mappings and posting, broader custom-field defaults, materiality,
+connection mappings and posting, additional-entity default configuration, materiality,
 non-PO and allocation fields and incumbent imports remain unqualified under
 CODING-002. This native path makes no provider or payment claim.
 
@@ -554,12 +573,13 @@ file of up to 1 MB. Both commands return the new version. State lists only the
 current requester's unfinished drafts; current native sessions on another
 device see the same saved values/files. A stale version returns 409.
 
-`intake-route` takes `{id,version}` and validates a clone of those current
+`intake-route` takes `{id,version,formVersion?}` and validates a clone of those current
 fields through the ordinary request validator. It returns the predicted policy
 name/approver and a new-supplier review step where applicable, or the missing
 input preventing prediction. It creates no request, approval or reservation.
-`intake-complete` takes `{id,version,consent:true}` and atomically creates one
-ordinary draft with its uploaded files. Ordinary `submit` remains a separate
+`intake-complete` takes `{id,version,formVersion?,consent:true}` and atomically creates one
+ordinary draft with its uploaded files. Both commands return 409 if a supplied
+`formVersion` differs from the current published version. Ordinary `submit` remains a separate
 explicit action, checks current required questions/fields/files and routing,
 and retains the category definition, answers, splits and file IDs on the exact
 request revision. Copy review and PO conversion preserve category values.
