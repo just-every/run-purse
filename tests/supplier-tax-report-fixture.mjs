@@ -6,6 +6,7 @@ export async function supplierTaxReportFixture() {
     const origin = 'https://synthetic-pantry.example.test', credential = randomUUID();
     const bills = new Map(), payments = [];
     const prefix = '/api/pantry/integration/v1';
+    let delayedReturn, omitReversed = false;
     const mailRequest = async request => {
         const url = new URL(request.url);
         if (url.origin !== origin) return;
@@ -29,7 +30,17 @@ export async function supplierTaxReportFixture() {
                 .reduce((sum, allocation) => sum + allocation.amount_cents, 0);
             return Response.json({...bill, open_cents:bill.total_cents - paid});
         }
-        if (path === '/payments') return Response.json({payments:paymentsFor(url.searchParams.get('billId')), nextCursor:null});
+        if (path === '/payments') {
+            const billId = url.searchParams.get('billId');
+            const response = Response.json({payments:paymentsFor(billId).filter(payment => !omitReversed || !payment.reversal_id), nextCursor:null});
+            if (delayedReturn?.billId === billId) {
+                const pending = delayedReturn;
+                delayedReturn = undefined;
+                pending.captured();
+                await pending.released;
+            }
+            return response;
+        }
         throw new Error('Unexpected synthetic Pantry request ' + path);
     };
     const h = await harness({protectedKey:randomBytes(32).toString('hex'), mailRequest});
@@ -40,7 +51,7 @@ export async function supplierTaxReportFixture() {
             assert.equal(result.status, 200, `${path}: ${JSON.stringify(result.value)}`);
             return result.value;
         };
-        await cmd('business', {name:'North Ridge Field Services', currencies:['USD'], locations:['Denver'], costCentres:['Operations'], projects:['Safety']});
+        await cmd('business', {name:'North Ridge Field Services', currencies:['USD'], locations:['Denver'], costCentres:['Operations'], projects:['Safety'], timezone:'America/Denver'});
         const requester = await h.member('report-requester@example.test', ['requester']);
         const approver = await h.member('report-approver@example.test', ['approver']);
         const auditor = await h.member('report-auditor@example.test', ['auditor']);
@@ -52,11 +63,15 @@ export async function supplierTaxReportFixture() {
             const file = await cmd('attachment', {kind:'supplier', record:record.id, privateSupplierDocument:true, name:'w9.txt', mediaType:'text/plain',
                 base64:Buffer.from('Synthetic private W-9 for ' + name).toString('base64')});
             await cmd('supplier-document', {supplier:record.id, type:'w9', attachment:file.id, expires:'2099-12-31', required:false, reminderDays:[], version:0});
-            const review = async (eligibility, box) => {
-                const view = (await h.state()).data.supplierTax.find(row => row.supplier === record.id);
+            const review = async (eligibility, box, installation = h, cookie = installation.owner) => {
+                const state = await installation.send('/api/purse/state', undefined, cookie);
+                assert.equal(state.status, 200);
+                const view = state.value.data.supplierTax.find(row => row.supplier === record.id);
                 const {document, documentVersion, attachment, sha256} = view.evidence[0];
-                return cmd('supplier-tax-review', {supplier:record.id, version:view.version, basis:view.basis, document, documentVersion, attachment, sha256,
-                    reviewed:true, eligibility, box, backupWithholding:'not-required', reason:'Reviewed synthetic W-9'});
+                const result = await installation.send('/api/purse/command/supplier-tax-review', {supplier:record.id, version:view.version, basis:view.basis, document, documentVersion, attachment, sha256,
+                    reviewed:true, eligibility, box, backupWithholding:'not-required', reason:'Reviewed synthetic W-9'}, cookie);
+                assert.equal(result.status, 200, JSON.stringify(result.value));
+                return result.value;
             };
             await review(eligibility, box);
             return {...record, review};
@@ -93,13 +108,24 @@ export async function supplierTaxReportFixture() {
         pay('split-december', first, '2026-12-31', 35000, [allocation('dec-first', first, 4500), allocation('dec-second', second, 7500),
             {id:'unlinked', target_kind:'bill', target_id:'unsynced-bill', amount_cents:23000},
             {...allocation('voided', first, 9000), voided_on:'2026-12-31'}]);
-        const reversed = pay('reversed-december', first, '2026-12-31', 2500, [allocation('dec-reversed', first, 2500)]);
+        const reversed = pay('reversed-december', first, '2026-12-31', 4000, [
+            allocation('dec-reversed-first', first, 2500), allocation('dec-reversed-second', second, 1500),
+        ]);
         pay('january', first, '2027-01-01', 6500, [allocation('jan-first', first, 6500)]);
         pay('rent-december', rental, '2026-12-30', 8100, [allocation('dec-rental', rental, 8100)]);
         pay('excluded-december', excluded, '2026-12-31', 10300, [allocation('dec-excluded', excluded, 10300)]);
         const refresh = bill => call('refresh', {invoice:bill.invoice});
         for (const current of [first, second, rental, excluded]) await refresh(current);
-        return {h, auditor, nec, misc, ineligible, first, refresh, reverse() {reversed.reversal_id = 'void-journal';}};
+        return {h, auditor, nec, misc, ineligible, first, refresh,
+            reverse() {reversed.reversal_id = 'void-journal';},
+            omitReversedPayments() {omitReversed = true;},
+            pauseNextPaymentReturn(bill) {
+                const {promise:captured, resolve:markCaptured} = Promise.withResolvers();
+                const {promise:released, resolve:release} = Promise.withResolvers();
+                delayedReturn = {billId:bill.externalId, captured:markCaptured, released};
+                return {captured, release};
+            },
+        };
     } catch (error) {
         await h.close();
         throw error;

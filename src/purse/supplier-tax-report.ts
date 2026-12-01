@@ -1,3 +1,4 @@
+import { entityId } from './entities';
 import type { readPantryReturn } from './pantry-return';
 import { canonicalSupplier } from './supplier-identity';
 import { supplierTaxView } from './supplier-tax';
@@ -14,11 +15,16 @@ export function supplierTaxReport(s: State, a: Actor, year: string): SupplierTax
     const rows = new Map<string, TaxPaymentRow>();
     const boxes = new Map<string, string | null>();
     const seen = new Set<string>();
-    for (const sync of all(s, 'pantrySync')) {
+    const syncs = all(s, 'pantrySync').filter(sync => sync.currency === 'USD' && entityId(get(s, 'order', sync.order)) === 'main');
+    // The same payment can span several bills, whose returns may be refreshed at different times.
+    const reversed = new Set(syncs.flatMap(sync => (sync.returned?.reversedPaymentIds ?? [])
+        .map((id: string) => JSON.stringify([sync.origin, id]))));
+    for (const sync of syncs) {
         // Each sync retains the last successful return, replacing earlier allocations on refresh.
         const returned: PantryReturn | undefined = sync.returned;
-        if (sync.currency !== 'USD' || returned?.status !== 'posted') continue;
-        const payments = returned.payments.filter(payment => payment.date.slice(0, 4) === year);
+        if (returned?.status !== 'posted') continue;
+        const payments = returned.payments.filter(payment => payment.date.slice(0, 4) === year &&
+            !reversed.has(JSON.stringify([sync.origin, payment.id])));
         if (!payments.length) continue;
 
         const supplier = canonicalSupplier(s, sync.supplier);

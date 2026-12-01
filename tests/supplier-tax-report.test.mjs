@@ -1,6 +1,11 @@
 import assert from 'node:assert/strict';
+import {join} from 'node:path';
 import {test} from 'node:test';
 import {parse} from 'csv-parse/sync';
+import {createPortability} from '@runeditrun/rer/modules/portability';
+import {exportArchive, importArchive} from '@runeditrun/rer/modules/portability/files';
+import portability from '../scripts/installer/portability.mjs';
+import {harness} from './purse-harness.mjs';
 import {supplierTaxReportFixture} from './supplier-tax-report-fixture.mjs';
 
 test('owner 1099 report and CSV count current eligible Pantry allocations by calendar year', async t => {
@@ -17,7 +22,7 @@ test('owner 1099 report and CSV count current eligible Pantry allocations by cal
     const report = (year, rows) => ({year, currency:'USD', rows});
     const january = report('2027', [row(f.nec, 'NEC-1', 6500)]);
     const december = report('2026', [row(f.nec, 'NEC-1', 12000), row(f.misc, 'MISC-1', 8100)]);
-    assert.deepEqual((await get('view', '2026')).value, report('2026', [row(f.nec, 'NEC-1', 14500), row(f.misc, 'MISC-1', 8100)]));
+    assert.deepEqual((await get('view', '2026')).value, report('2026', [row(f.nec, 'NEC-1', 16000), row(f.misc, 'MISC-1', 8100)]));
     assert.deepEqual((await get('view', '2027')).value, january);
 
     f.reverse();
@@ -25,6 +30,7 @@ test('owner 1099 report and CSV count current eligible Pantry allocations by cal
         await f.refresh(f.first);
         assert.deepEqual((await get('view', '2026')).value, december);
         assert.deepEqual((await get('view', '2027')).value, january);
+        f.omitReversedPayments();
     }
     for (const expected of [december, january, report('2025', [])]) {
         const csv = await get('csv', expected.year);
@@ -38,4 +44,43 @@ test('owner 1099 report and CSV count current eligible Pantry allocations by cal
     }
     await f.misc.review('unknown', null);
     assert.deepEqual((await get('view', '2026')).value, report('2026', [row(f.nec, 'NEC-1', 12000)]));
+
+    const portabilityFor = h => createPortability({db:h.db,buckets:{ORIGINALS:h.originals},policy:portability});
+    const archive = join(f.h.dir, 'tax-report.rer');
+    await exportArchive(await portabilityFor(f.h), archive, []);
+    const copy = await harness({empty:true});
+    t.after(() => copy.close());
+    await importArchive(await portabilityFor(copy), archive, []);
+    const boot = await copy.bootstrap();
+    const restored = async (cookie, status = 200) => {
+        const result = await copy.send(path('view', '2026'), undefined, cookie);
+        assert.equal(result.status, status, JSON.stringify(result.value));
+        return result.value;
+    };
+    await restored(f.h.owner, 401);
+    assert.deepEqual(await restored(boot.cookie), report('2026', []));
+    await f.nec.review('eligible', 'MISC-6', copy, boot.cookie);
+    assert.deepEqual(await restored(boot.cookie), report('2026', [row(f.nec, 'MISC-6', 12000)]));
+    assert.deepEqual((await get('view', '2026')).value, report('2026', [row(f.nec, 'NEC-1', 12000)]));
+});
+
+test('an older in-flight Pantry refresh cannot overwrite newer reversal evidence', {timeout:60_000}, async t => {
+    const f = await supplierTaxReportFixture();
+    t.after(() => f.h.close());
+    const pending = f.pauseNextPaymentReturn(f.first);
+    const refresh = () => f.h.send('/api/purse/pantry/refresh', {invoice:f.first.invoice}, f.h.owner);
+    const older = refresh();
+    try {
+        await pending.captured;
+        f.reverse();
+        assert.equal((await refresh()).status, 200);
+    } finally {
+        pending.release();
+    }
+    const stale = await older;
+    assert.equal(stale.status, 409);
+    assert.match(stale.value.error, /changed during refresh/);
+    const report = await f.h.send('/api/purse/supplier-tax-report/view?year=2026', undefined, f.h.owner);
+    assert.equal(report.status, 200);
+    assert.equal(report.value.rows.find(row => row.supplier === f.nec.id).paidMinor, 12000);
 });

@@ -19,6 +19,7 @@ try {
     const open = async (width, cookie) => {
         const context = await nativeWebContext(browser, f.h, width, bundle.outputFiles[0].text, cookie);
         const page = await context.newPage();
+        await page.clock.setFixedTime(new Date('2027-01-01T02:00:00Z'));
         await page.goto(f.h.origin + '/app?tab=Reports');
         return page;
     };
@@ -27,6 +28,7 @@ try {
         const page = await open(width);
         await page.getByRole('button', {name:'Year-end 1099 report', exact:true}).click();
         const panel = page.getByRole('region', {name:'Year-end 1099 report', exact:true});
+        assert.equal(await panel.getByLabel('Calendar year', {exact:true}).inputValue(), '2026');
         const run = async year => {
             await panel.getByLabel('Calendar year', {exact:true}).fill(year);
             await panel.getByRole('button', {name:'Run 1099 report', exact:true}).click();
@@ -41,7 +43,7 @@ try {
     };
     const desktop = await ownerPage(1440);
     await desktop.run('2026');
-    await desktop.assertRow(f.nec, 'NEC-1', '$145.00');
+    await desktop.assertRow(f.nec, 'NEC-1', '$160.00');
     await desktop.assertRow(f.misc, 'MISC-1', '$81.00');
     assert.equal(await desktop.panel.getByRole('row').filter({hasText:f.ineligible.name}).count(), 0);
     await desktop.run('2027');
@@ -61,6 +63,7 @@ try {
         await desktop.run('2026');
         await desktop.assertRow(f.nec, 'NEC-1', '$120.00');
         await desktop.assertRow(f.misc, 'MISC-1', '$81.00');
+        f.omitReversedPayments();
     }
     const downloadEvent = desktop.page.waitForEvent('download');
     await desktop.panel.getByRole('link', {name:'Download 1099 CSV', exact:true}).click();

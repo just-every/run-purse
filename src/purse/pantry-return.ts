@@ -42,6 +42,7 @@ export async function readPantryReturn(env: Bindings, credential: Data, billId: 
         accountId: text(line.account_id, 200), amountMinor: minor(line.amount_cents) }));
     const payments: { id: string; journalId: string; date: string; amountMinor: number; allocations: { id: string; amountMinor: number }[] }[] = [];
     const cursors = new Set<string>(), paymentIds = new Set<string>(), allocationIds = new Set<string>();
+    const reversedPaymentIds: string[] = [];
     let cursor: string | null = null, paidMinor = 0, complete = false;
     for (let page = 0; page < 100; page++) {
         const query = new URLSearchParams({ billId, limit: '100' });
@@ -52,7 +53,10 @@ export async function readPantryReturn(env: Bindings, credential: Data, billId: 
             if (paymentIds.has(id)) throw invalid();
             paymentIds.add(id);
             // A reversal is historical evidence, never an active payment amount.
-            if (payment.reversal_id) continue;
+            if (payment.reversal_id) {
+                reversedPaymentIds.push(id);
+                continue;
+            }
             const journalId = text(payment.journal_id, 200), date = day(payment.payment_date);
             const amountMinor = minor(payment.amount_cents);
             if (payment.direction !== 'paid' || payment.contact_id !== vendorId) throw invalid();
@@ -85,5 +89,5 @@ export async function readPantryReturn(env: Bindings, credential: Data, billId: 
         totalMinor > 0 && openMinor === 0 && paidMinor === totalMinor ? 'paid' : paidMinor > 0 ? 'partially-paid' :
         openMinor === 0 ? 'settled-without-payment' : 'unpaid';
     return { externalId: billId, vendorId, reference, invoiceDate, dueDate, totalMinor, openMinor, paidMinor,
-        paymentStatus, reconciliationStatus: 'unknown' as const, payments, status: bill.status, lines };
+        paymentStatus, reconciliationStatus: 'unknown' as const, payments, reversedPaymentIds, status: bill.status, lines };
 }

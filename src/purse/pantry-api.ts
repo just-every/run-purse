@@ -88,6 +88,7 @@ pantryApi.post('/api/purse/pantry/refresh',async c=>{
     requireThat(source.externalId&&source.origin===credential.origin,'Retained Pantry external identity required',409);
     const initialBefore=structuredClone(initial.state);audit(initial.state,a,'pantry-return-attempt',source.invoice,{externalId:source.externalId,origin:source.origin,generation:credential.generation});await save(env.DB,a,initialBefore,initial.state,initial.revision);
     const returned=await readPantryReturn(env,credential,source.externalId),fresh=await load(env.DB),prior=structuredClone(fresh.state),current=get(fresh.state,'pantrySync',source.invoice);
-    requireThat(current.externalId===source.externalId,'Pantry identity changed; reload',409);
+    requireThat(fresh.state.get('pantrySync:'+source.invoice)?.revision===initial.state.get('pantrySync:'+source.invoice)?.revision,
+        'Pantry bill or payment status changed during refresh; reload and retry',409);
     const sync=retainPantryReturn(fresh.state,a,current,returned,credential.generation);await save(env.DB,a,prior,fresh.state,fresh.revision);return c.json({sync});
 });

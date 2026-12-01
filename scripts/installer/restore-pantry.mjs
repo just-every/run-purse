@@ -14,6 +14,12 @@ export function validatePantry(all,get,check) {
    check(Number.isSafeInteger(returned.openMinor)&&returned.openMinor>=0&&returned.openMinor<=invoice.totalMinor&&Number.isSafeInteger(returned.paidMinor)&&returned.paidMinor>=0&&returned.paidMinor<=invoice.totalMinor,'pantry_return_amount');
    check(['paid','partially-paid','unpaid','settled-without-payment','void'].includes(returned.paymentStatus)&&returned.reconciliationStatus==='unknown','pantry_return_status');
    check(returned.paidMinor===returned.payments.reduce((sum,payment)=>sum+payment.allocations.reduce((n,a)=>n+a.amountMinor,0),0),'pantry_payment_allocations');
+   if(Object.hasOwn(returned,'reversedPaymentIds')) {
+    const ids=returned.reversedPaymentIds;
+    check(Array.isArray(ids)&&ids.every(id=>typeof id==='string'&&id.trim()&&id.length<=200),'pantry_payment_reversals');
+    const reversed=new Set(ids);
+    check(reversed.size===ids.length&&!returned.payments.some(payment=>reversed.has(payment.id)),'pantry_payment_reversals');
+   }
    check(invoice.pantry?.externalId===sync.externalId&&invoice.pantry.openMinor===returned.openMinor&&invoice.pantry.paidMinor===returned.paidMinor,'pantry_invoice_return');
   }
  }

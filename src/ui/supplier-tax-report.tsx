@@ -7,7 +7,7 @@ export function SupplierTaxReport({ timezone = 'America/New_York' }: { timezone?
     const year = new Intl.DateTimeFormat('en-US', { year: 'numeric', timeZone: timezone }).format(new Date());
     return <section aria-label="Year-end 1099 report">
         <h2>Year-end 1099 report</h2>
-        <p>Totals use the latest payment status returned from Pantry, grouped by payment date and the supplier’s current reviewed W-9 classification. Refresh payment status in Settings to include recent payments or reversals.</p>
+        <p>Totals cover posted USD bills from the main Pantry connection. They use Pantry’s payment date and the supplier’s current reviewed W-9 classification. Refresh payment status in Settings to include recent payments or reversals.</p>
         <Form label="Run 1099 report" onSubmit={async input => {
             setReport(undefined);
             setReport(await call('supplier-tax-report/view?' + new URLSearchParams({ year: input.year })));

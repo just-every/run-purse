@@ -133,7 +133,7 @@ Portable archives validate the full evidence graph and preserve decisions and or
 
 The current native owner can open Year-end 1099 report in Reports or call `GET /api/purse/supplier-tax-report/view?year=2026`. A four-digit calendar year is required. The response contains `year`, `currency` (`USD`), and `rows` with `supplier`, `supplierName`, `box`, and `paidMinor`. The corresponding `/csv?year=2026` downloads the same rows with year and currency in each row. Amounts are integer cents.
 
-The report uses the latest retained active Pantry allocations for posted bills, grouped by Pantry payment date and the surviving supplier's current reviewed W-9 eligibility and default box. Unknown and ineligible classifications are excluded. Refresh payment status in Settings to incorporate newer payments and reversals. The CSV is a Purse report for the owner’s review.
+The report uses retained payment allocations for posted USD bills in the main legal entity, grouped by Pantry payment date and the surviving supplier's current reviewed W-9 eligibility and default box. Unknown and ineligible classifications are excluded. Refresh payment status in Settings to incorporate newer payments and reversals. Once a refresh observes a payment reversal, the report excludes every allocation for that Pantry payment, including on other bills that still have older snapshots. Installation archives preserve observed reversals and payment allocations. The CSV is a Purse report for the owner’s review.
 
 ## PO-003 supplier chasing
 
