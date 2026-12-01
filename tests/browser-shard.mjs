@@ -9,7 +9,10 @@ export const browserJourneys = Object.freeze(["archive", "supplier-performance",
 export function browserShard(args) {
  const selectors=args.filter(arg=>arg.startsWith('--journey=')).map(arg=>arg.slice('--journey='.length));
  for(const name of selectors) assert.ok(name==='all'||browserJourneys.includes(name),'Unknown browser journey: '+name);
- const all=!selectors.length||selectors.includes('all');
+ const selected=new Set(selectors);
+ const all=!selected.size||selected.has('all');
  assert.ok(all||!args.includes('--archive-only'),'Journey selection requires the real fresh fixture');
- return {name:selectors.join(',')||'all',includes:journey=>all||selectors.includes(journey)};
+ // Search and the post-restore search check use the purchase created by invoice reading.
+ if(selected.has('search')) selected.add('invoice-reading');
+ return {name:selectors.join(',')||'all',includes:journey=>all||selected.has(journey)};
 }

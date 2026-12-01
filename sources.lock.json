@@ -5724,7 +5724,7 @@
       "executable": false
     },
     "tests/browser-shard.mjs": {
-      "sha256": "e4cda42b9c6153b84f38a146e49b2fbda1038131e13adffb03e9d3c4e989654b",
+      "sha256": "a86466d7499c5a172254ba70778e52b1c507f2eff8b92fc9eec28fc0d11732c4",
       "executable": false
     },
     "tests/browser-shipment-references.mjs": {
@@ -5776,7 +5776,7 @@
       "executable": false
     },
     "tests/browser.mjs": {
-      "sha256": "28251275332555c692e5ae1433f2705e0cf88717e3d9245a6c976a7be0b142f8",
+      "sha256": "fe907c6944c4344bf571fb96bcda363a51f887784be53ee3aa7a8d620ffa6278",
       "executable": false
     },
     "tests/budget-disposition-fixture.mjs": {
