@@ -1,15 +1,24 @@
 import assert from 'node:assert/strict';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { join } from 'node:path';
 import { build } from 'esbuild';
 import { chromium } from '@playwright/test';
-import { validatePurchasingArchive } from '../scripts/installer/restore-validation.mjs';
+import { createPortability } from '@runeditrun/rer/modules/portability';
+import { exportArchive, importArchive } from '@runeditrun/rer/modules/portability/files';
+import portability from '../scripts/installer/portability.mjs';
 import { nativeWebContext } from './native-web-fixture.mjs';
 import { pantryPeer } from './pantry-fixture.mjs';
+import { harness } from './purse-harness.mjs';
 import { supplierCreditsFixture } from './supplier-credits-fixture.mjs';
 
-let creditWrites = 0, allocationWrites = 0, lost = false;
+let creditWrites = 0, allocationWrites = 0, lost = false, hideAccount = false;
 const peer = await pantryPeer({
     async afterResponse(request, response) {
         const path = new URL(request.url).pathname;
+        if (hideAccount && path.endsWith('/state') && response.ok) {
+            const state = await response.json();
+            return Response.json({ ...state, accounts: [] });
+        }
         if (request.method !== 'POST') return response;
         if (path.endsWith('/allocations')) allocationWrites++;
         if (!path.endsWith('/vendor-credits')) return response;
@@ -48,10 +57,17 @@ try {
     const bill = await postBill(f.invoice);
     assert.equal(bill.returned.openMinor, 100000, 'The original bill posts at gross');
     assert.equal(await billAmount(f.invoice), 80000, 'The local allocation still reduces planned cash once');
-    const { plan, generation } = await call('/credits/preview', input);
+    await call('/credits/preview', { ...input, accountId: 'unknown-account' }, h.owner, 409);
+    const { plan, generation, vendorName } = await call('/credits/preview', input);
+    assert.ok(vendorName);
     const posting = { ...input, generation, fingerprint: plan.fingerprint, confirmed: true, reason: 'Owner reviewed credit and exact account' };
     await call('/credits/sync', { ...posting, confirmed: false }, h.owner, 400);
     await call('/credits/sync', { ...posting, fingerprint: 'stale' }, h.owner, 409);
+    hideAccount = true;
+    const refused = await call('/credits/sync', posting, h.owner, 409);
+    assert.match(refused.error, /active Pantry expense or asset account/);
+    assert.equal((await h.state()).data.supplierCreditApplication.find(row => row.id === app.id).pantry, undefined);
+    hideAccount = false;
     assert.equal(creditWrites, 0);
 
     const bundle = await build({
@@ -71,6 +87,7 @@ try {
     await panel.getByLabel('Original Pantry expense or asset account').selectOption(ready.accountId);
     await panel.getByRole('button', { name: 'Review Pantry credit', exact: true }).click();
     await panel.getByText('Apply $200.00 to ' + f.invoice.reference, { exact: false }).waitFor();
+    await panel.getByText('Vendor ' + vendorName, { exact: false }).waitFor();
     await panel.getByLabel('Credit posting approval reason').fill(posting.reason);
     await panel.getByRole('checkbox', { name: /exact credit/ }).check();
     const submit = () => panel.getByRole('button', { name: 'Approve and send Pantry credit', exact: true }).click();
@@ -88,6 +105,13 @@ try {
     await call('/refresh', { invoice: f.invoice.id });
     assert.equal(await billAmount(f.invoice), 80000, 'Readback cannot net the same credit twice');
 
+    await page.reload();
+    await panel.getByText('Send credit to Pantry', { exact: true }).click();
+    await panel.getByRole('button', { name: 'Load Pantry credit accounts', exact: true }).click();
+    await panel.getByText('Retained Pantry account', { exact: false }).waitFor();
+    await panel.getByRole('button', { name: 'Review Pantry credit', exact: true }).click();
+    await panel.getByLabel('Credit posting approval reason').fill(posting.reason);
+    await panel.getByRole('checkbox', { name: /exact credit/ }).check();
     const retry = response();
     await submit();
     assert.equal((await retry).status(), 200);
@@ -134,7 +158,24 @@ try {
     assert.equal(Buffer.from(await download.arrayBuffer()).toString('base64'), f.document.base64);
     const csv = (await h.send('/api/purse/audit.csv?subject=' + credit.id, undefined, h.owner)).value;
     assert.ok(csv.includes(original) && csv.includes(synced.externalAllocationId) && !csv.includes(ready.token));
-    assert.equal(validatePurchasingArchive((await h.db.prepare('SELECT * FROM p_records ORDER BY kind,id').all()).results), true);
+
+    const directory = await mkdtemp('.cache/pantry-credit-');
+    let restored;
+    try {
+        const archive = join(directory, 'installation.rer');
+        const storage = app => createPortability({ db: app.db, buckets: { ORIGINALS: app.originals }, policy: portability });
+        const applications = async db => (await db.prepare("SELECT value FROM p_records WHERE kind='supplierCreditApplication' ORDER BY id").all())
+            .results.map(row => JSON.parse(row.value));
+        await exportArchive(await storage(h), archive, []);
+        restored = await harness();
+        await importArchive(await storage(restored), archive, []);
+        assert.deepEqual(await applications(restored.db), await applications(h.db));
+        assert.equal((await restored.db.prepare('SELECT COUNT(*) n FROM p_pantry_credentials').first()).n, 0);
+        const restoredAudit = (await restored.send('/api/purse/audit?subject=' + credit.id, undefined, restored.owner)).value.events;
+        assert.deepEqual(restoredAudit.find(row => row.id === success.id), success);
+    } finally {
+        try { await restored?.close(); } finally { await rm(directory, { recursive: true, force: true }); }
+    }
     console.log('Pantry credit response-loss, retry, cash and audit passed against ' + ready.head);
 } finally {
     try { await browser?.close(); } finally { await peer.close(); }

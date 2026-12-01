@@ -23,16 +23,20 @@ function PantryCredit({ application, bill, reload }: { application: D; bill: D; 
     };
     const plan = preview?.plan;
     const account = accounts?.find(row => row.id === plan?.accountId);
+    const retainedAccount = accounts?.find(row => row.id === application.pantryAccountId);
     return <Details label="Send credit to Pantry">
         {sync && <p>Posting confirmation pending. Review and retry to check the Pantry record.</p>}
-        {!plan ? <Form label={accounts ? 'Review Pantry credit' : 'Load Pantry credit accounts'} onSubmit={review}>
-            {accounts && <Field label="Original Pantry expense or asset account" name="accountId" defaultValue={sync?.accountId ?? ''}
-                options={accounts.map(row => ({ value: row.id, label: row.code + ' · ' + row.name }))}/>}
+        {!plan ? <Form label={accounts ? 'Review Pantry credit' : 'Load Pantry credit accounts'} onSubmit={review}
+            initial={accounts ? { accountId: application.pantryAccountId } : {}}>
+            {accounts && (application.pantryAccountId
+                ? <p>Retained Pantry account {retainedAccount ? retainedAccount.code + ' · ' + retainedAccount.name : application.pantryAccountId}</p>
+                : <Field label="Original Pantry expense or asset account" name="accountId"
+                    options={accounts.map(row => ({ value: row.id, label: row.code + ' · ' + row.name }))}/>)}
         </Form> : <>
             <p>{plan.reference} · {money(plan.creditMinor, plan.currency)} · Credit date {plan.creditDate}</p>
             <p>Apply {money(plan.allocationMinor, plan.currency)} to {plan.billReference} in <a href={bill.pantry.url}>Pantry</a>.
                 Allocation date {plan.allocationDate}.</p>
-            <p>{plan.origin} · Vendor ID {plan.vendorId} · Account {account?.code} {account?.name}</p>
+            <p>{plan.origin} · Vendor {preview?.vendorName} ({plan.vendorId}) · Account {account ? account.code + ' · ' + account.name : plan.accountId}</p>
             <Form label="Approve and send Pantry credit" onSubmit={async body => {
                 await call('pantry/credits/sync', { application: application.id, accountId: plan.accountId, fingerprint: plan.fingerprint,
                     generation: preview!.generation, confirmed: body.confirmed === 'on', reason: body.reason });

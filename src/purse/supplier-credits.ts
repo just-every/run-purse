@@ -31,7 +31,7 @@ function currentCredit(s: State, a: Actor, id: string, permission: string) {
 function creditBill(s: State, a: Actor, credit: Data, id: string) {
     const invoice = get(s, 'invoice', id), order = nativeOrder(s, invoice.order), payable = s.get('payable:' + id)?.value;
     requirePermission(s, a, 'payable.approve', invoice); requirePermission(s, a, 'invoice.read', invoice);
-    requireThat(entityId(order) === 'main' && entityId(get(s, 'order', credit.order)) === 'main', 'Use a bill and credit in the primary company', 409);
+    requireThat(entityId(order) === entityId(get(s, 'order', credit.order)), 'Use a bill and credit from the same company', 409);
     requireThat(!invoice.imported && !invoice.sourcePayment && !invoice.depositAppliedMinor && !invoice.erasure
         && (!invoice.supplierSubmission || invoice.sourceConfirmation === 'confirmed') && invoice.document && !invoice.document.erasure,
     'Use a source-confirmed native bill with its original and no imported, paid or deposit balance', 409);
@@ -49,13 +49,18 @@ export function pantryCreditPlan(s: State, a: Actor, input: Data, origin: string
     requireThat(credit.status === 'open' && !application.erasure && application.sourceHash === credit.document.sha256
         && application.sourceHash === credit.review?.sourceHash, 'The approved allocation must link to the reviewed original', 409);
     const { invoice, payable } = creditBill(s, a, credit, application.invoice);
+    requireThat(entityId(get(s, 'order', invoice.order)) === 'main', 'Pantry credit posting supports the primary company only', 409);
     const bill = s.get('pantrySync:' + invoice.id)?.value;
     requireThat(credit.currency === 'USD' && bill?.origin === origin && bill.status === 'synced' && bill.externalId
         && bill.externalVendorId && bill.returned?.status === 'posted' && bill.payableVersion === payable.version
         && payable.invoiceDate >= credit.creditDate,
     'Sync the current approved USD bill to this Pantry connection first', 409);
     const accountId = text(input.accountId, 'Original Pantry expense or asset account', 200);
-    const anchor = all(s, 'supplierCreditApplication').find(row => row.credit === credit.id && row.pantry?.createsCredit);
+    const applications = all(s, 'supplierCreditApplication');
+    requireThat(!applications.some(row => row.credit !== credit.id && row.pantry?.origin === origin
+        && row.pantry.vendorId === bill.externalVendorId && referenceKey(get(s, 'supplierCredit', row.credit).reference) === referenceKey(credit.reference)),
+    'Another Purse memo already uses this Pantry vendor and credit reference', 409);
+    const anchor = applications.find(row => row.credit === credit.id && row.pantry?.createsCredit);
     if (anchor) {
         requireThat(anchor.pantry.origin === origin && anchor.pantry.vendorId === bill.externalVendorId
             && anchor.pantry.accountId === accountId, 'Use the Pantry vendor and account already retained for this memo', 409);
@@ -156,9 +161,11 @@ export function visibleSupplierCredits(s: State, a: Actor) {
     const supplierCredit = all(s, 'supplierCredit').filter(row => allowed(s, a, 'invoice.read', row)).map((row): Data => ({ ...row,
         appliedMinor: creditApplied(s, row.id), openMinor: row.status === 'open' ? row.amountMinor - creditApplied(s, row.id) : 0,
         mayReview: !row.erasure && allowed(s, a, 'invoice.review', row), mayApply: !row.erasure && allowed(s, a, 'payable.approve', row) }));
-    const supplierCreditApplication = all(s, 'supplierCreditApplication')
+    const applications = all(s, 'supplierCreditApplication');
+    const postingAccounts = new Map(applications.filter(row => row.pantry?.createsCredit).map(row => [row.credit, row.pantry.accountId]));
+    const supplierCreditApplication = applications
         .filter(row => allowed(s, a, 'invoice.read', row) && allowed(s, a, 'invoice.read', get(s, 'supplierCredit', row.credit)))
-        .map(({ pantry, ...row }): Data => ({ ...row, ...(a.owner ? { pantry, maySyncPantry: !row.erasure && row.currency === 'USD'
+        .map(({ pantry, ...row }): Data => ({ ...row, ...(a.owner ? { pantry, pantryAccountId: postingAccounts.get(row.credit), maySyncPantry: !row.erasure && row.currency === 'USD'
             && !!get(s, 'invoice', row.invoice).pantry?.externalId } : {}) }));
     const balances = new Map<string, Data>();
     for (const credit of supplierCredit) {

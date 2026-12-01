@@ -33,6 +33,8 @@ export function Pantry({data,reload}:{data:D;reload:()=>Promise<void>}) {
             </Form>}
             {preview&&<div aria-label="Exact Pantry bill preview"><h4>Review exact Pantry posting</h4><p>{preview.payload.reference} · {preview.supplierName} · {preview.currency} · bill date {preview.payload.billDate} · due {preview.payload.dueDate} · {preview.term}</p>
                 <Table heads={['Line','Account','Amount']}>{preview.payload.lines.map((line:D,index:number)=><tr key={index}><td>{line.description}</td><td>{line.accountId}</td><td>{line.amount} {preview.currency}</td></tr>)}</Table>
+                {data.invoice.some((invoice: D) => invoice.id === preview.invoice && invoice.creditAppliedMinor > 0)
+                    && <p>This posts the original gross bill. Send approved credit allocations separately from their source orders.</p>}
                 <p>{preview.vendorId?'Use the selected existing vendor':'Create this vendor, or reuse its previously recorded source identity'}. Create or adopt only an exactly matching posted bill. This is accounting posting consent, separate from cash-planning approval.</p>
                 <Form label="Approve and sync exact bill" onSubmit={async b=>{if(b.confirmed!=='on')throw new Error('Confirm this exact posting');await act('/sync',{...preview,confirmed:true,reason:b.reason});setPreview(undefined);}}>
                     <Field label="Posting approval reason" name="reason"/>

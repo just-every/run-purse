@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { entityId } from './entities';
 import { discrepancies } from './orders';
 import { openInvoiceFlags } from './invoice-status';
 import { all, get, requireThat, text, type Data, type State } from './types';
@@ -6,6 +7,7 @@ import { all, get, requireThat, text, type Data, type State } from './types';
 export const pantryFingerprint = (value: Data) => createHash('sha256').update(JSON.stringify(value)).digest('hex');
 export function pantryPlan(state: State, input: Data, connection: Data) {
     const invoice = get(state, 'invoice', input.invoice), order = get(state, 'order', invoice.order);
+    requireThat(entityId(order) === 'main', 'Pantry bill posting supports the primary company only', 409);
     const supplier = get(state, 'supplier', order.supplier), payable = get(state, 'payable', invoice.id);
     requireThat(invoice.currency === connection.currency, 'Invoice currency must match the owner-confirmed Pantry book currency', 409);
     requireThat(payable.approvedAt && payable.version === input.payableVersion && payable.approvedMinor === invoice.totalMinor, 'Current cash-planning approval and version required', 409);
