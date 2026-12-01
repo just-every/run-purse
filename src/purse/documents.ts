@@ -3,7 +3,7 @@ import { nonPoApprovalTasks } from './payables';
 import { requireInvoiceExceptionAgentDownload } from './invoice-exception-agent';
 import { visibleEntities } from './entities';
 import { mayChooseSupplier } from './supplier-proposals';
-import { mayViewSupplierReview, proposalView, requestSupplierReview, vendorApprovalPolicyView } from './supplier-review';
+import { mayViewSupplierReview, proposalView, requestSupplierReview, vendorApprovalPolicyView, visibleSupplierOnboarding } from './supplier-review';
 import { supplierTaxView } from './supplier-tax';
 import { visibleSupplierCredits } from './supplier-credits';
 import { reviewView } from './cross-team-reviews';
@@ -37,7 +37,7 @@ import { currentPrice } from './catalogue';
 import { supplierScorecards } from './supplier-performance';
 import { supplierDocumentStatus } from './supplier-documents';
 import { accessGrants, allowed, requirePermission, resolvedPermissions } from './access';
-import { canReadRecord, mayReadPrivateSupplier, mayReadProtectedSupplier, requireRecordRead, unrestrictedPermission } from './access-records';
+import { canReadRecord, mayReadProtectedSupplier, requireRecordRead, unrestrictedPermission } from './access-records';
 import { analyticState, peopleProjection, projectPurchaseLinks, purchasingProjection, scopeAuditRows } from './access-projection';
 import { scopedAgreementEvidence } from './access-agreement-sources';
 import { buyerZeroSubjects } from './access-zero';
@@ -74,6 +74,7 @@ export function visible(s: State, a: Actor, protectedViews?: Map<string, Data>) 
         visibleQuoteReadings(s, requestIds), visibleInvoiceReadings(s, a), visibleInvoiceInbox(s, a), peopleProjection(s, a, data.order));
     Object.assign(data, visibleIntakeForms(s, a));
     data.intakeDraft = allowed(s,a,'request.create') ? all(s,'intakeDraft').filter(draft => draft.requester === a.id && draft.requesterEmail === a.email && draft.status === 'draft') : [];
+    data.supplierOnboarding = visibleSupplierOnboarding(s,a);
     data.supplierProposal = all(s,'supplierProposal').filter(proposal=>mayViewSupplierReview(s,a,proposal)).map(proposal=>proposalView(s,a,proposal));
     data.supplierApprovalPolicy = vendorApprovalPolicyView(s, a);
     const globalProcurement = unrestrictedPermission(s, a, 'procurement.manage');
@@ -148,7 +149,7 @@ export function visible(s: State, a: Actor, protectedViews?: Map<string, Data>) 
         && ['procurement.manage', 'performance.read'].some(permission => allowed(s, a, permission, get(s, 'order', issue.order))));
     data.supplierTax = a.owner ? all(s,'supplier').filter(supplier => !supplier.mergedInto).map(supplier => supplierTaxView(s,a,supplier.id)) : [];
     const supplierDocumentIds = new Set<string>();
-    data.supplierDocument = all(s, 'supplierDocument').filter(document => mayReadPrivateSupplier(s, a, get(s, 'supplier', document.supplier)))
+    data.supplierDocument = all(s, 'supplierDocument').filter(document => canReadRecord(s, a, 'supplierDocument', document))
         .map(document => { supplierDocumentIds.add(document.id); return { ...document, compliance: supplierDocumentStatus(s, document) }; });
     for (const kind of ['supplierDocumentReminder', 'supplierDocumentSubmission']) data[kind] = all(s, kind).filter(record => supplierDocumentIds.has(record.document));
     data.attachment = all(s, 'attachment').filter(attachment => canReadRecord(s, a, 'attachment', attachment)).map(({ base64, ...attachment }) => attachment);
@@ -176,7 +177,7 @@ export function download(s: State, a: Actor, kind: string, id: string) {
     const record = get(s, kind, id); recordScope(s, a, kind, record);
     if (kind === 'attachment') requireThat(!record.erasure, 'Original removed by personal-data erasure; financial lineage retained', 410);
     if (kind === 'attachment') return new Response(Uint8Array.from(atob(record.base64), char => char.charCodeAt(0)), { headers: {
-        'content-type': 'application/octet-stream', 'content-disposition': `attachment; filename="${record.name.replace(/[^a-zA-Z0-9._-]/g, '_')}"` } });
+        'content-type': 'application/octet-stream', 'cache-control': 'no-store', 'content-disposition': `attachment; filename="${record.name.replace(/[^a-zA-Z0-9._-]/g, '_')}"` } });
     if (kind === 'agentRun') {
         if (record.agent === 'AGENT-004') requireInvoiceExceptionAgentDownload(s, a, record);
         const projected = projectProtectedContext('agentRun', record);

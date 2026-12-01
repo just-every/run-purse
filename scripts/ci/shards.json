@@ -14,7 +14,8 @@
   "4": [
     ["tests/browser-catalogue-import.mjs"],
     ["tests/browser-supplier-tax.mjs"],
-    ["tests/browser-supplier-proposals.mjs"]
+    ["tests/browser-supplier-proposals.mjs"],
+    ["tests/browser-supplier-onboarding.mjs"]
   ],
   "5": [
     ["tests/browser-invoice-exceptions.mjs", "--width=1440"],

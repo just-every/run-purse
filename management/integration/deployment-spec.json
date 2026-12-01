@@ -316,6 +316,12 @@
       "name": "0051_saved_report_schedules.sql",
       "sha256": "4566bb4c18875feeb6c05f09b4002da255a4f4dfe99fa5ac4e31b4474cde5547",
       "sql": "CREATE TABLE p_saved_report_schedules (\n    business TEXT NOT NULL,\n    report_id TEXT NOT NULL,\n    version INTEGER NOT NULL,\n    cadence TEXT NOT NULL CHECK(cadence IN ('off','weekly','monthly')),\n    next_at INTEGER,\n    CHECK((cadence='off') = (next_at IS NULL)),\n    PRIMARY KEY(business, report_id)\n);\n\nCREATE INDEX p_saved_report_schedules_due ON p_saved_report_schedules(business, next_at);\n\nCREATE TRIGGER p_saved_report_schedule_delete AFTER DELETE ON p_records\nWHEN OLD.kind='savedReport'\nBEGIN\n    DELETE FROM p_saved_report_schedules WHERE business=OLD.business AND report_id=OLD.id;\nEND;\n\nCREATE TRIGGER p_saved_report_schedule_actor_change AFTER UPDATE OF value ON p_records\nWHEN OLD.kind='savedReport' AND json_extract(OLD.value,'$.actor') IS NOT json_extract(NEW.value,'$.actor')\nBEGIN\n    DELETE FROM p_saved_report_schedules WHERE business=OLD.business AND report_id=OLD.id;\nEND;\n"
+    },
+    {
+      "binding": "DB",
+      "name": "0051_supplier_onboarding.sql",
+      "sha256": "d04a0175426e29fb9f7a679161e54e4c18e89874974aa5d9d5b7562e299f32b4",
+      "sql": "CREATE TABLE p_supplier_onboarding_links (\n    hash TEXT PRIMARY KEY,\n    proposal TEXT NOT NULL UNIQUE,\n    proposal_revision TEXT NOT NULL,\n    supplier_revision TEXT NOT NULL,\n    expires_at INTEGER NOT NULL,\n    consumed_at INTEGER\n);\n"
     }
   ],
   "compatibilityDate": "2026-09-08",

@@ -22,6 +22,11 @@ export async function erasureSubject(db:D1Database,state:State,input:Data):Promi
   const v=row.value;
   if(row.kind==='poGenerationPolicy')contacts.push(...generationContacts(v).filter(contact=>contact.supplier===supplier.id&&contact.email.toLowerCase()===input.email.toLowerCase()));
   if(row.kind==='supplierProposal'&&v.supplier===supplier.id&&!v.erasure&&v.contactEmail.toLowerCase()===input.email.toLowerCase())contacts.push({email:v.contactEmail,name:v.contactName,phone:v.phone,address:v.address});
+  if(row.kind==='supplierProposal'&&v.supplier===supplier.id&&!v.erasure&&v.onboarding) {
+   const business=v.onboarding.business;
+   contacts.push(...business.contacts.filter((c:Data)=>c.email.toLowerCase()===input.email.toLowerCase())
+    .map((c:Data)=>({...c,phone:business.phone,address:business.address})));
+  }
   if(v.supplierSnapshot?.id===supplier.id)contacts.push(...v.supplierSnapshot.contacts.filter((c:Data)=>c.email.toLowerCase()===input.email.toLowerCase()));
   if(['orderSend','orderThreadMessage'].includes(row.kind)&&v.supplier===supplier.id&&v.recipient?.toLowerCase()===input.email.toLowerCase()&&!v.erasure)contacts.push({email:v.recipient});
   if(row.kind==='recurringNoticeSend'&&noticeSuppliers(state,v).includes(supplier.id)&&v.recipient?.toLowerCase()===input.email.toLowerCase()&&!v.erasure)contacts.push({email:v.recipient});
@@ -44,6 +49,8 @@ export function erasureChoices(state:State) {
   const v=row.value;
   if(row.kind==='poGenerationPolicy')for(const contact of generationContacts(v)){const supplier=state.get('supplier:'+contact.supplier)?.value;if(supplier&&!contact.email.endsWith('@erased.invalid'))contacts.set(supplier.id+':'+contact.email,{kind:'contact',id:supplier.id,email:contact.email,label:supplier.name+' · '+contact.email});}
   if(row.kind==='supplierProposal'&&!v.erasure&&v.contactEmail&&!v.contactEmail.endsWith('@erased.invalid'))contacts.set(v.supplier+':'+v.contactEmail,{kind:'contact',id:v.supplier,email:v.contactEmail,label:v.name+' · '+v.contactEmail});
+  if(row.kind==='supplierProposal'&&!v.erasure&&v.onboarding)for(const c of v.onboarding.business.contacts)
+   if(!c.email.endsWith('@erased.invalid'))contacts.set(v.supplier+':'+c.email,{kind:'contact',id:v.supplier,email:c.email,label:v.name+' · '+c.email});
   if(['orderSend','orderThreadMessage'].includes(row.kind)&&!v.erasure&&v.recipient&&!v.recipient.endsWith('@erased.invalid')){const supplier=state.get('supplier:'+v.supplier)?.value;if(supplier)contacts.set(v.supplier+':'+v.recipient,{kind:'contact',id:v.supplier,email:v.recipient,label:supplier.name+' · '+v.recipient});}
   if(row.kind==='recurringNoticeSend'&&!v.erasure&&v.recipient&&!v.recipient.endsWith('@erased.invalid'))for(const id of noticeSuppliers(state,v)){const supplier=state.get('supplier:'+id)?.value;if(supplier)contacts.set(id+':'+v.recipient,{kind:'contact',id,email:v.recipient,label:supplier.name+' · '+v.recipient});}
   const entries=row.kind==='rfq'?v.suppliers:(v.supplierSnapshot?[{...v.supplierSnapshot,contacts:v.supplierSnapshot.contacts}]:[]);

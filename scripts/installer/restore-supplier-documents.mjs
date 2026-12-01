@@ -27,7 +27,7 @@ export function validateSupplierDocuments(all, get, check) {
             check(object(entry) && entry.id === document.id && entry.supplier === document.supplier && entry.version === index + 1
                 && (entry === document || !Object.hasOwn(entry, 'history')), 'supplier_document_history');
             check(['insurance', 'w9', 'license', 'security-review', 'agreement'].includes(entry.type) && typeof entry.required === 'boolean', 'supplier_document_metadata');
-            expiry(entry.expires, entry.required);
+            if (entry.type !== 'w9' || entry.required || entry.expires !== '') expiry(entry.expires);
             attachment(entry.attachment, document.supplier);
             check(Array.isArray(entry.reminderDays) && entry.reminderDays.length <= 366 && new Set(entry.reminderDays).size === entry.reminderDays.length
                 && entry.reminderDays.every(days => Number.isSafeInteger(days) && days >= 0 && days <= 365), 'supplier_document_reminders');

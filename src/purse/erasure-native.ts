@@ -43,7 +43,9 @@ export async function eraseNativeCopies(env:Bindings,plan:ErasurePlan,a:Actor) {
  for(const message of plan.affected.filter(r=>r.kind==='orderThreadMessage'))statements.push(sql('DELETE FROM p_order_thread_routes WHERE thread=?',message.id));
  for(const send of plan.affected.filter(r=>r.kind==='orderSend'))statements.push(sql('DELETE FROM p_order_send_links WHERE send=?',send.id));
  for(const rfq of plan.affected.filter(r=>r.kind==='rfq'))statements.push(sql('DELETE FROM p_rfq_links WHERE rfq=?',rfq.id));
- if(plan.subject.supplier)statements.push(sql('DELETE FROM p_supplier_document_links WHERE supplier=?',plan.subject.supplier));
+ if(plan.subject.supplier)statements.push(
+  sql('DELETE FROM p_supplier_document_links WHERE supplier=?',plan.subject.supplier),
+  sql('DELETE FROM p_supplier_onboarding_links WHERE proposal=?',plan.subject.supplier));
  let protectedMetadata=0;
  for(const row of await protectedRows(env)) {
   const payload=decryptProtected(env,row),next={...payload,reason:plan.scrub(payload.reason),evidence:plan.scrub(payload.evidence)};

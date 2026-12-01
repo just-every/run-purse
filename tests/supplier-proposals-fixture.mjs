@@ -1,8 +1,8 @@
 import {harness} from './purse-harness.mjs';
 
 export const proposalEmail = n => ['synthetic-purse-'+n,'supplier-'+n+'.example.test'].join('@');
-export async function supplierProposalsFixture() {
-    const h=await harness();
+export async function supplierProposalsFixture(options) {
+    const h=await harness(options);
     try {
         await h.command('business',{name:'synthetic-purse-6800',currencies:['USD','EUR'],locations:['Denver'],costCentres:['Operations','Private'],projects:['Equipment']});
         const requester=await h.member(proposalEmail(6801),['requester']),buyer=await h.member(proposalEmail(6802),['buyer']),

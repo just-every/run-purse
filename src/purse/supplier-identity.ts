@@ -51,5 +51,5 @@ export function hasSupplierReviewHold(s: State, id: string) {
     const proposal = s.get('supplierProposal:' + id)?.value;
     const route = proposal?.vendorRoute;
     return Boolean(proposal && (proposal.source === 'standalone' || proposal.status !== 'pending' || proposal.erasure
-        || route && route.approvals.length < route.reviewers.length));
+        || proposal.onboardingInvitedAt || proposal.onboarding || route && route.approvals.length < route.reviewers.length));
 }
