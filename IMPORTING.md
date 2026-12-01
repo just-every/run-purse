@@ -8,17 +8,27 @@ In Procurify, open **Procure → Vendors → Export CSV**. In Purse, sign in as
 the owner, open **Imports**, select **Procurify Vendors CSV** and upload the
 downloaded UTF-8 file. Click **Preview without writes**, check the supplier
 counts and potential matches, then click **Commit reviewed batch**. Suppliers
-appear in the register pending review. If the export exceeds 300 rows or 1 MB,
-split it into files with the same header and review each file in turn.
+appear in the register pending review. Use **Resume / refresh** if the batch
+has more rows to apply. To retrieve the uploaded file, open the batch under
+**Retained import batches** and use its download button. If the export exceeds
+300 rows or 1 MB, split it at CSV record boundaries, keep the header in each
+file, and review each file in turn.
 [Procurify Vendors export instructions](https://success.procurify.com/en/articles/9001642-how-to-access-the-list-of-all-existing-vendors)
 
-Purse maps the vendor name, address, phone and email contact and retains the
-other columns, including terms and comments, in the original CSV. The Vendors
-export has no date or status columns. Exact External ID identifies a supplier
-across batches, with exact Name as the fallback for blank IDs. Identical repeated
-rows count once. Conflicting rows for the same identity require review before
-import. Check possible matches before importing a later export if an External
-ID was added or a vendor without an ID changed names.
+Purse maps Name and the six address columns, uses Phone 1 (or Phone 2 if empty)
+as the supplier phone, and creates a contact from Email and Contact, using Name
+when Contact is blank. Preview lists Fax, Comment, Url, Payment Terms, Shipping
+Terms and Ship Via as source-only fields. The original also keeps both phone
+numbers, any contact name without an email, and the exact values of all mapped
+columns. The Vendors export has no date or status columns.
+
+Exact External ID identifies a supplier across batches, with exact Name as the
+fallback for blank IDs. Identical repeated rows count once. Preview counts
+unchanged vendors already imported and flags changed source rows or suppliers
+edited in Purse. Remove those rows from this batch and reconcile changes in the
+supplier register. Check possible matches before importing a later export if an
+External ID was added or a vendor without an ID changed names. The test fixture
+uses Procurify's published layout and synthetic supplier data.
 
 ## Mapped historical CSV
 
