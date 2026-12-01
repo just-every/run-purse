@@ -108,12 +108,26 @@ wrapper for verification if its temporary Workers encounter this issue.
 
 ### Local owner entry in automation
 
-For automation that needs only readiness, consume the structured `rer dev
---json` output privately and report only the app origin and status. Both forms
-of the signed-in link contain a credential. In a remote workspace, use a
-browser on the same machine for owner entry and confirm first-run setup there.
-To probe the app without signing in, request `/health` at the origin printed by
-`RER_READY`.
+For automation that needs only readiness, allowlist the origin and exit code
+from the structured stream. In Bash:
+
+```sh
+set -o pipefail
+rer dev --detach --json 2>&1 | node --input-type=module -e '
+  import { createInterface } from "node:readline";
+  for await (const line of createInterface({ input: process.stdin })) {
+    let event;
+    try { event = JSON.parse(line); } catch { continue; }
+    if (event.event === "ready") console.log(event.url);
+    if (event.event === "result") console.log("rer dev exit", event.exitCode);
+  }
+'
+```
+
+Both forms of the signed-in link contain a credential. In a remote workspace,
+open the link privately in a browser on the same machine and confirm first-run
+setup there. To check readiness without signing in, request `/health` at the
+app origin.
 
 Local sign-in is one click through the `RER_OPEN` link. Mail is silently suppressed; no captured-mail viewer is served. `rer demo` opens a disposable populated copy as Purse Demo and leaves owner state unchanged. See DEMO.md.
 
@@ -140,9 +154,10 @@ reclaim (macOS: free, inactive, speculative and purgeable pages from
 `vm_stat`; Linux: `MemAvailable`), not the small "free" counter. A waiting
 message gives the queue position, the jobs ahead with their checkout paths and
 the available memory against the floor. Change the floor with
-`RER_JOBS_MIN_FREE_MEMORY_BYTES` (bytes; 0 turns it off). `rer dev` and `rer preview`
-never wait behind other checkouts' jobs; they start unless available memory is
-below their own floor, described next.
+`RER_JOBS_MIN_FREE_MEMORY_BYTES` (bytes; 0 turns it off). Dev and preview
+servers have their own memory floor, described next. Dev's startup steps can
+still queue for a heavy-work slot. On a single-slot machine, finish other
+checkouts' verification before starting a dev server that is applying migrations.
 
 Missing non-interactive setup answers exit 3 and name the manifest fields.
 Read `rer-setup.json` and pass a private, mode-0600 JSON object keyed by those
