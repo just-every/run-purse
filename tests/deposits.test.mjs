@@ -12,11 +12,148 @@ import { depositsFixture, depositDocument, depositEmail } from './deposits-fixtu
 import { pdfContent } from './pdf-content.mjs';
 import { reauthenticateErasure } from './erasure-flow.mjs';
 
+export async function depositAcknowledgmentJourney(t) {
+    const h = await harness();
+    t.after(() => h.close());
+    const f = await depositsFixture(h);
+    const term = { basis: 'percentage', percentage: '50', trigger: 'acknowledgment' };
+    const respond = (link, order, input = {}) => h.send(link.pathname, {
+        revision: order.revision, version: 0, decision: 'accept', promisedDate: order.needDate,
+        name: 'Synthetic supplier contact', consent: true, ...input,
+    });
+    const startDeposit = async (order, reference, amount) => {
+        await f.cmd('deposit-rule', await f.ruleInput(order));
+        const invoice = await f.confirm(await f.stage(order, reference, amount));
+        return { invoice: invoice.id, termKey: invoice.depositTermKey, ruleVersion: 1, documentSha256: invoice.document.sha256 };
+    };
+    const assertWaiting = async (order, evaluation) => {
+        const result = await h.send('/api/purse/command/deposit-evaluate', evaluation, f.ap);
+        assert.equal(result.status, 409);
+        assert.match(JSON.stringify(result.value), /Waiting for supplier acknowledgment of this exact PO revision/);
+        const { data } = await h.state(f.ap);
+        assert.equal(data.order.find(row => row.id === order.id).nativeDepositPosition.dueDate, null);
+        assert.equal(data.invoice.find(row => row.id === evaluation.invoice).paymentApproval, undefined);
+        assert.ok(!data.payable.some(row => row.invoice === evaluation.invoice));
+        assert.ok(!data.cashRequirements.bills.some(row => row.invoice === evaluation.invoice));
+    };
+    const evaluateOnce = async (order, evaluation, evidence) => {
+        const dueDate = evidence.at.slice(0, 10);
+        const before = (await h.state(f.ap)).data;
+        assert.equal(before.order.find(row => row.id === order.id).nativeDepositPosition.dueDate, dueDate);
+        assert.ok(!before.payable.some(row => row.invoice === evaluation.invoice));
+        const evaluate = () => h.send('/api/purse/command/deposit-evaluate', evaluation, f.ap);
+        const results = await Promise.all([evaluate(), evaluate()]);
+        assert.deepEqual(results.map(row => row.status).sort(), [200, 409]);
+        assert.equal((await evaluate()).status, 409);
+        const { data } = await h.state(f.ap);
+        const invoice = data.invoice.find(row => row.id === evaluation.invoice);
+        assert.equal(invoice.paymentApproval.acknowledgment, evidence.id);
+        assert.deepEqual(data.payable.filter(row => row.invoice === invoice.id).map(row => row.dueDate), [dueDate]);
+        assert.deepEqual(data.cashRequirements.bills.filter(row => row.order === order.id).map(row => row.amountMinor), [invoice.totalMinor]);
+        assert.equal(data.order.find(row => row.id === order.id).positions[0].accepted, 0);
+        assert.equal((await h.state()).data.audit.filter(row => row.action === 'deposit-invoice-approved' && row.record === invoice.id).length, 1);
+    };
+
+    const { order } = await f.purchase(term);
+    const link = await f.supplierLink(order);
+    const face = await h.send(link.pathname);
+    assert.equal(face.status, 200);
+    assert.match(face.value, /USD 10000\.00 due on supplier acknowledgment/);
+    const frozen = await h.mf.dispatchFetch(link.href + '/pdf');
+    assert.equal(frozen.status, 200);
+    assert.match((await pdfContent(new Uint8Array(await frozen.arrayBuffer()))).text, /USD 10000\.00 due on supplier acknowledgment/);
+    const evaluation = await startDeposit(order, 'synthetic-purse-7260');
+    const otherEntity = await f.cmd('entity', {
+        version: 0, legalName: 'Synthetic separate purchasing entity', billTo: '101 Other Road', shipTo: '102 Other Road',
+        prefix: 'OTHER', country: 'US', currency: 'USD', active: true,
+    });
+    const otherAp = await h.member(depositEmail(7262), ['ap-clerk']);
+    await f.cmd('member', { email: depositEmail(7262), name: 'Other entity AP', active: true,
+        grants: [{ role: 'ap-clerk', scope: { entities: [otherEntity.id] } }],
+    });
+    const otherData = (await h.state(otherAp)).data;
+    assert.ok(!otherData.order.some(row => row.id === order.id));
+    assert.ok(!otherData.invoice.some(row => row.id === evaluation.invoice));
+    assert.equal((await h.send('/api/purse/command/deposit-evaluate', evaluation, otherAp)).status, 403);
+    await assertWaiting(order, evaluation);
+    assert.equal((await respond(link, order, { decision: 'reject', promisedDate: null })).status, 200);
+    await assertWaiting(order, evaluation);
+    assert.equal((await respond(link, order, { version: 1, decision: 'change' })).status, 200);
+    await assertWaiting(order, evaluation);
+    assert.equal((await respond(link, order, { version: 2 })).status, 200);
+    const { event: initialSend } = (await h.send('/api/purse/order-send/' + order.id, undefined, f.buyer)).value;
+    assert.equal(initialSend.response.decision, 'accept');
+    assert.equal(initialSend.acknowledgment.at <= initialSend.response.at, true);
+    await evaluateOnce(order, evaluation, initialSend.response);
+
+    assert.equal((await respond(link, order, { version: 3, decision: 'reject', promisedDate: null })).status, 200);
+    let data = (await h.state(f.ap)).data;
+    const held = data.invoice.find(row => row.id === evaluation.invoice);
+    assert.equal(held.depositEligible, false, 'A revised rejection holds the existing approval');
+    assert.equal(held.paymentApproval.acknowledgment, initialSend.response.id);
+    assert.equal(data.order.find(row => row.id === order.id).nativeDepositPosition.awaitingAcknowledgment, true);
+    assert.ok(!data.cashRequirements.bills.some(row => row.invoice === held.id));
+    assert.equal((await h.send('/api/purse/command/invoice-reading-confirm',
+        (await f.stage(order, 'synthetic-purse-7263', 2000000, 'deposit-final')).confirm, f.ap)).status, 409);
+
+    assert.equal((await respond(link, order, { version: 4 })).status, 200);
+    const { event: renewedSend } = (await h.send('/api/purse/order-send/' + order.id, undefined, f.buyer)).value;
+    data = (await h.state(f.ap)).data;
+    assert.equal(data.invoice.find(row => row.id === held.id).depositEligible, true);
+    assert.equal(data.order.find(row => row.id === order.id).nativeDepositPosition.awaitingAcknowledgment, false);
+    assert.deepEqual(data.cashRequirements.bills.filter(row => row.invoice === held.id).map(row => row.dueDate), [initialSend.response.at.slice(0, 10)]);
+    assert.equal((await h.send('/api/purse/command/deposit-evaluate', evaluation, f.ap)).status, 409);
+
+    const prior = await f.purchase({ ...term, percentage: '25' });
+    const oldLink = await f.supplierLink(prior.order);
+    assert.equal((await respond(oldLink, prior.order)).status, 200);
+    const draft = await f.cmd('amend', { ...prior.request, reason: 'Correct terms before billing', needDate: '2099-06-02' }, f.requester);
+    await f.cmd('submit', { id: draft.id, revision: draft.revision }, f.requester);
+    await f.cmd('decision', { id: draft.id, revision: draft.revision, decision: 'approved', reason: 'Approve exact machinery revision' }, f.approver);
+    const prepared = await f.cmd('convert', { id: draft.id, revision: draft.revision }, f.buyer);
+    const replacement = await f.cmd('issue', { id: prepared.id, revision: draft.revision, reason: 'Issue corrected machinery order' }, f.buyer);
+    const current = await startDeposit(replacement, 'synthetic-purse-7261', 500000);
+    assert.equal((await respond(oldLink, prior.order, { version: 1 })).status, 410);
+    await assertWaiting(replacement, current);
+    const newLink = await f.supplierLink(replacement);
+    assert.equal((await respond(newLink, prior.order, { decision: 'acknowledge' })).status, 409);
+    await assertWaiting(replacement, current);
+    assert.equal((await respond(newLink, replacement, { decision: 'acknowledge' })).status, 200);
+    const { event: changeSend } = (await h.send('/api/purse/order-send/' + replacement.id, undefined, f.buyer)).value;
+    await evaluateOnce(replacement, current, changeSend.acknowledgment);
+    const rows = (await h.db.prepare('SELECT * FROM p_records ORDER BY kind,id').all()).results;
+    assert.equal(validatePurchasingArchive(rows), true);
+    const changedApproval = structuredClone(rows);
+    const invoiceRow = changedApproval.find(row => row.kind === 'invoice' && row.id === evaluation.invoice);
+    const invoice = JSON.parse(invoiceRow.value);
+    invoice.paymentApproval.acknowledgment = renewedSend.response.id;
+    invoiceRow.value = JSON.stringify(invoice);
+    assert.throws(() => validatePurchasingArchive(changedApproval), /deposit_approval_audit/);
+
+    const archive = join(h.dir, 'deposit-acknowledgments.rer');
+    await exportArchive(await createPortability({ db: h.db, buckets: { ORIGINALS: h.originals }, policy: portability }), archive, []);
+    const restored = await harness({ empty: true });
+    t.after(() => restored.close());
+    await importArchive(await createPortability({ db: restored.db, buckets: { ORIGINALS: restored.originals }, policy: portability }), archive, []);
+    const restoredRows = (await restored.db.prepare('SELECT * FROM p_records ORDER BY kind,id').all()).results;
+    assert.deepEqual(restoredRows.map(({ business, kind, id, revision }) => [business, kind, id, revision]),
+        rows.map(({ business, kind, id, revision }) => [business, kind, id, revision]));
+    for (const [index, row] of rows.entries()) {
+        const expected = row.kind === 'supplierMatchingKey'
+            ? JSON.stringify({ id: row.id, secret: null, notRestored: true })
+            : row.value;
+        assert.ok(restoredRows[index].value === expected, 'Archive preserves exported ' + row.kind + ' fields');
+    }
+    for (const table of ['p_deposit_rule_authority', 'p_order_send_links'])
+        assert.equal(await restored.db.prepare('SELECT count(*) AS n FROM ' + table).first('n'), 0);
+    assert.equal((await restored.send(link.pathname)).status, 410);
+}
+
 export async function depositsJourney(t) {
     const h = await harness(); t.after(() => h.close()); const f = await depositsFixture(h), cmd = h.command;
     const records = async () => (await h.db.prepare('SELECT * FROM p_records ORDER BY kind,id').all()).results;
     const refused = async (op, body, cookie = f.ap, status = 409) => { const before = await records(); await cmd(op, body, cookie, status); assert.deepEqual(await records(), before, op + ' refusal preserves all evidence'); };
-    for (const term of [{ basis: 'amount', amountMinor: 2000001, trigger: 'issue' }, { basis: 'percentage', percentage: '100.01', trigger: 'issue' }, { basis: 'percentage', percentage: '0.001', trigger: 'issue' }, { basis: 'amount', amountMinor: 1, trigger: 'acknowledgment' }]) await refused('request', f.input(term), f.requester, 400);
+    for (const term of [{ basis: 'amount', amountMinor: 2000001, trigger: 'issue' }, { basis: 'percentage', percentage: '100.01', trigger: 'issue' }, { basis: 'percentage', percentage: '0.001', trigger: 'issue' }, { basis: 'amount', amountMinor: 1, trigger: 'unsupported' }]) await refused('request', f.input(term), f.requester, 400);
     const changing=await f.purchase();
     const changed=await cmd('amend',{...changing.request,id:changing.request.id,reason:'Replace the term before any receiving or invoice evidence',poDetails:{deposit:{basis:'amount',amountMinor:750001,trigger:'date',dueDate:'2099-05-01'}}},f.requester);
     assert.equal(changed.status,'draft');assert.equal(changed.poDetails.deposit.amountMinor,750001);

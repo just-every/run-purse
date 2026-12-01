@@ -22,11 +22,33 @@ export function depositTerm(input: unknown, purchase: Data): Data | null {
     const amountMinor = percentageBps === null ? moneyInput(value, 'amount', 'amountMinor', 'Deposit amount')
         : minor(Number((BigInt(purchase.totalMinor) * BigInt(percentageBps) + 5000n) / 10000n));
     requireThat(amountMinor > 0 && amountMinor <= purchase.totalMinor, 'Deposit must be positive and cannot exceed the PO total');
-    requireThat(value.trigger === 'issue' || value.trigger === 'date', 'Deposit is due on issue or an explicit date');
+    requireThat(['issue', 'acknowledgment', 'date'].includes(value.trigger), 'Choose due on issue, on supplier acknowledgment, or on an explicit date');
     return { basis: value.basis, percentageBps, amountMinor, trigger: value.trigger, dueDate: value.trigger === 'date' ? date(value.dueDate, 'Deposit due date') : null,
         supplier: purchase.supplier, currency: purchase.currency, totalMinor: purchase.totalMinor, prepaidAccount: null, posting: 'unmapped' };
 }
 export const depositTermKey = (order: Data) => createHash('sha256').update(JSON.stringify([order.request, order.revision, order.supplier, order.currency, order.totalMinor, order.poDetails?.deposit])).digest('hex');
+
+export function depositAcknowledgment(s: State, order: Data): { id: string; at: string } | null {
+    if (order.poDetails?.deposit?.trigger !== 'acknowledgment' || order.status !== 'issued' || order.amendedBy) return null;
+    const request = s.get('request:' + order.request)?.value;
+    if (request?.status !== 'approved' || request.revision !== order.revision) return null;
+    const send = s.get('orderSend:order-send:' + order.id)?.value;
+    if (!send || send.order !== order.id || send.revision !== order.revision) return null;
+    // The initial link records a generic acknowledgment for every response, including rejection.
+    const evidence = send.mode === 'initial' ? s.get('orderSupplierResponse:' + send.response?.id)?.value
+        : s.get('orderAcknowledgment:' + send.id)?.value;
+    if (!evidence || evidence.send !== send.id || evidence.order !== order.id || evidence.request !== order.request
+        || evidence.revision !== order.revision || evidence.pdfSha256 !== send.pdf.sha256 || evidence.actor !== 'supplier-link'
+        || (send.mode === 'initial' && evidence.decision !== 'accept')) return null;
+    return { id: evidence.id, at: evidence.at };
+}
+
+export function depositDueDate(order: Data, acknowledgment: ReturnType<typeof depositAcknowledgment>): string | null {
+    const term = order.poDetails.deposit;
+    if (term.trigger === 'acknowledgment') return acknowledgment?.at.slice(0, 10) ?? null;
+    return term.trigger === 'date' ? term.dueDate : order.issuedAt.slice(0, 10);
+}
+
 export function requireDepositAmendment(s: State, old: Data, next: Data) {
     const previous = old.poDetails?.deposit, current = next.poDetails?.deposit;
     if (!previous && !current) return;
@@ -37,6 +59,7 @@ export function requireDepositAmendment(s: State, old: Data, next: Data) {
     }
 }
 export function depositTermText(term: Data, currency: string) {
+    const due = term.trigger === 'acknowledgment' ? 'due on supplier acknowledgment' : term.trigger === 'issue' ? 'due on issue' : 'due ' + term.dueDate;
     return (term.basis === 'percentage' ? (term.percentageBps / 100).toFixed(2) + '% · ' : '') + currency + ' ' + (term.amountMinor / 100).toFixed(2)
-        + (term.trigger === 'issue' ? ' due on issue' : ' due ' + term.dueDate) + ' · Prepaid account unmapped; ledger posting unavailable';
+        + ' ' + due + ' · Prepaid account unmapped; ledger posting unavailable';
 }

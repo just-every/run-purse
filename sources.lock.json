@@ -92,7 +92,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "c3a1136bfe54ebea1d7fa6c1f57b1661431d43b47790ac02d78c30373a9dacdb",
+      "sha256": "ce3cfc49a597097712db5884edfabc26f723590c17fae0d6e12ea5d9458bb2e2",
       "executable": false
     },
     "agent-surface.json": {
@@ -108,7 +108,7 @@
       "executable": false
     },
     "API.md": {
-      "sha256": "cbddc954e70bc9813298b0e0bac741a811fe2c0fb975f7f2acffbe412e81ae66",
+      "sha256": "4f31d7b09f9ee9d0784eac62caab564bdeb9642f4982b1cad8ed01fa6883ba19",
       "executable": false
     },
     "base-copies.json": {
@@ -124,7 +124,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "f47913a4a6bb14c63ecee6b97ad70d85615bac853972a5a0054e2ee7ed56c83f",
+      "sha256": "e1447e977ea777ad5e175fc6c2647cc500c9ff9a455796775eb36d517e9267e1",
       "executable": false
     },
     "DEMO.md": {
@@ -1012,7 +1012,7 @@
       "executable": false
     },
     "scripts/installer/restore-deposits.mjs": {
-      "sha256": "1559f80c8484a6dccf44f3a41c6e482f82587c9e4d83625809f2f2755ed670ec",
+      "sha256": "0d56b37bc74c43f8b9d61c4aa2c0cc859ad447c290e757524818f285767235ba",
       "executable": false
     },
     "scripts/installer/restore-email-intake.mjs": {
@@ -3736,15 +3736,15 @@
       "executable": false
     },
     "src/purse/deposit-invoices.ts": {
-      "sha256": "57c81a71916ddcb54a235629e2208314ddeaf304b1dba0531337039e9501c062",
+      "sha256": "12a872d0c12bd24665e7761bb2fa2ed9681c83ab1863d164a868632fc8a39b53",
       "executable": false
     },
     "src/purse/deposit-position.ts": {
-      "sha256": "53a2098729744d435e6c672762a80d400cf556cdf3df0642b945c6d4aab9798b",
+      "sha256": "fdd99dfd42d283356718dc7438587a50f79168308d56b2870610f0d7af3a1985",
       "executable": false
     },
     "src/purse/deposit-terms.ts": {
-      "sha256": "f854a317f0961f092445b01702cd8e52bd41152eacee103138d55ea2ba512527",
+      "sha256": "c362365f23644ce3fe43144a26f2574aa3b919b5b2bad4ae34c3ea72e1b5e315",
       "executable": false
     },
     "src/purse/documents.ts": {
@@ -5012,7 +5012,7 @@
       "executable": false
     },
     "src/ui/deposits.tsx": {
-      "sha256": "d0d2e25bc806012351df74d54f4a9a4819f8c4d130599208800778d0a2791761",
+      "sha256": "9335a5d317b264de629c1fea6f91d3cf24a7e37964d0832736fadd5057b89083",
       "executable": false
     },
     "src/ui/email-intake.tsx": {
@@ -5616,7 +5616,7 @@
       "executable": false
     },
     "tests/browser-deposits.mjs": {
-      "sha256": "c449f198d8511c7d8cc1fe7cebc8eb648a417b1dc2988cffca3abac25de1526b",
+      "sha256": "a8bde24174f0750c5a34aa6f8a5220a5255ad04921e7240efdf5147466fa92dd",
       "executable": false
     },
     "tests/browser-email-intake.mjs": {
@@ -5924,11 +5924,11 @@
       "executable": false
     },
     "tests/deposits-fixture.mjs": {
-      "sha256": "75f1ee1ab61644c7fab6331733c8d7f389da366ddf1f4a1fc02930c52a9441c4",
+      "sha256": "77a719d76fdb950d2026316ca5a1efd7f33ca04b06aea4884e912c735d04988a",
       "executable": false
     },
     "tests/deposits.test.mjs": {
-      "sha256": "5f088948f49633e809a62164dd9baa866f0748a218ee478d3abb8a499bdce756",
+      "sha256": "88199359e9d1d6e8d5ce26fa0755780497b285636d0275230d3b529c86b9f6b6",
       "executable": false
     },
     "tests/document-profile-fixture.mjs": {
@@ -6116,7 +6116,7 @@
       "executable": false
     },
     "tests/payables.test.mjs": {
-      "sha256": "7b18099b6f44d60f8360763c432f428a6ecc9654757c06746db4bda1f6ca8ef8",
+      "sha256": "852f44d68d70b2c58cc5cb91e04a52a4c94a80df682acc4e9f16bc62660d8add",
       "executable": false
     },
     "tests/pdf-content.mjs": {
