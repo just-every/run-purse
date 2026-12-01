@@ -5772,7 +5772,7 @@
       "executable": false
     },
     "tests/browser.mjs": {
-      "sha256": "59bbc57370bb05e6e414dce063a50b03b7975578e81d267d3c77ac8de88b87bd",
+      "sha256": "c2702fb4b287cf333984149758eb86991bc6faa9c9bcd5df5ce931c4bfbc89f6",
       "executable": false
     },
     "tests/budget-disposition-fixture.mjs": {
