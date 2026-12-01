@@ -80,7 +80,7 @@
       "executable": false
     },
     ".github/workflows/verify.yml": {
-      "sha256": "a66369cc9703d39df504db4398245ceaaa0d882fa8967191ccd51c02d5e1f4a9",
+      "sha256": "afa7214c255cbedf9efbba34f171212660dfb73bef4b2d0cb3357b2e1c0bc036",
       "executable": false
     },
     ".gitignore": {
@@ -424,7 +424,7 @@
       "executable": false
     },
     "package.json": {
-      "sha256": "41638986e0a84f91c40e0888727b14506dcf6802dc13f850b3635d75e491d4c5",
+      "sha256": "154b994060b85cddb1b83de08c185d192c125835cf6c20ecc79c24d14b9bfeca",
       "executable": false
     },
     "packaging.json": {
@@ -768,7 +768,11 @@
       "executable": false
     },
     "scripts/ci/shards.json": {
-      "sha256": "4764361eae9b1b1436986f9bc434fda66fc7def519b4cd1e860b957e1d5f36f5",
+      "sha256": "36dde387c3712fe9a8fc03ec9c172eb6526cafdb96ea24447b410cd0d190cfa4",
+      "executable": false
+    },
+    "scripts/ci/test-budget.mjs": {
+      "sha256": "b9fe2b81cd911c64f99ef009ba5cc3f54c56b38ff12579340aada7efa337c024",
       "executable": false
     },
     "scripts/contract-docs.mjs": {
@@ -5315,6 +5319,10 @@
       "sha256": "d7354bf27a014d839d4b0025c3b75368f1c159ed06595c225f575d1fb7c6ad06",
       "executable": false
     },
+    "test-budget.json": {
+      "sha256": "3a17ee7c95105f20443c7c086280f2fd1d1bd05ed2652ee76abb96a634be7304",
+      "executable": false
+    },
     "tests/access-fixture.mjs": {
       "sha256": "02c7aa58e4f4637f49ba9528a37c3924ac97f0998411f4c86a36cf2d390e7ce4",
       "executable": false
@@ -5491,10 +5499,6 @@
       "sha256": "d1074ed7eff33a7caa0fa7b2e1969569cecfbac6110b7fbd92c3734ec1b6f4b5",
       "executable": false
     },
-    "tests/browser-archive.test.mjs": {
-      "sha256": "0707d52f64a98581155bbbd1aa0feab7bbcf8152cb1e0e4e4d38cbb61ddd9d85",
-      "executable": false
-    },
     "tests/browser-audit-log.mjs": {
       "sha256": "6e51967f72bbabbb2a8c9889c1bf582843d1af30aa84a2f7948e9ae6313c4a0a",
       "executable": false
@@ -5648,7 +5652,7 @@
       "executable": false
     },
     "tests/browser-po-generation.mjs": {
-      "sha256": "a821c75989bfcb371816cc10e813318d4789b01168f650f9d63508ad1f11345d",
+      "sha256": "436e612bf30a13b3066bcb8fc919aee747aefbfcbd9f5e7c992b644994cdb843",
       "executable": false
     },
     "tests/browser-po-kinds.mjs": {
@@ -5720,7 +5724,7 @@
       "executable": false
     },
     "tests/browser-shard.mjs": {
-      "sha256": "bf954f40b4c76d1b4715f5e92c561c3bc8c3fa83bf46264fef4ec8b13e95c912",
+      "sha256": "a86466d7499c5a172254ba70778e52b1c507f2eff8b92fc9eec28fc0d11732c4",
       "executable": false
     },
     "tests/browser-shipment-references.mjs": {
@@ -5772,7 +5776,7 @@
       "executable": false
     },
     "tests/browser.mjs": {
-      "sha256": "33c90af19539eebb6650580b3bc94fffa5ad9cbdb2a8d9734f749aa824edc721",
+      "sha256": "fe907c6944c4344bf571fb96bcda363a51f887784be53ee3aa7a8d620ffa6278",
       "executable": false
     },
     "tests/budget-disposition-fixture.mjs": {
@@ -6048,7 +6052,7 @@
       "executable": false
     },
     "tests/po-generation.test.mjs": {
-      "sha256": "a2776221899cd0cbdec9f6d00ef85e6761bee04f397a845feb9bbd1fc508ea71",
+      "sha256": "75f77efef7c7d2b75eeac173ecd911abcbb2cf3379b4b308c9e7a74fae26d389",
       "executable": false
     },
     "tests/po-supplier-groups-fixture.mjs": {
@@ -6075,10 +6079,6 @@
       "sha256": "423e1e0ef722770f121544501f53bf64a4e689f54846166c0eda228d42df8514",
       "executable": false
     },
-    "tests/protected-value-assertions.test.mjs": {
-      "sha256": "65307076d22bb2601c5875aa270c0f6ddac28940beb6bdfc63529e594b55389d",
-      "executable": false
-    },
     "tests/purse-harness.mjs": {
       "sha256": "bc957548651d5199bebb7c78931f344ead48de05d54970c7af0498e115c2d8b1",
       "executable": false
@@ -6088,7 +6088,7 @@
       "executable": false
     },
     "tests/purse.test.mjs": {
-      "sha256": "470771e90c87f10c558dd38e7870beaecf0994597b2ba09026cee1a3e1fca9a5",
+      "sha256": "b3f287dff1f419771788876cac99b778d929929d545bfd51e10f11c71d558d6f",
       "executable": false
     },
     "tests/quote-agent.test.mjs": {
