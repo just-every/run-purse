@@ -9,6 +9,12 @@ Move your purchasing history into Purse from a CSV file. Nothing is written unti
 
 Purse reads the documented CSV layout: choose **Download documented example CSV** to see it, with one line per historical request or order.
 
+## Bring suppliers from Coupa
+
+In Coupa, use **Setup → Integration Documentation → Bulk Export Documentation** to configure the **Supplier Information** transaction format for your SIM-enabled account. Select the Supplier Information records and include **SIM ID**, **SIM Status**, and **Company Name**. You can also include **RecordType**, **Supplier ID**, **Supplier Number**, **Display Name**, **Preferred Currency**, **Created Date and Time**, **Updated Date and Time**, and **Website**. Export only those columns and download the resulting UTF-8 CSV from your Coupa outbound integration. [Coupa Supplier Information Export](https://docs.coupa.com/en/developer-documentation/coupa-core-flat-files-csv/flat-file-csv-export/supplier-information-export)
+
+In Purse, open **Imports → Import suppliers from Coupa**. Choose the CSV, select **Preview Coupa suppliers**, review the counts and possible matches, then select **Commit reviewed Coupa suppliers**. Each batch accepts up to 300 records and 1 MB. Purse uses SIM ID as the source key, maps Company Name and Display Name to the supplier name and DBA, and retains the original CSV, including the source dates. Identical rows count once. Declined suppliers arrive blocked and all other statuses arrive pending review. Use **Retained import batches** to resume or undo. This export covers supplier profiles. Contacts, addresses, attachments, purchase orders, and protected data require separate handling.
+
 ## Preview without writes
 
 Under **Move in from CSV**, choose the file, then set:

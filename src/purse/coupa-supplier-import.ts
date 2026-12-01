@@ -64,16 +64,17 @@ export function coupaSupplierSource(state: State, input: Data) {
     const batchHashes = new Map(batch.map(value => [value.id, previous.get(value.sourceId)!.hash]));
     const candidates = [...all(state, 'supplier').filter(value => !batchHashes.has(value.id)), ...batch];
     const erased = all(state, 'erasureReceipt').flatMap(receipt => receipt.fields);
-    for (const supplier of batch) {
+    const reviewedSuppliers = batch.map(supplier => {
         requireThat(!erased.some(field => field.kind === 'supplier' && field.id === supplier.id &&
             pathValue(supplier, field.path) !== undefined && erasureDigest(pathValue(supplier, field.path)) === field.before),
         'Import source contains erased personal data; supply corrected history', 409);
         const matches = supplierMatches(state, supplier, candidates);
         const versions = matches.map(match => [match.id, batchHashes.get(match.id) ?? state.get('supplier:' + match.id)?.revision]);
-        supplier.duplicateCheck = { matches, versions };
-    }
+        return { supplier, matches, versions };
+    });
+    // Bind duplicate advice to review without making possible matches supplier dependencies.
     const mapping: ImportMapping = {
-        version: coupaSupplierFormat + '/v1',
+        version: coupaSupplierFormat + '/v1:' + sha256(canonicalJson(reviewedSuppliers.map(row => row.versions))),
         map: record => {
             const value = suppliers.get(record.sourceId)!;
             return { effects: [{ targetKind: 'supplier', targetId: value.id, value }] };
@@ -83,9 +84,9 @@ export function coupaSupplierSource(state: State, input: Data) {
         source, mapping,
         report: {
             unresolved: [],
-            suppliers: batch.map(value => ({
-                id: value.sourceId, name: value.name, dba: value.dba,
-                sourceStatus: value.sourceStatus, status: value.status, matches: value.duplicateCheck.matches,
+            suppliers: reviewedSuppliers.map(({ supplier, matches }) => ({
+                id: supplier.sourceId, name: supplier.name, dba: supplier.dba,
+                sourceStatus: supplier.sourceStatus, status: supplier.status, matches,
             })),
         },
     };

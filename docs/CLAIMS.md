@@ -1,6 +1,6 @@
 # Purse clause status
 
-Generated from `CONTRACT.md` by `node scripts/contract-docs.mjs write <clause IDs>`. Current candidate counts: 54 done, 51 partial, 22 missing; 127 total.
+Generated from `CONTRACT.md` by `node scripts/contract-docs.mjs write <clause IDs>`. Current candidate counts: 54 done, 52 partial, 21 missing; 127 total.
 
 | Clause | Title | Status |
 | --- | --- | --- |
@@ -101,7 +101,7 @@ Generated from `CONTRACT.md` by `node scripts/contract-docs.mjs write <clause ID
 | `API-001` | Public API, webhooks and automation | partial |
 | `SEARCH-001` | Search across purchasing records | done |
 | `IMPORT-001` | Procurify migration | partial |
-| `IMPORT-002` | Coupa, Precoro and spreadsheet migration | missing |
+| `IMPORT-002` | Coupa, Precoro and spreadsheet migration | partial |
 | `IMPORT-003` | Adopting open POs without re-sending | done |
 | `IMPORT-004` | Existing ledger records keep their ledger identity | missing |
 | `AUDIT-001` | Audit log and approval evidence | done |
