@@ -92,7 +92,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "aea9614ce8f181ce67fbee728ec98e08933792a538c5d055e8972d23226b2f5f",
+      "sha256": "b3cb3f2fb825d4075def347e8c710bf9950b8065e3e22c763ffb69ad86beccb6",
       "executable": false
     },
     "agent-surface.json": {
@@ -108,7 +108,7 @@
       "executable": false
     },
     "API.md": {
-      "sha256": "b154b216851225b3afee18dfbafd3854e0224a83d24bebdd055699c53cdcf88a",
+      "sha256": "a8c0f18fef550241adde4dbbbb2b63f2dd6310b0f984c3bdb6e89fd605acc8b1",
       "executable": false
     },
     "base-copies.json": {
@@ -124,7 +124,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "84d9c17171779d35917e3dd9c2c162cd5bb286ba6d85d82b5ace15a1cbb23d5b",
+      "sha256": "5cd1d836cdb78c1e3854840c90b4b272aeb6d98e67d58245b737c158a4b85959",
       "executable": false
     },
     "DEMO.md": {
@@ -3640,7 +3640,7 @@
       "executable": false
     },
     "src/purse/budget-allocations.ts": {
-      "sha256": "ec80e4ce58d746caf52921161bc25c133428e29fe358c02415489ce74d0e4077",
+      "sha256": "93d64d6ab5a9204edd2cfb4aafd5f6d9cec52cd53ba0e13b2bf2d558bd57fa0f",
       "executable": false
     },
     "src/purse/budget-dimensions.ts": {
@@ -3656,7 +3656,7 @@
       "executable": false
     },
     "src/purse/budget-position.ts": {
-      "sha256": "b128efd23bf51b36359b450955787a0fc526fc278e07ced12bbd313c8c7871d0",
+      "sha256": "25282d47fd41744ea6e174ce6d6d38c3b937026f171cdb0b67ff38da87b63ac6",
       "executable": false
     },
     "src/purse/budget-view.ts": {
@@ -3688,7 +3688,7 @@
       "executable": false
     },
     "src/purse/combined-orders.ts": {
-      "sha256": "a19c38764526b79bdb68f55cf0e8ade1a7a76b8571a5da9ce0a570c64eae7bfe",
+      "sha256": "e82107a1b22736d132e99b0581617e6ec5e96a148a84844272475cc7bb6f0940",
       "executable": false
     },
     "src/purse/command-projection.ts": {
@@ -3732,7 +3732,7 @@
       "executable": false
     },
     "src/purse/documents.ts": {
-      "sha256": "4de2dcdbfac6b60d292c8630989f9ad5bc3bbdc57840f4e3e02cd6252de4c135",
+      "sha256": "8b12fa624e83275a9f43e77ed1827e09ab6963a26a263cc9c74c333215b5a808",
       "executable": false
     },
     "src/purse/email-intake-api.ts": {
@@ -4052,7 +4052,7 @@
       "executable": false
     },
     "src/purse/order-sources.ts": {
-      "sha256": "48d60e72749bbcd9ffe2eee5edc19f29e2a90e023b818843eecef0967384163a",
+      "sha256": "72d3e81b8a21748bfbc75b59a05951dfc1ab90a0bb8fb3d05c1f0b8c2122dde7",
       "executable": false
     },
     "src/purse/order-thread-api.ts": {
@@ -4072,7 +4072,7 @@
       "executable": false
     },
     "src/purse/orders.ts": {
-      "sha256": "0016579b0dfa792b085ae097568ad1323894466384b324ff0fab3e31bb2d7e6d",
+      "sha256": "820c02eed7ea65b7aa1a6eec3df586b28cd7ffe22d795292d181f533830883dd",
       "executable": false
     },
     "src/purse/pantry-api.ts": {
@@ -4136,7 +4136,7 @@
       "executable": false
     },
     "src/purse/po-generation.ts": {
-      "sha256": "4b48f41875257b3b817a195b5ca6e2aed09f609418b0ab773d4ba804d684d365",
+      "sha256": "fb9cfa078593e4851d1c7984b1d80d85e97aadb0b2c937910d3d3054e662880c",
       "executable": false
     },
     "src/purse/po-line-tax.ts": {
@@ -5664,7 +5664,7 @@
       "executable": false
     },
     "tests/browser-po-generation.mjs": {
-      "sha256": "1d2f0c7117e32d9efd59ae96296d22acf32443a7d2d1e074bd49082e16fafd89",
+      "sha256": "d1a7d60d341058a7acc9972ac790be7e488c774e8ae64737618f1713be49cd32",
       "executable": false
     },
     "tests/browser-po-kinds.mjs": {
@@ -5888,7 +5888,7 @@
       "executable": false
     },
     "tests/entities.test.mjs": {
-      "sha256": "c77ccc960c8a7972225b627d1b3eaff0cc27451710dcf406d86a3da6213aef23",
+      "sha256": "c264eca091b1d7dcd8f17177680a75a9baeae72f99d42faf20711882fff630ca",
       "executable": false
     },
     "tests/erasure-flow.mjs": {
@@ -6064,7 +6064,7 @@
       "executable": false
     },
     "tests/po-generation.test.mjs": {
-      "sha256": "9053cbcf32753651026100bddf3dc556b4c3b9ab744b91a1070c604a4870a144",
+      "sha256": "4c465b47e4f3acc27dd26c34ad0905aef56c17bf962d36a11d93f6579404b798",
       "executable": false
     },
     "tests/po-supplier-groups-fixture.mjs": {

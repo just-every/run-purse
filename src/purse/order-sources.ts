@@ -23,8 +23,14 @@ export function sameOrderLineage(order: Data, candidate: Data) {
     return order.request === candidate.request;
 }
 
+export function sourceBudgetAmounts(request: Data) {
+    // Undated budgets reserve the whole request at approval. When the first
+    // line cannot absorb the rounding remainder, keep every later share exact.
+    return budgetApportion(request.totalMinor, request.lines.map((line: Data) => line.totalMinor), true);
+}
+
 export function sourceOrderFace(order: Data, request: Data, source: Data): Data {
-    const approved = budgetApportion(request.totalMinor, request.lines.map((line: Data) => line.totalMinor));
+    const approved = sourceBudgetAmounts(request);
     const amounts = new Map<string, number>(request.lines.map((line: Data, index: number) => [line.id, approved[index]]));
     const lines: Data[] = order.lines.filter((line: Data) => line.sourceRequest === source.request)
         .map((line: Data) => ({ ...line, sourceBudgetMinor: amounts.get(line.sourceLine) }));

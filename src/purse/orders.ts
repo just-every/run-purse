@@ -1,6 +1,6 @@
-import { budgetApportion, eventBudgetPortion, requestBudgetShares } from './budget-allocations';
+import { eventBudgetPortion, requestBudgetShares } from './budget-allocations';
 import { orderAllocations, allocateOrder, requireAllocationApproval } from './combined-orders';
-import { ordersForRequest, sameOrderLineage, sourceLineRemaining, unallocatedLines } from './order-sources';
+import { ordersForRequest, sameOrderLineage, sourceBudgetAmounts, sourceLineRemaining, unallocatedLines } from './order-sources';
 import { entityId, requireEntityPurchase } from './entities';
 import { hasSupplierGroups, requireGroupable, supplierGroupFaces, requireGroupFace, supplierLineRemaining } from './po-supplier-groups';
 import { checkBudgetDisposition, settleBudgetDisposition } from './budget-disposition';
@@ -42,7 +42,7 @@ export function allocatedCommitment(s: State, requestId: string) {
         .flatMap(event => (event.budgetAllocations ?? [{ policy: event.policy }]).map((share: Data) => share.policy)));
     // Use the original approval's budget weights. Approved freight/tax cents
     // in the physical PO face can round differently across the selected lines.
-    const original = budgetApportion(request.totalMinor, request.lines.map((line: Data) => line.totalMinor));
+    const original = sourceBudgetAmounts(request);
     const target = new Map<string, number>();
     request.lines.forEach((line: Data, index: number) => {
         const source = allocated.get(line.id);

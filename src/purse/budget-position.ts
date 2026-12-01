@@ -1,4 +1,4 @@
-import { orderHasRequest, sourceLineRemaining, sourceOrderFace } from './order-sources';
+import { orderHasRequest, sourceBudgetAmounts, sourceLineRemaining, sourceOrderFace } from './order-sources';
 import { supplierLineRemaining } from './po-supplier-groups';
 import { checkBudgetDisposition, dispositionOwnerSteps } from './budget-disposition';
 import { budgetPositionDimensions } from './budget-dimensions';
@@ -62,7 +62,7 @@ export function periodBudgetPosition(s: State, policy: Data) {
    // Goods already received are still a financial exposure until billed. They
    // must not absorb the independently reserved share of unissued source lines.
    const issuedLines = new Set(allocations.flatMap(order => order.lines.map((line: Data) => line.sourceLine)));
-   const amounts = budgetApportion(request.totalMinor, request.lines.map((line: Data) => line.totalMinor));
+   const amounts = sourceBudgetAmounts(request);
    const reservedMinor = request.lines.reduce((sum: number, line: Data, index: number) => sum + (issuedLines.has(line.id)
     ? 0 : budgetPortion(s, { ...request, lines: [line] }, amounts[index], policy.id)), 0);
    if (reservedMinor) sources.push({

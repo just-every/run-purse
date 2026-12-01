@@ -1,5 +1,6 @@
-import { allocationGroupKey, combinableRequest } from './combined-orders';
+import { allocationGroupKey, combinableRequest, requireAllocationApproval } from './combined-orders';
 import { ordersForRequest, unallocatedLines } from './order-sources';
+import { poProfileSnapshot } from './po-profiles';
 import { entityId } from './entities';
 import {supplier as activeSupplier} from './admin';
 import { lapsedSupplierDocuments } from './supplier-documents';
@@ -8,7 +9,7 @@ import { currentDecision } from './approval';
 import { currentPrice } from './catalogue';
 import { moneyInput } from './money';
 import { orders } from './orders';
-import { all, audit, Fault, get, put, requirePermission, requireThat, text, type Actor, type Data, type State } from './types';
+import { all, allowed, audit, Fault, get, put, requirePermission, requireThat, text, type Actor, type Data, type State } from './types';
 
 export const poGenerationKey = (purchaseType: string, supplier: string, currency: string) => JSON.stringify([purchaseType,supplier,currency]);
 function matchesType(rule: Data, request: Data) {
@@ -81,16 +82,24 @@ export function generationSendConsent(s:State,request:Data,policy:Data) {
         requireThat((supplier[field]??'')===(request.supplierSnapshot?.[field]??''),'Approved supplier identity or terms changed; renew approval and sending consent',409);
 }
 
-export function poGenerationQueue(s: State): Data[] {
-    return all(s,'request').filter(request => request.status === 'approved' && !request.imported).map(request => {
+export function poGenerationQueue(s: State, a: Actor, requestIds: Set<string>, orderIds: Set<string>): Data[] {
+    return all(s,'request').filter(request => requestIds.has(request.id) && request.status === 'approved' && !request.imported).map(request => {
         const policy=generationRule(s,request);let status: Data;
         try { status=generationReadiness(s,request,policy); }
         catch(error) { if (!(error instanceof Fault)) throw error;status={status:'held',reason:error.message}; }
         const event=s.get('poGenerationEvent:'+request.id+':'+request.revision)?.value;
         if (status.status === 'ready' && event?.status === 'held' && event.policy === policy?.id && event.policyVersion === policy?.version) status={status:'held',reason:event.reason};
         const available = unallocatedLines(s, request);
-        const selectable = combinableRequest(request) && !ordersForRequest(s, request.id).some(order => !order.sourceRequests) ? available : [];
-        return {available: available.length, combineKey: allocationGroupKey(request), terms: request.terms, selectable: selectable.map(line => ({id:line.id,description:line.description,quantity:line.quantity,totalMinor:line.totalMinor})), id:request.id+':'+request.revision,request:request.id,entity:request.entity,revision:request.revision,title:request.title,supplier:request.supplier,currency:request.currency,totalMinor:request.totalMinor,...status,policy:policy?.id??null,policyVersion:policy?.version??null};
+        const mayConvert = allowed(s, a, 'po.convert', request) && allowed(s, a, 'po.issue', request);
+        let combineKey: string | undefined;
+        if (mayConvert && available.length && combinableRequest(request) && !ordersForRequest(s, request.id).some(order => !order.sourceRequests)) {
+            try {
+                requireAllocationApproval(s, request);
+                combineKey = allocationGroupKey(request, poProfileSnapshot(s, request, a));
+            } catch (error) { if (!(error instanceof Fault)) throw error; }
+        }
+        const selectable = combineKey ? available.map(line => ({id:line.id,description:line.description,quantity:line.quantity,totalMinor:line.totalMinor})) : [];
+        return {available: available.length, combineKey, terms: request.terms, selectable, mayConvert, id:request.id+':'+request.revision,request:request.id,entity:request.entity,revision:request.revision,title:request.title,supplier:request.supplier,currency:request.currency,totalMinor:request.totalMinor,...status,order:orderIds.has(status.order)?status.order:undefined,policy:policy?.id??null,policyVersion:policy?.version??null};
     });
 }
 export function poGeneration(s: State,a: Actor,op: string,b: Data): Data | undefined {

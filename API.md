@@ -1131,6 +1131,7 @@ identity, legal entity, currency and commercial document terms match. The
 current buyer needs conversion and issuance authority on every source and on the
 combined document. The transaction repeats current approval and supplier checks
 and allocates each source line once. A competing conversion returns a conflict.
+Different ship-to addresses can share a PO when billing and document terms match.
 
 Each issued line has its own PO line ID plus `sourceRequest`, `sourceRevision`
 and `sourceLine`. Coding, allocation splits, delivery dates and destinations
@@ -1139,8 +1140,9 @@ cents. A request shows the shared PO reference. Full document access follows
 scope on all of its sources. Unselected lines remain available in Procure and
 can be issued from their original approval.
 
-Receiving updates the original source commitment. Invoice capture measures prior
-bills and remaining balance against the issued PO as a whole. Daily grouping,
+Receiving updates the original source commitment, while each unissued line keeps
+its budget reservation. Invoice capture measures prior bills and remaining
+balance against the issued PO as a whole. Daily grouping,
 combined conversion edits, multi-source amendments and supplier transmission
 remain outside this manual issue flow.
 

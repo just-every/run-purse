@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
+import { PDFName, decodePDFRawStream } from 'pdf-lib';
 import { harness } from './purse-harness.mjs';
 import { join } from 'node:path';
 import { createPortability } from '@runeditrun/rer/modules/portability';
@@ -30,22 +31,22 @@ test('PO generation rules create one native PO, wait above the limit and for sup
     const f=await fixture(t),{h,cmd,requester,buyer,supplier,rule,fields,approve,tick}=f;
     await cmd('po-generation-policy',rule,'',401);await cmd('po-generation-policy',rule,buyer,403);await cmd('po-generation-policy',{...rule,consent:false},h.owner,400);
     await cmd('po-generation-policy',rule);
-    const ready=await approve(fields('Approved catalog kit')),manual=await approve(fields('High amount buyer review','11'));
+    const needDate = new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10);
+    const ready=await approve({...fields('Approved catalog kit'),needDate}),manual=await approve({...fields('High amount buyer review','11'),needDate});
     const form=await cmd('intake-form',{name:'New supplier goods',purchaseType:'goods',version:0,consent:true});
-    const draft=await cmd('intake-draft',{fields:{...fields('Pending caterer'),intakeForm:form.id,supplier:'',lines:[{description:'Catering',quantity:'1',unitMinor:90000,category:'Hardware',project:'Operations'}]},proposal:{name:'Canyon Event Catering',contactEmail:'synthetic-purse-806@catering.example.test',reason:'Event caterer not yet reviewed',consent:true}},requester);
+    const draft=await cmd('intake-draft',{fields:{...fields('Pending caterer'),needDate,intakeForm:form.id,supplier:'',lines:[{description:'Catering',quantity:'1',unitMinor:90000,category:'Hardware',project:'Operations'}]},proposal:{name:'Canyon Event Catering',contactEmail:'synthetic-purse-806@catering.example.test',reason:'Event caterer not yet reviewed',consent:true}},requester);
     const pending=await cmd('intake-complete',{id:draft.id,version:draft.version,consent:true},requester);
     await cmd('submit',{id:pending.id,revision:pending.revision},requester);await cmd('decision',{id:pending.id,revision:pending.revision,decision:'approved',reason:'Purchase approved while vendor is pending'},f.approver);
     await cmd('po-generation-policy',{...rule,purchaseType:'goods'});
-    const supplierSends=()=>h.messages.filter(message=>message.subject.startsWith('Purchase order:')).length;
-    const n=supplierSends();await Promise.all([tick(),tick()]);await tick();
+    const n=h.messages.length;await Promise.all([tick(),tick()]);await tick();
     let state=(await h.state()).data,order=state.order.find(o=>o.request===ready.id);
-    assert.ok(order);assert.equal(order.status,'issued');assert.equal(state.order.filter(o=>o.request===ready.id).length,1);assert.equal(supplierSends(),n,'Generation creates no supplier send or fake mail attempt');assert.equal((await h.send('/api/purse/order-send/'+order.id,undefined,buyer)).value.event,null);
+    assert.ok(order);assert.equal(order.status,'issued');assert.equal(state.order.filter(o=>o.request===ready.id).length,1);assert.equal(h.messages.length,n,'Generation creates no supplier send or fake mail attempt');assert.equal((await h.send('/api/purse/order-send/'+order.id,undefined,buyer)).value.event,null);
     assert.equal(order.lines[0].sourceLine,ready.lines[0].id);assert.equal(order.lines[0].category,ready.lines[0].category);assert.deepEqual(order.lines[0].allocations,ready.lines[0].allocations);
     assert.equal(state.poGenerationQueue.find(q=>q.request===manual.id).status,'manual-review');assert.equal(state.poGenerationQueue.find(q=>q.request===pending.id).status,'waiting-supplier');assert.ok(!state.order.some(o=>o.request===pending.id));
     await cmd('convert',{id:ready.id,revision:1},buyer,409);
     await cmd('supplier',{id:pending.supplier,name:'Canyon Event Catering',status:'active',reason:'Independent supplier administrator reviewed and activated',contacts:[{name:'Caterer',email:'synthetic-purse-806@catering.example.test'}]});
     await Promise.all([tick(),tick()]);await tick();state=(await h.state()).data;
-    assert.equal(state.order.filter(o=>o.request===pending.id).length,1);assert.equal(state.decision.filter(d=>d.request===pending.id&&d.decision==='approved').length,1);assert.equal(supplierSends(),n);
+    assert.equal(state.order.filter(o=>o.request===pending.id).length,1);assert.equal(state.decision.filter(d=>d.request===pending.id&&d.decision==='approved').length,1);assert.equal(h.messages.length,n);
     await cmd('po-generation-review',{id:manual.id,revision:1},requester,403);await cmd('po-generation-review',{id:manual.id,revision:0},buyer,409);await cmd('po-generation-review',{id:manual.id,revision:1},buyer);
     assert.equal(validatePurchasingArchive((await h.db.prepare('SELECT * FROM p_records ORDER BY kind,id').all()).results),true,'Activated guided suppliers retain portable purchasing history');
     await automaticSendJourney(t);
@@ -256,7 +257,18 @@ async function historicalConsentErasure(t) {
 
 test('Procure issues one PO from selected approved lines, fences concurrent allocation and holds invoices over its balance', async t => {
     const { h, cmd, fields, approve, buyer, approver, requester, rule, tick } = await fixture(t);
+    const { data: setup } = await h.state();
+    await cmd('business', { ...setup.business[0], locations: ['Denver', 'Boulder', 'Aurora'] });
+    const { data: configured } = await h.state();
+    const denver = configured.poProfile.find(profile => profile.location === 'Denver');
+    const boulder = configured.poProfile.find(profile => profile.location === 'Boulder');
+    const termsFile = { name: 'combined-terms.pdf', base64: await termsPdf('Combined source purchasing terms') };
+    await cmd('po-profile', { ...denver, termsFile });
+    await cmd('po-profile', { ...boulder, billTo: denver.billTo, termsFile });
     const secondRequester = await h.member('synthetic-purse-807@example.test', ['requester']);
+    const scopedBuyerEmail = 'synthetic-purse-808@example.test';
+    const scopedBuyer = await h.member(scopedBuyerEmail, ['buyer']);
+    await cmd('member', { email: scopedBuyerEmail, name: 'Boulder buyer', active: true, grants: [{ role: 'buyer', scope: { locations: ['Boulder'] } }] });
     const goods = (id, description, unitMinor, allocations = []) => ({
         id, description, quantity: '1', unitMinor, category: 'Hardware', project: 'Operations', allocations,
     });
@@ -269,20 +281,28 @@ test('Procure issues one PO from selected approved lines, fences concurrent allo
         lines: [goods('shared-source-line-id', 'Lab supplies', 6000, split), goods('it-remainder', 'Unselected equipment', 4000)],
     });
     const other = await cmd('request', {
-        ...fields('Combined Operations request'), costCentre: 'Operations', taxMinor: 200,
+        ...fields('Combined Operations request'), location: 'Boulder', costCentre: 'Operations', taxMinor: 200,
         lines: [goods('shared-source-line-id', 'Packing supplies', 7000)],
     }, secondRequester);
     await cmd('submit', { id: other.id, revision: other.revision }, secondRequester);
     await cmd('decision', { id: other.id, revision: other.revision, decision: 'approved', reason: 'Independent approval' }, approver);
     const different = await approve({ ...fields('Different terms'), terms: 'Net 60', lines: [goods('other', 'Other supplies', 5000)] });
+    const differentProfile = await approve({ ...fields('Different billing profile'), location: 'Aurora' });
     const selection = request => ({ request: request.id, revision: request.revision, lines: [request.lines[0].id] });
     const payload = { selections: [selection(first), selection(other)] };
     const door = '/api/purse/command/po-generation-combine';
     assert.equal((await h.send(door, payload)).status, 401);
     await cmd('po-generation-combine', payload, requester, 403);
+    await cmd('po-generation-combine', payload, scopedBuyer, 403);
     await cmd('po-generation-combine', { selections: [selection(first), selection(different)] }, buyer, 409);
+    await cmd('po-generation-combine', { selections: [selection(first), selection(differentProfile)] }, buyer, 409);
     await cmd('po-generation-combine', { selections: [selection(first), { ...selection(other), revision: 0 }] }, buyer, 409);
-    assert.equal((await h.state()).data.order.length, 0);
+    const { data: before } = await h.state(buyer);
+    const group = request => before.poGenerationQueue.find(row => row.request === request.id).combineKey;
+    assert.ok(group(first));
+    assert.equal(group(first), group(other));
+    assert.notEqual(group(first), group(differentProfile));
+    assert.equal(before.order.length, 0);
     const race = await Promise.all([h.send(door, payload, buyer), h.send(door, payload, buyer)]);
     assert.deepEqual(race.map(result => result.status).sort(), [200, 409]);
     const order = race.find(result => result.status === 200).value;
@@ -308,10 +328,21 @@ test('Procure issues one PO from selected approved lines, fences concurrent allo
     assert.deepEqual(privateState.request.find(request => request.id === other.id).allocatedOrders, [{ number: order.number, status: 'issued' }]);
     assert.ok(!privateState.order.some(candidate => candidate.id === order.id));
     assert.equal((await h.send('/api/purse/download/order/' + order.id, undefined, secondRequester)).status, 403);
+    assert.equal((await h.send('/api/purse/download/order/' + order.id, undefined, scopedBuyer)).status, 403);
     const document = await h.send('/api/purse/download/order/' + order.id, undefined, buyer);
     assert.equal(document.status, 200);
     assert.match(document.value, /Lab supplies/);
     assert.match(document.value, /Packing supplies/);
+    assert.match(document.value, /100 Field Services Avenue, Boulder/);
+    const pdfResponse = await h.mf.dispatchFetch(h.origin + '/api/purse/order-pdf/' + order.id, { headers: { cookie: buyer } });
+    assert.equal(pdfResponse.status, 200);
+    const pdf = await pdfContent(new Uint8Array(await pdfResponse.arrayBuffer()));
+    assert.match(pdf.text, /100 Field Services Avenue, Boulder/);
+    const embedded = pdf.pdf.catalog.lookup(PDFName.of('Names')).lookup(PDFName.of('EmbeddedFiles')).lookup(PDFName.of('Names'));
+    assert.equal(embedded.size(), 2);
+    assert.equal(embedded.lookup(0).decodeText(), termsFile.name);
+    const original = embedded.lookup(1).lookup(PDFName.of('EF')).lookup(PDFName.of('F'));
+    assert.deepEqual(Buffer.from(decodePDFRawStream(original).decode()), Buffer.from(termsFile.base64, 'base64'));
     await cmd('convert', { id: other.id, revision: other.revision, issue: true }, buyer, 409);
     await cmd('po-generation-combine', payload, buyer, 409);
     await cmd('po-generation-policy', { ...rule, purchaseType: '*' });
@@ -342,6 +373,7 @@ test('Procure issues one PO from selected approved lines, fences concurrent allo
     const bill = await cmd('invoice', invoice, buyer);
     const replay = await cmd('invoice', invoice, buyer);
     assert.equal(replay.id, bill.id);
+    await cmd('invoice', { ...invoice, source: 'Conflicting original for the same reference' }, buyer, 409);
     assert.equal(bill.balance.faceMinor, 13800);
     assert.equal(bill.balance.billedMinor, 0);
     const over = await cmd('invoice', {
@@ -359,6 +391,14 @@ test('Procure issues one PO from selected approved lines, fences concurrent allo
         .reduce((sum, row) => sum + row.amountMinor, 0), 7000);
     const rows = (await h.db.prepare('SELECT * FROM p_records').all()).results;
     assert.equal(validatePurchasingArchive(rows), true);
+    const archive = join(h.dir, 'combined-orders.rer');
+    await exportArchive(await createPortability({ db: h.db, buckets: { ORIGINALS: h.originals }, policy: portability }), archive, []);
+    const restored = await harness({ empty: true });
+    t.after(() => restored.close());
+    await importArchive(await createPortability({ db: restored.db, buckets: { ORIGINALS: restored.originals }, policy: portability }), archive, []);
+    const restoredRows = (await restored.db.prepare("SELECT * FROM p_records WHERE kind IN ('order', 'revision', 'receipt', 'invoice', 'commitment') ORDER BY kind,id").all()).results;
+    const sourceRows = (await h.db.prepare("SELECT * FROM p_records WHERE kind IN ('order', 'revision', 'receipt', 'invoice', 'commitment') ORDER BY kind,id").all()).results;
+    assert.deepEqual(restoredRows, sourceRows);
     const broken = rows.map(row => row.id === order.id && row.kind === 'order'
         ? { ...row, value: JSON.stringify({ ...order, lines: order.lines.map((line, index) => index ? line : { ...line, sourceRevision: 999 }) }) }
         : row);
@@ -397,4 +437,21 @@ test('Combined issuance and receiving retain the original allocation budgets and
     assert.equal(data.commitment.filter(event => event.request === operations.id).reduce((sum, event) => sum + event.amountMinor, 0), 20500);
     assert.deepEqual(await budgets(), [[20500, 1500, 60000], [0, 0, 40000]]);
     assert.equal(validatePurchasingArchive((await h.db.prepare('SELECT * FROM p_records').all()).results), true);
+});
+
+test('A combined PO can receive a zero-cost approved line alongside penny-priced goods', async t => {
+    const { h, cmd, fields, approve, buyer } = await fixture(t);
+    const line = (description, unitMinor) => ({ description, quantity: '1', unitMinor, category: 'Hardware', project: 'Operations' });
+    const noCost = await approve({ ...fields('Penny supplies'), freightMinor: 2,
+        lines: [line('Free sample', 0), ...[1, 2, 3, 4].map(index => line(`Penny item ${index}`, 1))] });
+    const other = await approve({ ...fields('Priced supplies'), lines: [line('Paid sample', 100)] });
+    const order = await cmd('po-generation-combine', { selections: [noCost, other].map(request => ({
+        request: request.id, revision: request.revision, lines: [request.lines[0].id],
+    })) }, buyer);
+    await cmd('receipt', { order: order.id, line: order.lines[0].id, quantity: '1', event: 'receive', reason: 'Sample delivered' }, buyer);
+    const report = await h.send('/api/purse/spend-report', undefined, buyer);
+    assert.equal(report.status, 200);
+    const rows = report.value.rows.filter(row => row.request === noCost.id);
+    assert.equal(rows.filter(row => row.kind === 'reserved').reduce((sum, row) => sum + row.amountMinor, 0), 6);
+    assert.ok(rows.every(row => row.kind === 'reserved'));
 });

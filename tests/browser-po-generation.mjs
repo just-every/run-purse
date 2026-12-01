@@ -14,23 +14,24 @@ try { for(const width of widths) {
     try {
         const cmd=h.command;await cmd('business',{name:'Canyon Design Studio',currencies:['USD'],locations:['Denver'],costCentres:['IT'],projects:['Operations']});
         const requester=await h.member('synthetic-purse-811@example.test',['requester']),approver=await h.member('synthetic-purse-812@example.test',['approver']);
+        const buyer = await h.member('synthetic-purse-814@example.test', ['buyer']);
         const supplier=await cmd('supplier',{name:'Canyon Studio Supplies',status:'preferred',reason:'Reviewed studio supplier',contacts:[{name:'Studio supplier',email:['synthetic-purse-813','example.test'].join('@')}]});
         await cmd('policy',{name:'Studio budget',currency:'USD',category:'*',project:'*',approver:'synthetic-purse-812@example.test',limitMinor:1000000,budgetMinor:5000000});
         const item=await cmd('catalogue',{supplier:supplier.id,currency:'USD',description:'Studio kit',unitMinor:10000,category:'Hardware',project:'Operations',approved:true});
-        const approve=async(title,quantity)=>{const r=await cmd('request',{title,supplier:supplier.id,currency:'USD',needDate:'2026-12-01',location:'Denver',costCentre:'IT',terms:'Net 30',lines:[{catalogue:item.id,quantity,project:'Operations'}]},requester);await cmd('submit',{id:r.id,revision:1},requester);await cmd('decision',{id:r.id,revision:1,decision:'approved',reason:'Approved exact source'},approver);return r;};
+        const needDate = new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10);
+        const approve=async(title,quantity)=>{const r=await cmd('request',{title,supplier:supplier.id,currency:'USD',needDate,location:'Denver',costCentre:'IT',terms:'Net 30',lines:[{catalogue:item.id,quantity,project:'Operations'}]},requester);await cmd('submit',{id:r.id,revision:1},requester);await cmd('decision',{id:r.id,revision:1,decision:'approved',reason:'Approved exact source'},approver);return r;};
         const ready=await approve('One studio kit','1'),manual=await approve('Manual review kit purchase','11');
-        context=await nativeWebContext(browser,h,width,bundle.outputFiles[0].text);const page=await context.newPage(),errors=[];page.on('pageerror',error=>errors.push(error.message));
+        context=await nativeWebContext(browser,h,width,bundle.outputFiles[0].text);let page=await context.newPage();const errors=[];page.on('pageerror',error=>errors.push(error.message));
         await page.goto(h.origin+'/app?tab=Settings');const settings=page.getByRole('region',{name:'PO generation rules',exact:true});await settings.getByText('Add a PO generation rule',{exact:true}).click();
         await settings.getByLabel('Purchase type or category (* for all, catalogue for catalog purchases)',{exact:true}).fill('catalogue');await settings.getByLabel('Generation supplier',{exact:true}).selectOption('*');await settings.getByLabel('Generation currency',{exact:true}).selectOption('USD');await settings.getByLabel('Generation mode',{exact:true}).selectOption('automatic');await settings.getByLabel('Automatic generation limit',{exact:true}).fill('1,000.00');await settings.getByLabel('Generation authority reason',{exact:true}).fill('Authorize internal native generation; buyer sends exact PO separately');await settings.getByRole('checkbox',{name:/I authorize internal PO generation/}).check();
         const saved=page.waitForResponse(r=>r.url().endsWith('/po-generation-policy'));await settings.getByRole('button',{name:'Add generation rule',exact:true}).click();assert.equal((await saved).status(),200);await settings.getByText('catalogue · All suppliers · USD · Automatic internal generation',{exact:true}).waitFor();await settings.screenshot({path:join(evidence,`PO-008-owner-rule-${width}.png`)});
         await page.goto(h.origin+'/app?tab=Orders');let panel=page.getByRole('region',{name:'Procure',exact:true});await panel.getByText(/Amount exceeds the owner/).waitFor();
         assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);await panel.screenshot({path:join(evidence,`PO-008-before-generation-${width}.png`)});
-        const supplierSends=()=>h.messages.filter(message=>message.subject.startsWith('Purchase order:')).length;
-        const n=supplierSends(),tick=async()=>{const response=await h.mf.dispatchFetch(h.origin+'/cdn-cgi/local/scheduled?time='+(Date.now()+1000));assert.equal(response.status,200,await response.text());};await Promise.all([tick(),tick()]);await tick();
-        await page.reload();panel=page.getByRole('region',{name:'Procure',exact:true});await panel.getByText(/Buyer consent required to send/).waitFor();assert.equal(supplierSends(),n);assert.equal((await h.state()).data.order.filter(o=>o.request===ready.id).length,1);
+        const n=h.messages.length,tick=async()=>{const response=await h.mf.dispatchFetch(h.origin+'/cdn-cgi/local/scheduled?time='+(Date.now()+1000));assert.equal(response.status,200,await response.text());};await Promise.all([tick(),tick()]);await tick();
+        await page.reload();panel=page.getByRole('region',{name:'Procure',exact:true});await panel.getByText(/Buyer consent required to send/).waitFor();assert.equal(h.messages.length,n);assert.equal((await h.state()).data.order.filter(o=>o.request===ready.id).length,1);
         await panel.getByRole('button',{name:'Review and issue Manual review kit purchase',exact:true}).focus();await panel.screenshot({path:join(evidence,`PO-008-manual-review-${width}.png`)});
         const reviewed=page.waitForResponse(r=>r.url().endsWith('/po-generation-review'));await panel.getByRole('button',{name:'Review and issue Manual review kit purchase',exact:true}).click();assert.equal((await reviewed).status(),200);await panel.getByRole('button',{name:'Review and issue Manual review kit purchase',exact:true}).waitFor({state:'detached'});
-        assert.equal((await h.state()).data.order.filter(o=>o.request===manual.id).length,1);assert.equal(supplierSends(),n);assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);await panel.screenshot({path:join(evidence,`PO-008-generated-${width}.png`)});assert.deepEqual(errors,[]);
+        assert.equal((await h.state()).data.order.filter(o=>o.request===manual.id).length,1);assert.equal(h.messages.length,n);assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);await panel.screenshot({path:join(evidence,`PO-008-generated-${width}.png`)});assert.deepEqual(errors,[]);
         // The standing rule is a separate, explicit choice in Settings.
         await page.goto(h.origin+'/app?tab=Settings');
         const sending=page.getByRole('region',{name:'PO generation rules',exact:true});
@@ -61,7 +62,12 @@ try { for(const width of widths) {
         await panel.screenshot({path:join(evidence,`PO-008-standing-outcome-${width}.png`)});
         assert.deepEqual(errors,[]);
         const desk = await approve('Studio desk supplies','2'), lab = await approve('Studio lab supplies','3');
-        await page.reload();
+        await context.close();
+        context = await nativeWebContext(browser, h, width, bundle.outputFiles[0].text, buyer);
+        page = await context.newPage();
+        page.on('pageerror', error => errors.push(error.message));
+        await page.goto(h.origin + '/app?tab=Orders');
+        panel = page.getByRole('region',{name:'Procure',exact:true});
         const combine = page.getByText('Combine approved lines · Canyon Studio Supplies · Canyon Design Studio · USD · Net 30',{exact:true});
         await combine.click();
         const combination = panel.getByRole('button',{name:'Issue combined purchase order',exact:true});

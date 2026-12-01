@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { canonicalJson } from '@runeditrun/rer/modules/portability';
 import { supplier } from './admin';
 import { currentDecision } from './approval';
@@ -59,29 +60,30 @@ export function orderAllocations(s: State, a: Actor, selections: unknown): Selec
     });
 }
 
-export function allocationGroupKey(request: Data) {
-    return JSON.stringify([request.supplier, entityId(request), request.currency, request.terms]);
+export function allocationGroupKey(request: Data, profile: Data) {
+    const { id, version, location, purchaseType, shipTo, actor, at, ...terms } = profile;
+    return createHash('sha256').update(canonicalJson([
+        request.supplier, entityId(request), request.entitySnapshot ?? null, request.currency, request.terms,
+        request.supplierSnapshot, request.poDetails ?? {}, terms,
+    ])).digest('hex');
 }
 
 export function allocateOrder(s: State, a: Actor, selections: Selection[], issue: boolean) {
     const first = selections[0].request;
-    const compatible = allocationGroupKey(first);
     const lines: Data[] = [], charges: Data[] = [], sourceRequests: Data[] = [];
     let documentProfile: Data | undefined;
-    const profileTerms = ({ id, version, location, purchaseType, shipTo, ...terms }: Data) => terms;
+    let groupKey: string | undefined;
     for (const { request, lines: selected } of selections) {
         requirePermission(s, a, 'po.convert', request);
         if (issue) requirePermission(s, a, 'po.issue', request);
         requireThat(selected.length > 0, 'Approved lines already allocated to a PO', 409);
         requireThat(!ordersForRequest(s, request.id).some(order => !order.sourceRequests), 'Source request already has a purchase order', 409);
-        requireThat(allocationGroupKey(request) === compatible
-            && canonicalJson(request.supplierSnapshot) === canonicalJson(first.supplierSnapshot)
-            && canonicalJson(request.poDetails ?? {}) === canonicalJson(first.poDetails ?? {}),
-            'Selected requests must share supplier identity, legal entity, currency and commercial terms', 409);
         const approval = requireAllocationApproval(s, request);
-        const profile: Data = poProfileSnapshot(s, { ...request, lines: selected }, a);
+        const profile: Data = poProfileSnapshot(s, request, a);
+        const key = allocationGroupKey(request, profile);
         documentProfile ??= profile;
-        requireThat(canonicalJson(profileTerms(profile)) === canonicalJson(profileTerms(documentProfile)), 'Selected lines require matching PO document terms', 409);
+        groupKey ??= key;
+        requireThat(key === groupKey, 'Selected requests must share supplier identity, legal entity, currency and PO document terms', 409);
         const { charges: approvedCharges, apportioned } = purchaseChargeParts(request);
         const indexes = selected.map(line => request.lines.indexOf(line));
         const sourceCharges = approvedCharges.flatMap((charge, index) => {
