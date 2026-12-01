@@ -33,7 +33,7 @@ export function matchingInputs(s: State, input: unknown, previous: Data = {}): D
     return result;
 }
 export function supplierPublicValue(supplier: Data, protectedView?: Data | number): Data {
-    const { matching, matchingNotRestored, sourceRedaction, protectedOnFile, ...value } = supplier;
+    const { matching, matchingNotRestored, sourceRedaction, protectedOnFile, bankChange, ...value } = supplier;
     return { ...value, ...(matchingNotRestored?{matchingStatus:'Not restored – re-enter'}:{}), ...(protectedView && typeof protectedView === 'object' && Object.keys(protectedView).length ? { protectedData: protectedView } : {}), ...(sourceRedaction ? { sourceRedaction: { redactedColumns: sourceRedaction.redactedColumns } } : {}), matchingOnly: { tin: Boolean(matching?.tin), bank: Boolean(matching?.bank) } };
 }
 export function canonicalSupplier(s: State, id: string) {
@@ -44,6 +44,19 @@ export function canonicalSupplier(s: State, id: string) {
         seen.add(supplier.id); supplier = get(s, 'supplier', supplier.mergedInto);
     }
     return supplier.id as string;
+}
+
+export function bankOwnershipHold(supplier: Data | undefined) {
+    if (supplier?.protectedOnFile?.bankAccount || supplier?.protectedOnFile?.bankRouting) {
+        return 'Payment on hold: account ownership verification is pending.';
+    }
+}
+
+export function invoiceBankOwnershipHold(s: State, invoice: Data) {
+    const supplier = s.get(key('supplier', invoice.supplier))?.value;
+    return bankOwnershipHold(supplier) || (supplier?.mergedInto
+        ? bankOwnershipHold(get(s, 'supplier', canonicalSupplier(s, supplier.id)))
+        : undefined);
 }
 
 /** Standalone reviews and rejected or erased proposal history never confer purchasing authority. */

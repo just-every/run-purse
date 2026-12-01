@@ -14,6 +14,7 @@ import { accessGrants, allowed, buyerLimit, buyerLimits } from './access';
 import { canReadCommentParent, canReadRecord, unrestrictedPermission } from './access-records';
 import { blanketPosition } from './blanket-orders';
 import { publicEvidence } from './invoice-status';
+import { invoiceBankOwnershipHold } from './supplier-identity';
 import { coveringPolicies } from './policy-match';
 import { auditEventAllowed } from './access-audit';
 import { discrepancies, linePosition } from './orders';
@@ -59,7 +60,7 @@ export function purchasingProjection(s: State, a: Actor) {
             mayManageReceipt: allowed(s, a, 'procurement.manage', order), mayReassignReceipt: ['issued','adopted'].includes(order.status) && mayReceive(s, a, order) && allowed(s, a, 'receive', order),
             mayManagePurchasing: allowed(s, a, 'procurement.manage', order),
             mayAuthorizeSupplierInvoices:entityId(order)==='main' && a.owner, mayReadSupplierThread: allowed(s,a,'procurement.manage',order) || (s.get('request:'+order.request)?.value.requester === a.id && allowed(s,a,'po.read',order)), mayIssue: allowed(s, a, 'po.issue', order), supplierInitial: Boolean(entityId(order)==='main' && !order.imported && !order.adoption && order.issuedAt && !s.get('revision:'+order.request+':'+order.revision)?.value.amends && !order.cancellation), supplierChange: Boolean(!order.imported && !order.adoption && (s.get('revision:'+order.request+':'+order.revision)?.value.amends || order.cancellation)), positions: order.lines.map((line: Data) => ({ line: line.id, ...linePosition(s, order.id, line), ...(line.service ? servicePosition(s, order, line) : {}) })) })),
-        invoice: invoices.map(invoice => ({ ...publicEvidence(invoice), ...(nativeDepositInvoice(invoice)?{depositEligible:depositApprovalEligible(s,invoice),mayEvaluateDeposit:!invoice.paymentApproval && allowed(s,a,'payable.approve',invoice)}:{}), creditVersion: creditInvoiceVersion(s,invoice), creditAppliedMinor: invoiceCreditApplied(s,invoice.id), receiptMatch: receiptMatch(s, invoice), matchingException: discrepancies(s).find(d => d.invoiceId === invoice.id && d.exception === 'Invoice exceeds received service value')?.exception,
+        invoice: invoices.map(invoice => ({ ...publicEvidence(invoice), bankPaymentHold: invoiceBankOwnershipHold(s, invoice), ...(nativeDepositInvoice(invoice)?{depositEligible:depositApprovalEligible(s,invoice),mayEvaluateDeposit:!invoice.paymentApproval && allowed(s,a,'payable.approve',invoice)}:{}), creditVersion: creditInvoiceVersion(s,invoice), creditAppliedMinor: invoiceCreditApplied(s,invoice.id), receiptMatch: receiptMatch(s, invoice), matchingException: discrepancies(s).find(d => d.invoiceId === invoice.id && d.exception === 'Invoice exceeds received service value')?.exception,
             maySetTerms: !nativeDepositInvoice(invoice) && allowed(s, a, 'payable.terms', invoice), mayApprove: !nativeDepositInvoice(invoice) && allowed(s, a, 'payable.approve', invoice),
             mayReview: allowed(s, a, 'invoice.review', invoice), mayCapture: allowed(s, a, 'invoice.capture', invoice),
             flags: invoice.flags?.map((flag: Data) => !flag.relatedInvoice || invoiceIds.has(flag.relatedInvoice) ? flag : { ...flag, relatedInvoice: undefined }) })),

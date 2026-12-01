@@ -516,7 +516,7 @@ part, "contract, not yet in code" is the target only.
 | 04 | One line split across two departments, each half checked and approved on its own budget | CODING-001, APPROVAL-001 | contract, not yet in code |
 | 02, 04 | POs created and sent after approval; lines from two requests combined on one PO | PO-008 | partly: `src/purse/po-generation.ts`; `tests/po-generation.test.mjs` (owner-authorized native generation, manual queue and activation resume); automatic sending and combining remain contract |
 | 05 | A new supplier proposed in a request; the supplier fills in its own W-9, bank and insurance through a link | SUPPLIER-008, SUPPLIER-001 | contract, not yet in code |
-| 05 | Bank details checked by call-back and a second approver; account name matched with Plaid | SUPPLIER-002 | contract, not yet in code |
+| 05 | Bank details checked by call-back and a second approver; account name matched with Plaid | SUPPLIER-002 | partly: `src/purse/supplier-protected.ts` and `src/ui/supplier-protected.tsx` record manual reviews for existing suppliers and hold scheduling pending account ownership verification |
 | 05 | OFAC screening and the duplicate-supplier check | SUPPLIER-007, SUPPLIER-003 | code: `src/purse/screening.ts`; `src/purse/supplier-matching.ts`; `tests/supplier-screening.test.mjs`; `tests/supplier-duplicates.test.mjs` |
 | 05 | Insurance certificate kept with its expiry | SUPPLIER-004 | code: `src/purse/supplier-documents.ts`; `tests/supplier-documents.test.mjs` |
 | 05 | EIN and bank details masked | SECURITY-001 | done |
@@ -559,8 +559,8 @@ STOCK-001, PO-010, SUPPLIER-007, SUPPLIER-005, CATALOG-001, SUPPLIER-003, SUPPLI
 | Clauses | Done | Partial | Missing | Total |
 | --- | ---: | ---: | ---: | ---: |
 | Published | 17 | 0 | 0 | 17 |
-| Target and push further | 37 | 51 | 22 | 110 |
-| All | 54 | 51 | 22 | 127 |
+| Target and push further | 37 | 52 | 21 | 110 |
+| All | 54 | 52 | 21 | 127 |
 
 | Clause | Title | Kind | Status | Evidence | Gap |
 | --- | --- | --- | --- | --- | --- |
@@ -595,7 +595,7 @@ STOCK-001, PO-010, SUPPLIER-007, SUPPLIER-005, CATALOG-001, SUPPLIER-003, SUPPLI
 | `MOBILE-001` | Responsive web requesting, approval and receiving | target | done | `src/ui/requests.tsx`; `src/ui/orders.tsx`; `tests/browser-journey.mjs`; `tests/browser.mjs` |  |
 | `MOBILE-002` | Native iOS and Android apps | target | missing |  | Native iOS and Android apps, push, barcode and offline receiving not built |
 | `SUPPLIER-001` | Self-service supplier onboarding | target | missing |  | Supplier onboarding link, W-9 and COI capture not built |
-| `SUPPLIER-002` | Bank-detail change controls | target | missing |  | Bank-detail entry, call-back, second approver, Plaid verification and payment hold not built |
+| `SUPPLIER-002` | Bank-detail change controls | target | partial | `tests/supplier-invoice.test.mjs` proves that the known-contact callback and independent sign-off are bound to the exact protected bank change, replacement requires both reviews again, and the native payment schedule stays held through the public HTTP doors. | Existing suppliers use owner-only protected bank entry with evidence and native AP review. Account ownership provider verification, activation, supplier-link intake, prior-contact email, and the verified baseline for INVOICE-003 remain open. |
 | `SUPPLIER-003` | Duplicate supplier detection | target | done | `src/purse/supplier-matching.ts`; `src/purse/supplier-identity.ts`; `src/purse/supplier-csv-custody.ts`; `src/purse/supplier-merge.ts`; `tests/supplier-duplicates.test.mjs`; `tests/browser-supplier-duplicates.mjs` |  |
 | `SUPPLIER-004` | Document expiry, compliance refresh and renewal reminders | target | done | `src/purse/supplier-documents.ts`; `src/purse/supplier-reminders.ts`; `src/purse/supplier-refresh.ts`; `tests/supplier-documents.test.mjs`; `tests/browser-supplier-documents.mjs` |  |
 | `SUPPLIER-005` | Supplier performance and issues | target | done | `tests/supplier-performance.test.mjs` SUPPLIER-005; `tests/browser-supplier-performance.mjs` at 1440/390 | Receipt-backed on-time/quality measures, distinct invoice exceptions, buyer-evidenced acknowledgment speed, currency-separated PO/invoice figures, PO-linked issues with reasoned resolution and source drill-through |

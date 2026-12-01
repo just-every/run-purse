@@ -291,6 +291,21 @@ not reauthentication. Stale or concurrent operations return 409. Recognized
 refusals and successful operations retain fixed-vocabulary audit events without
 input digits. Authentication/origin refusals remain at the native perimeter.
 
+For an existing supplier, storing a bank account and routing pair starts a new
+manual review and clears both reviews of the prior pair. Authorized AP users
+can read the current `bankChange` through the same GET. Its `contacts` list
+offers only contacts still on file with the same details as when the bank
+change was stored.
+
+POST `/record-callback` on the supplier path with
+`{revision,change,contact,confirmed:true}`, where `contact` is the index from
+the current review's contact list. This records AP's attestation of a call
+made on a previously known number. POST `/sign-off-bank-change` with
+`{revision,change,confirmed:true}` from a different authorized operator who
+neither entered the bank details nor recorded the callback. Both events are
+audited. Payment scheduling stays on hold pending account ownership
+verification after both reviews are recorded.
+
 `rer setup` provisions managed `PROTECTED_DATA_KEY`; owner deployments supply it
 as a Worker secret. Never put it in arguments, records, R2, archives or logs. An
 absent or mismatched key returns 503 without plaintext fallback. Keep the original

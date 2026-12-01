@@ -28,7 +28,7 @@ export async function protectedRefusal(env: Bindings, request: Request, operatio
     await insertRfqRecord(env.DB, 'audit', {
         id: uid(), actor: a?.id ?? session?.operator.id ?? 'unidentified',
         action: 'protected-refused', record: 'supplier-protected',
-        operation: ['read', 'store', 'reveal', 'key-status', 'rotate', 'recover', 'legacy-reentry', 'evidence-migrate', 'archive-export', 'archive-restore'].includes(operation) ? operation : 'unavailable',
+        operation: ['read', 'store', 'reveal', 'record-callback', 'sign-off-bank-change', 'key-status', 'rotate', 'recover', 'legacy-reentry', 'evidence-migrate', 'archive-export', 'archive-restore'].includes(operation) ? operation : 'unavailable',
         status: fault.status, reason: reasons[fault.status] ?? 'Protected operation refused', at: new Date().toISOString(),
     }).run();
     throw fault;
