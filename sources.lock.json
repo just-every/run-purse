@@ -6184,7 +6184,7 @@
       "executable": false
     },
     "tests/spend-report.test.mjs": {
-      "sha256": "6b513c160f34dafa0d16de2d3ff944112a438e1f272eb9a66ec004986e34ef99",
+      "sha256": "964886a0bef978ada2f696d2064967989d5399ac92f05a279e7da1c75b6cc482",
       "executable": false
     },
     "tests/stockroom.test.mjs": {
