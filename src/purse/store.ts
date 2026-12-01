@@ -24,13 +24,19 @@ export function authority(a: Actor, owner = false) {
 export async function load(db: D1Database) { const result = await db.batch([db.prepare('SELECT revision FROM p_meta WHERE id=1'), db.prepare("SELECT * FROM p_records WHERE business='main'")]); const revision = Number((result[0].results[0] as any).revision); const state: State = new Map(result[1].results.map((r: any) => [key(r.kind, r.id), { ...r, value: JSON.parse(r.value) }])); const live = (await db.prepare("SELECT p.* FROM p_cross_review_authority p JOIN oa_operators o ON o.id=p.actor AND o.version=p.operator_version AND o.status='active'").all<any>()).results; for(const row of live) state.set('nativeReviewAuthority:'+row.review,{business:'main',kind:'nativeReviewAuthority',id:row.review,revision:'native',value:{version:row.version,actor:row.actor,operatorVersion:row.operator_version}}); const tax = (await db.prepare("SELECT p.* FROM p_supplier_tax_authority p JOIN oa_operators o ON o.id=p.actor AND o.version=p.operator_version AND o.status='active' AND o.role='owner'").all<any>()).results; for(const row of tax) state.set('nativeTaxAuthority:'+row.review,{business:'main',kind:'nativeTaxAuthority',id:row.review,revision:'native',value:{actor:row.actor,operatorVersion:row.operator_version}}); const deposits = (await db.prepare("SELECT p.* FROM p_deposit_rule_authority p JOIN oa_operators o ON o.id=p.actor AND o.version=p.operator_version AND o.status='active' AND o.role='owner'").all<any>()).results;
 for(const row of deposits) state.set('nativeDepositAuthority:'+row.order_id,{business:'main',kind:'nativeDepositAuthority',id:row.order_id,revision:'native',value:{version:row.version,actor:row.actor,operatorVersion:row.operator_version}});
 const budgets=(await db.prepare("SELECT p.* FROM p_budget_disposition_authority p JOIN oa_operators o ON o.id=p.actor AND o.version=p.operator_version AND o.status='active' AND o.role='owner'").all<any>()).results; for(const row of budgets) state.set('nativeBudgetAuthority:'+row.disposition,{business:'main',kind:'nativeBudgetAuthority',id:row.disposition,revision:'native',value:{actor:row.actor,operatorVersion:row.operator_version}});
+const matchPolicy = state.get('invoiceMatchPolicy:main')?.value;
+if (matchPolicy?.enabled && matchPolicy.operatorVersion !== undefined &&
+    await db.prepare("SELECT 1 FROM oa_operators WHERE id=? AND version=? AND role='owner' AND status='active'").bind(matchPolicy.actor,matchPolicy.operatorVersion).first()) {
+    state.set('nativeInvoiceMatchAuthority:main', { business:'main',kind:'nativeInvoiceMatchAuthority',id:'main',revision:'native',value:{id:'main'} });
+}
 return { revision, state }; }
-export async function save(db: D1Database, a: Actor, before: State, after: State, revision: number, protectedWrite?: { statements: D1PreparedStatement[]; proofSince?: number }) { await captureNotifications(db, before, after); await ensureSearchStorage(db); const auth = authority(a, Boolean(protectedWrite)); const q = [db.prepare(`INSERT INTO p_guard SELECT CASE WHEN (${auth.sql}) AND (SELECT revision FROM p_meta WHERE id=1)=? THEN 1 ELSE 0 END`).bind(...auth.params, revision)];
+const nativeAuthorityRecords = new Set(['nativeReviewAuthority','nativeTaxAuthority','nativeDepositAuthority','nativeBudgetAuthority','nativeInvoiceMatchAuthority']);
+export async function save(db: D1Database, a: Actor, before: State, after: State, revision: number, protectedWrite?: { statements: D1PreparedStatement[]; proofSince?: number }) { await captureNotifications(db, before, after); await ensureSearchStorage(db); const auth = authority(a, Boolean(protectedWrite) || before.get('invoiceMatchPolicy:main')?.revision !== after.get('invoiceMatchPolicy:main')?.revision); const q = [db.prepare(`INSERT INTO p_guard SELECT CASE WHEN (${auth.sql}) AND (SELECT revision FROM p_meta WHERE id=1)=? THEN 1 ELSE 0 END`).bind(...auth.params, revision)];
 if (protectedWrite?.proofSince !== undefined) q.push(db.prepare(`INSERT INTO p_guard SELECT CASE WHEN EXISTS(SELECT 1 FROM oa_step_up_challenges WHERE session_id=? AND operator_id=? AND operator_version=? AND consumed_at>=? AND consumed_at<=?) THEN 1 ELSE 0 END`).bind(a.session,a.id,a.version,protectedWrite.proofSince,Date.now()));
 if (protectedWrite) q.push(...protectedWrite.statements);
 for (const [k, r] of after) if(r.kind==='depositRule' && r.value.version!==before.get(k)?.value.version) q.push(db.prepare("INSERT INTO p_deposit_rule_authority(order_id,version,actor,operator_version) VALUES(?,?,?,?) ON CONFLICT(order_id) DO UPDATE SET version=excluded.version,actor=excluded.actor,operator_version=excluded.operator_version").bind(r.id,r.value.version,a.id,a.version));
 for (const [k, r] of after) {
-    if(['nativeReviewAuthority','nativeTaxAuthority','nativeDepositAuthority','nativeBudgetAuthority'].includes(r.kind)) continue;
+    if (nativeAuthorityRecords.has(r.kind)) continue;
     if(r.kind === 'invoiceException' && r.value.version > (before.get(k)?.value.version ?? 0)) q.push(db.prepare("INSERT INTO p_guard SELECT CASE WHEN EXISTS(SELECT 1 FROM oa_operators WHERE id=? AND version=? AND status='active') THEN 1 ELSE 0 END").bind(r.value.assignee,r.value.assigneeVersion));
     if (before.get(k)?.revision === r.revision)
         continue;
@@ -43,6 +49,10 @@ for (const [k, r] of after) {
     if(r.kind==='recurringScenarioDraft')for(const proof of r.value.authorityProofs??[])q.push(db.prepare("INSERT INTO p_guard SELECT CASE WHEN EXISTS(SELECT 1 FROM oa_operators WHERE id=? AND version=? AND status='active' AND (?=0 OR role='owner')) THEN 1 ELSE 0 END").bind(proof.actor,proof.operatorVersion,proof.owner?1:0));
     // Standing rules and newly approved or scheduled invoices retain live native authority atomically.
     const prior = before.get(k)?.value;
+    if (r.kind === 'payable' && r.value.automaticMatch && !prior?.approvedAt) {
+        const policy = after.get('invoiceMatchPolicy:main')!.value;
+        q.push(db.prepare("INSERT INTO p_guard SELECT CASE WHEN EXISTS(SELECT 1 FROM oa_operators WHERE id=? AND version=? AND role='owner' AND status='active') THEN 1 ELSE 0 END").bind(policy.actor,policy.operatorVersion));
+    }
     const newRule = r.kind === 'orderSend' && r.value.invoiceApprovalRule?.enabled && r.value.invoiceApprovalRule.version !== prior?.invoiceApprovalRule?.version;
     const nativeDeposit = ['deposit-two-way','deposit-final-three-way'].includes(r.value.paymentApproval?.match);
     const newApproval = r.kind === 'invoice' && r.value.paymentApproval && !prior?.paymentApproval && !nativeDeposit;
@@ -65,7 +75,7 @@ for (const [k, r] of after) {
     if((r.kind==='decision' && r.value.decision==='approved' && !r.value.carriedFrom) || r.kind==='order' && (r.value.status==='prepared' || r.value.status==='issued' && (prior?.status!=='issued' || !prior?.issuedAt))) { const request = after.get('request:'+r.value.request)!.value; for(const review of requireReviews(after,request)) { const proof=review.events.at(-1); q.push(db.prepare("INSERT INTO p_guard SELECT CASE WHEN EXISTS(SELECT 1 FROM oa_operators o JOIN p_cross_review_authority p ON p.actor=o.id WHERE p.review=? AND p.version=? AND o.id=? AND o.version=? AND o.status='active') THEN 1 ELSE 0 END").bind(review.id,review.version,proof.actor,proof.operatorVersion)); } }
     q.push(db.prepare('INSERT INTO p_records(business,kind,id,revision,value) VALUES(?,?,?,?,?) ON CONFLICT(business,kind,id) DO UPDATE SET revision=excluded.revision,value=excluded.value').bind(r.business, r.kind, r.id, r.revision, JSON.stringify(r.value)));
 } for (const [k, r] of before)
-    if (!['nativeReviewAuthority','nativeTaxAuthority','nativeDepositAuthority','nativeBudgetAuthority'].includes(r.kind) && !after.has(k))
+    if (!nativeAuthorityRecords.has(r.kind) && !after.has(k))
         q.push(db.prepare('DELETE FROM p_records WHERE business=? AND kind=? AND id=?').bind(r.business, r.kind, r.id)); q.push(db.prepare(`INSERT INTO p_guard SELECT CASE WHEN (${auth.sql}) THEN 1 ELSE 0 END`).bind(...auth.params), db.prepare('DELETE FROM p_guard')); try {
     await db.batch(q);
 }

@@ -10,43 +10,60 @@ import { receiptMatch } from './receipt-routing';
 
 const automaticApprover = 'automatic-po-match';
 
-/** Called after capturing the reading or receipt, inside the same native state write. */
-export function approveMatchedPayables(s: State, a: Actor, op: string, result: Data) {
+function approveMatchedPayable(s: State, a: Actor, invoice: Data, receipt?: string) {
     const policy = invoiceMatchSettings(s);
     if (!policy.enabled) return;
-    const received = op === 'receipt' && result.event === 'receive' || op === 'receipt-correction' && result.correctionDelta > 0;
-    const invoices = received
-        ? all(s, 'invoice').filter(invoice => invoice.order === result.order)
-        : op === 'invoice-reading-confirm' ? [get(s, 'invoice', result.invoice)] : [];
-    for (const invoice of invoices) {
-        const order = get(s, 'order', invoice.order), old = s.get('payable:' + invoice.id)?.value;
-        if (old?.approvedAt || order.status !== 'issued' || !order.issuedAt || invoice.disputed || openInvoiceFlags(invoice).length) continue;
-        const reading = invoiceMatchEvidence(s, invoice, order);
-        if (!reading || receiptMatch(s, invoice) !== 'Ready for matching') continue;
-        const term = reading.terms.value ?? order.terms;
-        if (!paymentTerms.includes(term)) continue;
-        const dates = termDates(invoice.invoiceDate, term);
-        if (reading.dueDate.value !== null && reading.dueDate.value !== dates.dueDate) continue;
-        if (old && (old.invoiceDate !== dates.invoiceDate || old.term !== term)) continue;
-        const at = new Date().toISOString();
-        const terms = { ...dates, version: 1, at, actor: automaticApprover, reason: 'Terms from confirmed AP invoice or issued PO' };
-        const payable = old ?? { invoice: invoice.id, ...terms, history: [terms] };
-        const automaticMatch = {
-            version: policy.version, priceBps: policy.priceBps, quantityBps: policy.quantityBps,
-            reading: reading.id, documentSha256: invoice.document.sha256,
-        };
-        const approved: Data = {
-            ...payable, version: payable.version + 1, approvedAt: at, approvedBy: automaticApprover,
-            approvalReason: 'Confirmed AP invoice matched its PO and receipts', approvedMinor: invoice.totalMinor, automaticMatch,
-        };
-        put(s, 'payable', invoice.id, approved);
-        audit(s, a, 'automatic-po-match', invoice.id, { ...automaticMatch, approvedMinor: approved.approvedMinor,
-            term: approved.term, dueDate: approved.dueDate, ...(received ? { receipt: result.id } : {}) });
+    const order = get(s, 'order', invoice.order), old = s.get('payable:' + invoice.id)?.value;
+    if (old?.approvedAt || order.status !== 'issued' || !order.issuedAt || order.amendedBy || invoice.disputed || openInvoiceFlags(invoice).length) return;
+    const reading = invoiceMatchEvidence(s, invoice, order);
+    if (!reading || receiptMatch(s, invoice) !== 'Ready for matching') return;
+    const term = reading.terms.value ?? order.terms;
+    if (!paymentTerms.includes(term)) return;
+    const dates = termDates(invoice.invoiceDate, term);
+    if (reading.dueDate.value !== null && reading.dueDate.value !== dates.dueDate) return;
+    if (old && (old.invoiceDate !== dates.invoiceDate || old.term !== term)) return;
+    const at = new Date().toISOString();
+    const terms = { ...dates, version: 1, at, actor: automaticApprover, reason: 'Terms from confirmed AP invoice or issued PO' };
+    const payable = old ?? { invoice: invoice.id, ...terms, history: [terms] };
+    const automaticMatch = {
+        version: policy.version, priceBps: policy.priceBps, quantityBps: policy.quantityBps,
+        reading: reading.id, documentSha256: invoice.document.sha256,
+    };
+    const approved = {
+        ...payable, version: payable.version + 1, approvedAt: at, approvedBy: automaticApprover,
+        approvalReason: 'Confirmed AP invoice matched its PO and receipts', approvedMinor: invoice.totalMinor, automaticMatch,
+    };
+    put(s, 'payable', invoice.id, approved);
+    audit(s, a, 'automatic-po-match', invoice.id, { ...automaticMatch, approvedMinor: approved.approvedMinor,
+        term: dates.term, dueDate: dates.dueDate, ...(receipt ? { receipt } : {}) });
+    return get(s, 'payable', invoice.id);
+}
+
+/** Apply the standing rule in the same native state write as confirmation or receiving. */
+export function approveMatchedPayables(s: State, a: Actor, op: string, result: Data) {
+    if (!invoiceMatchSettings(s).enabled) return;
+    if (op === 'invoice-reading-confirm') {
+        approveMatchedPayable(s, a, get(s, 'invoice', result.invoice));
+    } else if (op === 'receipt' && result.event === 'receive' || op === 'receipt-correction' && result.correctionDelta > 0) {
+        for (const invoice of all(s, 'invoice').filter(invoice => invoice.order === result.order)) {
+            approveMatchedPayable(s, a, invoice, result.id);
+        }
     }
 }
 
 export function payables(s: State, a: Actor, op: string, b: Data): Data | undefined {
     if (op === 'invoice-match-policy') return saveInvoiceMatchPolicy(s, a, b);
+    if (op === 'invoice-match-evaluate') {
+        requireThat(!a.agent, 'Current native approver required', 403);
+        requirePermission(s, a, 'payable.approve');
+        const invoice = get(s, 'invoice', b.invoice);
+        requirePermission(s, a, 'payable.approve', invoice);
+        requirePermission(s, a, 'invoice.read', invoice);
+        requireThat(b.reading && b.reading === invoice.confirmedReading, 'Review the current confirmed invoice reading', 409);
+        const approved = approveMatchedPayable(s, a, invoice);
+        requireThat(approved, 'Current automatic policy, reconciled terms and a match without holds required', 409);
+        return approved;
+    }
     if (!['payable-terms', 'approve-payable', 'cash-expectation'].includes(op)) return;
     const permission = op === 'approve-payable' ? 'payable.approve' : 'payable.terms';
     requirePermission(s, a, permission);

@@ -10,6 +10,7 @@ import { invoiceXmlFields, invoiceXmlKind } from './invoice-xml';
 import { quoteSourceDescriptor } from './quote-reading-proposal';
 import { readQuoteSource } from './quote-reading-source';
 import { normalizedSupplierText } from './supplier-matching';
+import { isInvoiceMatchPurchase } from './invoice-match-policy';
 import { all, audit, date, get, put, requireThat, text, uid, type Actor, type Data, type State } from './types';
 import { allowed, requirePermission } from './access';
 
@@ -100,7 +101,8 @@ export async function invoiceReading(s: State, a: Actor, op: string, b: Data): P
     const result:Data=invoice(s,a,{order:order.id,reference:value('reference'),source:'Confirmed invoice reading '+reading.id,invoiceDate,
         ...(source.apSender?{senderEmail:source.apSender}:reading.senderEmail.value?{senderEmail:reading.senderEmail.value}:{}),...(reading.remitTo.value?{remitTo:reading.remitTo.value}:{}),...(b.remit?{remit:b.remit}:{}),document:{name:attachment.name,mediaType:attachment.mediaType,base64:attachment.base64},allocations, ...(b.depositAppliedAmount !== undefined ? { depositAppliedAmount: b.depositAppliedAmount } : {}), ...(b.invoiceKind ? {invoiceKind:b.invoiceKind} : {})}, { reading: reading.id });
     reading.status='confirmed';reading.version++;reading.invoice=result.id;reading.confirmedBy=a.id;reading.confirmedAt=new Date().toISOString();reading.amounts=amounts;
-    if (source.apInvoiceEmail && result.confirmedReading === reading.id && allowed(s, a, 'payable.approve', result)) {
+    if (source.apInvoiceEmail && !a.agent && result.confirmedReading === reading.id &&
+        isInvoiceMatchPurchase(result, order) && amounts.freightMinor === 0 && amounts.taxMinor === 0 && allowed(s, a, 'payable.approve', result)) {
         reading.autoMatchAuthorized = true;
         reading.amounts = { ...amounts, lines: mapped };
     }

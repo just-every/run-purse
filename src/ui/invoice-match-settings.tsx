@@ -12,6 +12,7 @@ export function InvoiceMatchSettings({ policy, mutate }: { policy: D; mutate: (o
     return <section className="panel">
         <h3>Automatic PO invoice matching</h3>
         <p>Applies to confirmed AP inbox invoices for issued goods POs without freight, taxes, or other charges. Price tolerance compares unit prices. Quantity tolerance applies to the ordered and received balances after earlier bills. Purse approves a match for cash planning once a receipt is recorded and all holds have cleared.</p>
+        {policy.needsRenewal && <p>Renew the policy to resume automatic matching under your current owner access.</p>}
         <Form key={policy.version} label="Save invoice matching policy" onSubmit={form => mutate('invoice-match-policy', {
             version: policy.version, enabled: form.enabled === 'yes', priceBps: basisPoints(form.price),
             quantityBps: basisPoints(form.quantity), reason: form.reason,

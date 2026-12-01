@@ -4,9 +4,29 @@ const terms = ['Net 15','Net 30','Net 60','2/10 Net 30','Due on receipt'];
 const tolerances = p => Number.isSafeInteger(p.version) && p.version > 0 &&
  ['priceBps','quantityBps'].every(key => Number.isInteger(p[key]) && p[key] >= 0 && p[key] <= 10000);
 export function validatePayables(all,get,check) {
+ const policyEvents = all('audit').filter(event => event.action === 'invoice-match-policy' && event.record === 'main');
  for (const p of all('invoiceMatchPolicy')) {
   check(p.id==='main' && tolerances(p) && typeof p.enabled==='boolean' && typeof p.actor==='string' &&
+   (p.operatorVersion===undefined || Number.isSafeInteger(p.operatorVersion) && p.operatorVersion>0) &&
    typeof p.reason==='string' && p.reason.trim() && Number.isFinite(Date.parse(p.at)), 'invoice_match_policy');
+  check(policyEvents.some(event => ['version','enabled','priceBps','quantityBps','operatorVersion'].every(key => event[key]===p[key])), 'invoice_match_policy_history');
+ }
+ for (const reading of all('invoiceReading').filter(reading => reading.autoMatchAuthorized === true)) {
+  const invoice = get('invoice',reading.invoice), source = get('invoiceSource',reading.source), amounts = reading.amounts;
+  check(reading.status==='confirmed' && invoice.confirmedReading===reading.id && source.apInvoiceEmail &&
+   Number.isSafeInteger(amounts?.freightMinor) && amounts.freightMinor>=0 && Number.isSafeInteger(amounts.taxMinor) && amounts.taxMinor>=0,
+   'invoice_match_reading');
+  if (amounts.freightMinor || amounts.taxMinor) continue;
+  check(Array.isArray(amounts.lines) && amounts.lines.length===invoice.allocations.length &&
+   invoice.allocations.every((allocation,index) => {
+    const line=amounts.lines[index], field=reading.lines[index];
+    const unit=field?.unitAmount?.value;
+    return line?.line===allocation.line && line.id===field?.id && line.quantity===allocation.quantity &&
+     line.q===allocation.q && line.amountMinor===allocation.amountMinor &&
+     Number.isSafeInteger(line.unitMinor) && line.unitMinor>=0 &&
+     (reading.erasure || typeof unit==='string' && Math.round(Number(unit.replaceAll(',',''))*100)===line.unitMinor) &&
+     (BigInt(line.q)*BigInt(line.unitMinor)+500n)/1000n===BigInt(line.amountMinor);
+   }), 'invoice_match_reading_lines');
  }
  for (const p of all('payable')) {
   const i=get('invoice',p.invoice);check(p.id===i.id && (!i.imported || i.adoptedVia && i.sourceConfirmation==='confirmed') && (!i.supplierSubmission || i.sourceConfirmation==='confirmed') && Array.isArray(p.history) && p.history.length>0,'payable_link');
@@ -19,18 +39,12 @@ export function validatePayables(all,get,check) {
   check(p.version===p.history.length+(p.approvedAt?1:0),'payable_version');
   if(p.approvedAt)check(Number.isFinite(Date.parse(p.approvedAt)) && typeof p.approvedBy==='string' && typeof p.approvalReason==='string' && p.approvalReason.trim() && p.approvedMinor===i.totalMinor,'payable_approval');
   if (p.automaticMatch) {
-   const m=p.automaticMatch, reading=get('invoiceReading',m.reading), source=get('invoiceSource',reading.source);
+   const m=p.automaticMatch, reading=get('invoiceReading',m.reading);
    check(p.approvedAt && p.approvedBy==='automatic-po-match' && tolerances(m) &&
     i.confirmedReading===reading.id && i.id===reading.invoice && reading.autoMatchAuthorized===true &&
-    m.documentSha256===reading.sourceDescriptor?.sha256 && source.apInvoiceEmail, 'payable_automatic_match');
-   const amounts=reading.amounts;
-   check(amounts?.freightMinor===0 && amounts.taxMinor===0 && Array.isArray(amounts.lines) &&
-    amounts.lines.length===i.allocations.length && i.allocations.every((allocation,index)=>{
-     const line=amounts.lines[index];
-     return line?.line===allocation.line && line.q===allocation.q && line.amountMinor===allocation.amountMinor &&
-      Number.isSafeInteger(line.unitMinor) && line.unitMinor>=0 &&
-      (BigInt(line.q)*BigInt(line.unitMinor)+500n)/1000n===BigInt(line.amountMinor);
-    }), 'payable_automatic_match_lines');
+    m.documentSha256===reading.sourceDescriptor?.sha256 && reading.amounts?.freightMinor===0 && reading.amounts.taxMinor===0 &&
+    policyEvents.some(event => event.enabled && ['version','priceBps','quantityBps'].every(key => event[key]===m[key])),
+    'payable_automatic_match');
   }
  }
  for(const e of all('cashExpectation')) {

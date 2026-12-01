@@ -1,7 +1,10 @@
 import { audit, get, put, requireThat, text, type Actor, type Data, type State } from './types';
 
 export function invoiceMatchSettings(s: State) {
-    return s.get('invoiceMatchPolicy:main')?.value ?? { version: 0, enabled: false, priceBps: 0, quantityBps: 0 };
+    const policy = s.get('invoiceMatchPolicy:main')?.value;
+    if (!policy) return { version: 0, enabled: false, priceBps: 0, quantityBps: 0 };
+    if (policy.enabled && !s.has('nativeInvoiceMatchAuthority:main')) return { ...policy, enabled: false, needsRenewal: true };
+    return policy;
 }
 
 export function saveInvoiceMatchPolicy(s: State, a: Actor, b: Data) {
@@ -15,19 +18,22 @@ export function saveInvoiceMatchPolicy(s: State, a: Actor, b: Data) {
     }
     const entry = {
         version: previous.version + 1, enabled: b.enabled, priceBps: b.priceBps, quantityBps: b.quantityBps,
-        reason: text(b.reason, 'Matching policy reason'), actor: a.id, at: new Date().toISOString(),
+        reason: text(b.reason, 'Matching policy reason'), actor: a.id, operatorVersion: a.version, at: new Date().toISOString(),
     };
     put(s, 'invoiceMatchPolicy', 'main', entry);
     audit(s, a, 'invoice-match-policy', 'main', entry);
     return get(s, 'invoiceMatchPolicy', 'main');
 }
 
+export function isInvoiceMatchPurchase(invoice: Data, order: Data) {
+    return !(invoice.imported || invoice.supplierSubmission || invoice.depositKind || invoice.erasure || invoice.sourceValuesErased ||
+        (order.entity ?? 'main') !== 'main' || order.imported || order.adoption || order.poDetails?.blanket || order.poDetails?.deposit ||
+        order.lines.some((line: Data) => line.service) || order.freightMinor || order.taxMinor || order.otherChargesMinor);
+}
+
 /** Only a native goods bill confirmed from an AP inbox original enters this rule. */
 export function invoiceMatchEvidence(s: State, invoice: Data, order: Data) {
-    if (invoice.imported || invoice.supplierSubmission || invoice.depositKind || invoice.erasure || invoice.sourceValuesErased ||
-        (order.entity ?? 'main') !== 'main' || order.imported || order.adoption || order.poDetails?.blanket ||
-        order.lines.some((line: Data) => line.service) || order.freightMinor || order.taxMinor || order.otherChargesMinor ||
-        invoice.sourceConfirmation !== 'confirmed' || !invoice.document?.sha256) return;
+    if (!isInvoiceMatchPurchase(invoice, order) || invoice.sourceConfirmation !== 'confirmed' || !invoice.document?.sha256) return;
     const reading = s.get('invoiceReading:' + invoice.confirmedReading)?.value;
     if (reading?.autoMatchAuthorized !== true || reading.status !== 'confirmed' || reading.invoice !== invoice.id || reading.order !== order.id ||
         reading.erasure || reading.sourceDescriptor?.sha256 !== invoice.document.sha256 ||
