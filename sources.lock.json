@@ -5740,7 +5740,7 @@
       "executable": false
     },
     "tests/browser-invoice-risk.mjs": {
-      "sha256": "5e61ae2afceb60cf605b6a15cdb270b81904a888c540655ea7f8c1b9591595f3",
+      "sha256": "af9976db1b1f43bc3fc8c806a11cdd0d36748b38304c9bff12cde94565306339",
       "executable": false
     },
     "tests/browser-journey.mjs": {
