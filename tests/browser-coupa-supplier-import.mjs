@@ -56,6 +56,9 @@ try {
     await phone.getByRole('heading', { name: 'Undo disposition report' }).waitFor();
     assert.deepEqual((await h.state()).data.supplier, []);
     await source.getByRole('button', { name: 'Download original CSV' }).waitFor();
+    await phone.context().clearCookies();
+    await source.getByRole('button', { name: 'Download original CSV' }).click();
+    await source.getByRole('alert').getByText('Sign in required').waitFor();
     console.log('Coupa browser flow passed at 1440 and 390 pixels, including original download and undo.');
 } finally {
     await browser?.close();

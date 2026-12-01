@@ -39,7 +39,14 @@ export async function imports(db: D1Database, s: State, a: Actor, op: string, b:
         const job = await readD1ImportJob(b.id, ctx), originals = await readD1ImportOriginals(b.id, ctx), undo = await readD1ImportUndoReport(b.id, ctx);
         const { results } = await db.prepare('SELECT target_kind,target_id FROM ik_provenance WHERE job_id=? AND reversed=0').bind(b.id).all<{ target_kind: string; target_id: string }>();
         const values = results.map(row => s.get(row.target_kind + ':' + row.target_id)?.value).filter((value): value is Data => !!value);
-        return { job, originals, undo, report: historicalReport(values) };
+        const report = historicalReport(values);
+        return { job, originals, undo, report: job.namespace === coupaNamespace ? {
+            ...report,
+            coupaOriginals: {
+                id: job.id, mappingVersion: job.mappingVersion,
+                files: originals.map(({ key, name, original }) => ({ key, name, status: original.status })),
+            },
+        } : report };
     }
     throw new Error('Unknown import action');
 }

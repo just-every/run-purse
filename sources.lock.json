@@ -3864,7 +3864,7 @@
       "executable": false
     },
     "src/purse/imports.ts": {
-      "sha256": "2e5ed0ab95ef5efac904c9ac9809049861d07ae7d1a4be331b73f3fb509c803f",
+      "sha256": "29bb85d5dd9a21e0a9f2d8dfaad5da295aa4b7a08da1332aa54f8897e605d587",
       "executable": false
     },
     "src/purse/intake-fields.ts": {
@@ -4956,7 +4956,7 @@
       "executable": false
     },
     "src/ui/coupa-supplier-import.tsx": {
-      "sha256": "80efdf50b346abd4f8c182b702c2f26f95eb7b8f9b0543a74acc0867e8a54093",
+      "sha256": "5b65f8c5af60cdb558e4fc0bf1c70aed39007e1f920dcd9cc0f3c21b6bd50339",
       "executable": false
     },
     "src/ui/deposits.tsx": {
@@ -4992,11 +4992,11 @@
       "executable": false
     },
     "src/ui/import-history.tsx": {
-      "sha256": "035c909388ea1724b0ab26e31865f6cfc08f567676dfc766d7101978da3acd43",
+      "sha256": "8a353728966bd5a3a1e8ff98e951873fda850afb4b216f7170e31e9ad56f197e",
       "executable": false
     },
     "src/ui/imports.tsx": {
-      "sha256": "8628293b380ad6cf820471b6e352cd7b7c0a851be64c7b22cc26dc9afaf9d072",
+      "sha256": "3a06e7a17c9f62805ea2812caaa85982554f0d0e9c7f629a90f5567c3b245e6b",
       "executable": false
     },
     "src/ui/intake-settings.tsx": {
@@ -5544,7 +5544,7 @@
       "executable": false
     },
     "tests/browser-coupa-supplier-import.mjs": {
-      "sha256": "f3bf1e863e14f87cecc81fc7ce8017f048c8bde8394ed1aa89aeaf71ceb8521b",
+      "sha256": "4ddbaa0c8a774e5cb60d71ea355b4d9be0eca3e868274add584b2149619e0e55",
       "executable": false
     },
     "tests/browser-cross-team-reviews.mjs": {

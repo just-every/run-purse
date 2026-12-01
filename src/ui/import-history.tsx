@@ -1,5 +1,7 @@
+import { CoupaImportOriginals } from './coupa-supplier-import';
 import type { D } from './shared';
 export function ImportHistory({ report }: { report?: D }) {
+    if (report?.coupaOriginals) return <CoupaImportOriginals batch={report.coupaOriginals}/>;
     if (!report?.reconciliation?.length) return null;
     const fields = (values: D[]) => values.length ? values.map(field => `${field.name} [${field.sourceId}]: ${JSON.stringify(field.value)}`).join(' · ') : 'No custom values';
     return <section aria-label="Historical import reconciliation" style={{ overflowWrap: 'anywhere' }}>

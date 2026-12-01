@@ -1,22 +1,36 @@
 import { useState } from 'react';
 import { Details, Form, Table, call, type D } from './shared';
 
-export function CoupaImportOriginals({ status }: { status?: D }) {
-    if (status?.job.namespace !== 'coupa') return null;
+export function CoupaImportOriginals({ batch }: { batch: D }) {
+    const [busy, setBusy] = useState(false);
+    const [error, setError] = useState('');
+    async function download(key: string) {
+        setBusy(true);
+        setError('');
+        try {
+            const { originals } = await call('import/status', { id: batch.id, mappingVersion: batch.mappingVersion });
+            const file = (originals as D[]).find(original => original.key === key);
+            if (file?.original.status !== 'retained') throw new Error('The retained source file is no longer available.');
+            const bytes = Uint8Array.from(atob(file.original.base64), character => character.charCodeAt(0));
+            const url = URL.createObjectURL(new Blob([bytes], { type: 'text/csv' }));
+            const link = document.createElement('a');
+            link.href = url;
+            link.download = file.name;
+            link.click();
+            setTimeout(() => URL.revokeObjectURL(url), 1000);
+        } catch (error) {
+            setError((error as Error).message);
+        } finally {
+            setBusy(false);
+        }
+    }
     return <section className="record" aria-label="Coupa source files">
         <h4>Coupa source files</h4>
-        <ul className="ruled-list">{status.originals.map((file: D) => <li key={file.key}>
+        <ul className="ruled-list">{batch.files.map((file: D) => <li key={file.key}>
             {file.name}{' '}
-            {file.original.status === 'retained' ? <button type="button" onClick={() => {
-                const bytes = Uint8Array.from(atob(file.original.base64), character => character.charCodeAt(0));
-                const url = URL.createObjectURL(new Blob([bytes], { type: 'text/csv' }));
-                const link = document.createElement('a');
-                link.href = url;
-                link.download = file.name;
-                link.click();
-                setTimeout(() => URL.revokeObjectURL(url), 1000);
-            }}>Download original CSV</button> : '· Original unavailable'}
+            {file.status === 'retained' ? <button type="button" disabled={busy} onClick={() => download(file.key)}>Download original CSV</button> : '· Original unavailable'}
         </li>)}</ul>
+        {error && <p role="alert">{error}</p>}
     </section>;
 }
 
