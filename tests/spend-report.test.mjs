@@ -1,7 +1,11 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import {join} from 'node:path'
+import {createPortability} from '@runeditrun/rer/modules/portability'
+import {exportArchive,importArchive} from '@runeditrun/rer/modules/portability/files'
 import {harness} from './purse-harness.mjs'
 import {splitCodingFixture} from './split-coding-fixture.mjs'
+import portability from '../scripts/installer/portability.mjs'
 import {validatePurchasingArchive} from '../scripts/installer/restore-validation.mjs'
 
 test('REPORT-001 scoped HTTP dashboards filter source rows, preserve cents/currencies and distinguish reservations, issued commitments and invoice evidence',async t=>{
@@ -162,7 +166,7 @@ test('CODING-001 native HTTP preserves exact amount, quantity and equal splits a
  const exact=[33334,33333,33333];
  const equal=await create(allocations('equal'));
  assert.deepEqual(amounts(equal),exact);
- const explicit=await create(allocations('amount',[{amount:'333.34'},{amountMinor:33333},{amount:'333.33'}]));
+ const explicit=await create(allocations('amount',[{amount:'333.34',location:'Denver',glAccount:'Equipment 5100'},{amountMinor:33333},{amount:'333.33'}]));
  assert.deepEqual(amounts(explicit),exact);
  const quarter=await create(allocations('quantity',[{quantity:'0.5'},{quantity:'0.25'},{quantityMilli:250}]));
  assert.deepEqual(amounts(quarter),[50000,25000,25000]);
@@ -179,6 +183,8 @@ test('CODING-001 native HTTP preserves exact amount, quantity and equal splits a
   [allocations('quantity',[{quantity:'0.5'},{quantity:'0.25'},{quantity:'0.125'}]),/0\.125 units left to allocate/],
   [allocations('percentage',[{basisPoints:5000},{basisPoints:3000},{basisPoints:1500}]),/5% left to allocate/],
   [allocations('equal',[{}, {method:'amount',amount:'333.33'}]),/same method/],
+  [{method:'equal'},/Use up to 20 split allocations/],
+  [[null],/Provide split allocation objects/],
  ];
  for(const [parts,message] of invalidCases) {
   const bad={...input,id:equal.id,revision:equal.revision,reason:'Review new split',lines:[{...equal.lines[0],unitMinor:undefined,unitAmount:'1000',allocations:parts}]};
@@ -198,7 +204,7 @@ test('CODING-001 native HTTP preserves exact amount, quantity and equal splits a
  const review=await h.command('request-again-preview',{kind:'request',id:explicit.id},requester);
  assert.deepEqual(amounts(review.draft),exact);
  const copy=await h.command('request-again',{kind:'request',id:explicit.id,...review,attachments:[]},requester);
- assert.deepEqual(amounts(copy),exact);
+ assert.deepEqual(copy.lines[0].allocations,explicit.lines[0].allocations);
 
  // A permitted buyer quantity and price edit preserves the quantity ratio.
  await h.command('submit',{id:quarter.id,revision:quarter.revision},requester);
@@ -212,6 +218,14 @@ test('CODING-001 native HTTP preserves exact amount, quantity and equal splits a
  // Four half-up shares cannot all round up when the line contains two cents.
  const tiny=await create([...allocations('equal'),allocations('equal')[0]],{unitAmount:'0.02'});
  assert.deepEqual(amounts(tiny),[0,0,1,1]);
+
+ const service=async target=>createPortability({db:target.db,buckets:{ORIGINALS:target.originals},policy:portability});
+ const path=join(h.dir,'split-coding.rer');
+ await exportArchive(await service(h),path,[]);
+ const restored=await harness({empty:true});t.after(()=>restored.close());
+ await importArchive(await service(restored),path,[]);
+ const splitRecords=async target=>(await target.db.prepare("SELECT * FROM p_records WHERE kind IN ('request','revision','order','commitment') ORDER BY kind,id").all()).results;
+ assert.deepEqual(await splitRecords(restored),await splitRecords(h));
 
  const archive=(await h.db.prepare('SELECT * FROM p_records').all()).results;
  assert.equal(validatePurchasingArchive(archive),true);

@@ -558,9 +558,11 @@ mismatched total returns HTTP 400 with the difference and leaves existing
 requests and budget reservations intact. Saved allocations contain exact
 `amountMinor` values. Each dated budget reserves its own share through the
 existing approval policy. Every split coding must fit the current authority
-grant. Copies at current catalog prices and permitted buyer conversion edits
-recalculate the shares. CODING-001 and CODING-002 retain their broader
-approval, accounting and reporting obligations.
+grant. Copies at current catalog prices, permitted buyer conversion edits and
+reviewed supplier price or quantity changes recalculate the shares. Saved
+amounts keep their proportions where the total changes. If every saved amount
+is zero, the new total is split equally. CODING-001 and CODING-002 retain
+their broader approval, accounting and reporting obligations.
 
 `intake-draft` takes `{id?,version?,fields,proposal?,emailIntake?,emailIntakeVersion?}`.
 It saves arbitrary incomplete answers and lines, up to 100 kB and 100 lines,

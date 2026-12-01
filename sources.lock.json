@@ -92,7 +92,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "b7b183f2a87fef98494ea9853b4642b1c4abbc00077a1fbbab5deb4caba3850b",
+      "sha256": "be13975ec3ab0d065ced8b0f71c06c6b95a9d63e6c60928bf85b6271c26970ae",
       "executable": false
     },
     "agent-surface.json": {
@@ -108,7 +108,7 @@
       "executable": false
     },
     "API.md": {
-      "sha256": "91cd73802d20370e1e707456a34a097e83216b82059605c2197ef4926931da74",
+      "sha256": "6cb395c766e58d8c431ab11ef17329b6a4323bd8d8e2786116a1490f390bdb25",
       "executable": false
     },
     "base-copies.json": {
@@ -124,7 +124,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "52725c8e69c0083cbcd3582c4d8d970dca4453900a4b2f679045e914180e5f21",
+      "sha256": "003ea5a6fadd29418f5a64990c724c4eb6431914086e30064921860c216ddbf8",
       "executable": false
     },
     "DEMO.md": {
@@ -3740,7 +3740,7 @@
       "executable": false
     },
     "src/purse/entities.ts": {
-      "sha256": "5b4ff7e4033b1bd4819a5253d35f7d16212b34f16607a9fee39ae81645ffd673",
+      "sha256": "d4c67fc20108bbe371fa934a673d37905b1422c72e1a302ccb33eb9a0f71bf80",
       "executable": false
     },
     "src/purse/erasure-agent-artifacts.ts": {
@@ -4024,7 +4024,7 @@
       "executable": false
     },
     "src/purse/order-response.ts": {
-      "sha256": "f3c99b43bd0f9dcb731140a0a9daa269efbf684108f44af62c473aed42ffb1b3",
+      "sha256": "741cadd91d80f04bdcae27b3c14c3146acc217cec6a9f3de08316e6e1c009901",
       "executable": false
     },
     "src/purse/order-send-api.ts": {
@@ -4220,7 +4220,7 @@
       "executable": false
     },
     "src/purse/quote-reading.ts": {
-      "sha256": "cd1b1f6b97e0aa2d2311d98629b05578c872a92d2db7038e5ebb535d1df5d965",
+      "sha256": "88fd1d662443700123eaaf6a7335987ba2bd1c3d2b89d8c65d744f8c2cf41a52",
       "executable": false
     },
     "src/purse/receipt-prompts.ts": {
@@ -4332,7 +4332,7 @@
       "executable": false
     },
     "src/purse/rfq.ts": {
-      "sha256": "987d007c225bb492068650c125a53cb4da90b44917191a33c5a850373a9bc044",
+      "sha256": "d7313162f8c4c43a48fe52c5f31433d5af535f21d42b000216934b23d2a63d34",
       "executable": false
     },
     "src/purse/saml-assertion.ts": {
@@ -5744,7 +5744,7 @@
       "executable": false
     },
     "tests/browser-split-coding.mjs": {
-      "sha256": "8e3ecf5f9c2d5fa9bca88d7f6b268051da8360e2ec3d73eeccd3ead3aced2b64",
+      "sha256": "904d0e8a7de9fe9695f213854227319ea1f7490111686e7930cb73634faecb5e",
       "executable": false
     },
     "tests/browser-stockroom.mjs": {
@@ -5884,7 +5884,7 @@
       "executable": false
     },
     "tests/entities.test.mjs": {
-      "sha256": "c77ccc960c8a7972225b627d1b3eaff0cc27451710dcf406d86a3da6213aef23",
+      "sha256": "9b42e09ace6698436781efbf3926bb000380e77fb305972ceeb428f378fe631a",
       "executable": false
     },
     "tests/erasure-flow.mjs": {
@@ -6020,7 +6020,7 @@
       "executable": false
     },
     "tests/order-send.test.mjs": {
-      "sha256": "8c8fcf59894df54ca0289f1df40ac6096f53d4855ee6499e9a1289b97fcc54dd",
+      "sha256": "f54a9651f1bc088b290ff57786dad3389ee8994a99a2065dfe4a05f7c5f7f079",
       "executable": false
     },
     "tests/order-thread.test.mjs": {
@@ -6108,7 +6108,7 @@
       "executable": false
     },
     "tests/quote-reading.test.mjs": {
-      "sha256": "f1844a428534738bf5b75acad23589f7005792ec1328e12420357db38d983489",
+      "sha256": "ec77af78eae0f164b072dff719f91292dc42c85e8b59a4472bb08853f5f5acfc",
       "executable": false
     },
     "tests/receipt-routing.test.mjs": {
@@ -6128,7 +6128,7 @@
       "executable": false
     },
     "tests/rfq.test.mjs": {
-      "sha256": "461950355e569a279108c47505af7ea39fa898d89c0632086f23c12035c6ee36",
+      "sha256": "58eb8b584d73ff1a6792a037a3e7c7d1eacf26080af0c6e5754ad1d1c1fad9f0",
       "executable": false
     },
     "tests/run-site.mjs": {
@@ -6196,7 +6196,7 @@
       "executable": false
     },
     "tests/spend-report.test.mjs": {
-      "sha256": "ba5737f9e2baf7aa2343a430558e9091b0895af97a2da4279b9542273b787e33",
+      "sha256": "fcaea9d0cf418d0bcc4cd2e8a283bf8593785ddac7fc524718ad7f099e974f90",
       "executable": false
     },
     "tests/split-coding-fixture.mjs": {

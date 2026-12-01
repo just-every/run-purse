@@ -36,6 +36,13 @@ export async function splitCodingJourney({h,context,width,evidence}) {
  await form.getByRole('alert').filter({hasText:/10\.00 left to allocate/}).waitFor();
  assert.deepEqual(await balances(),before);
 
+ await method.selectOption('percentage');
+ for(const [index,percentage] of ['50','30','15'].entries())await split.getByLabel('Share percent',{exact:true}).nth(index).fill(percentage);
+ assert.equal(await split.getByRole('status').textContent(),'5% left to allocate');
+ const rejectedPercentage=responseFor('request');await save();assert.equal((await rejectedPercentage).status(),400);
+ await form.getByRole('alert').filter({hasText:/5% left to allocate/}).waitFor();
+ assert.deepEqual(await balances(),before);
+
  await method.selectOption('quantity');
  for(const [index,quantity] of ['0.5','0.25','0.125'].entries())await split.getByLabel('Share quantity',{exact:true}).nth(index).fill(quantity);
  assert.equal(await split.getByRole('status').textContent(),'0.125 units left to allocate');
