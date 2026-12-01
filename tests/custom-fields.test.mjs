@@ -9,6 +9,58 @@ import {harness} from './purse-harness.mjs';
 import {reauthenticateErasure} from './erasure-flow.mjs';
 import {customFieldsFixture,fieldMail} from './custom-fields-fixture.mjs';
 
+test('Guided custom field defaults follow catalogue, supplier and department while explicit values reach the issued PO',async t=>{
+ const h=await harness();t.after(()=>h.close());const f=await customFieldsFixture(h),{cmd,draft,supplier,catalogue}=f;
+ const restricted=await cmd('catalogue',{...catalogue,id:undefined,description:'synthetic-purse-6240',access:{departments:['Research']}});
+ const department=(value)=>({source:'department',match:'Operations',value});
+ const bySupplier=(value)=>({source:'supplier',match:supplier.id,value});
+ const byItem=(value,match=catalogue.id)=>({source:'catalogue',match,value});
+ const [event,...otherHeader]=f.config.headerFields,[grant]=f.config.lineFields;
+ const eventDefaults=[department('Department event'),bySupplier('Supplier event'),byItem('Catalogue event'),byItem('Restricted item event',restricted.id)];
+ const grantDefaults=[department('synthetic-purse-6207'),bySupplier('synthetic-purse-6208'),byItem('synthetic-purse-6207')];
+ const config={...f.config,id:f.form.id,version:f.form.version,
+  headerFields:[{...event,defaults:eventDefaults},...otherHeader,{id:'reference',label:'Reference',type:'text',defaults:[department('Department reference')]}],
+  lineFields:[{...grant,defaults:grantDefaults}]};
+ await cmd('intake-form',config,f.requester,403);
+ const badDefault={...config,lineFields:[{...grant,defaults:[byItem('synthetic-purse-6209')]}]};
+ assert.match((await cmd('intake-form',badDefault,h.owner,400)).error,/Grant.*inactive or unknown/);
+ assert.match((await cmd('intake-form',{...config,lineFields:[{...grant,defaults:[department('synthetic-purse-6207'),department('synthetic-purse-6208')]}]},h.owner,400)).error,/one default.*Grant/);
+ const form=await cmd('intake-form',config);
+ const requesterForm=(await h.state(f.requester)).data.intakeForm.find(row=>row.id===form.id);
+ assert.deepEqual(requesterForm.headerFields[0].defaults,eventDefaults.slice(0,3));
+
+ const {event:omitted,...customFields}=draft.customFields;
+ const {customFields:lineValues,...line}=draft.lines[0];
+ const fields={...draft,customFields,lines:[{...line,catalogue:catalogue.id},line]};
+ let saved=await cmd('intake-draft',{fields},f.requester);
+ const activeDraft=()=>({id:saved.id,version:saved.version,formVersion:form.version});
+ const preview=()=>cmd('intake-route',activeDraft(),f.requester);
+ assert.equal((await preview()).ready,true);
+ assert.equal((await cmd('intake-route',{...activeDraft(),formVersion:form.version-1},f.requester,409)).error,'Category form changed; reload and review the current values');
+ assert.equal((await h.state()).data.request.length,0);
+ const defaulted=await cmd('intake-complete',{...activeDraft(),consent:true},f.requester);
+ assert.equal(defaulted.customFields.event,'Catalogue event');
+ assert.equal(defaulted.customFields.reference,'Department reference');
+ assert.deepEqual(defaulted.lines.map(line=>line.customFields.grant),['synthetic-purse-6207','synthetic-purse-6208']);
+
+ saved=await cmd('intake-draft',{fields:{...fields,lines:[{...fields.lines[0],catalogue:restricted.id}]}},f.requester);
+ assert.match((await preview()).message,/outside requester access/);
+ await cmd('intake-complete',{...activeDraft(),consent:true},f.requester,403);
+ saved=await cmd('intake-draft',{fields:{...fields,lines:[{...fields.lines[0],customFields:{grant:'synthetic-purse-6209'}}]}},f.requester);
+ assert.match((await preview()).message,/Grant.*inactive or unknown/);
+ await cmd('intake-complete',{...activeDraft(),consent:true},f.requester,400);
+ saved=await cmd('intake-draft',{id:saved.id,version:saved.version,fields:{...fields,customFields:{...customFields,event:'Edited event',reference:''},lines:[{...fields.lines[0],customFields:{grant:'synthetic-purse-6208'}},line]}},f.requester);
+ const request=await f.approve(await cmd('intake-complete',{...activeDraft(),consent:true},f.requester));
+ await cmd('intake-form',{...config,version:form.version,headerFields:[{...event,defaults:[byItem('Later event')]},...otherHeader],lineFields:[{...grant,defaults:[byItem('synthetic-purse-6207')]}]});
+ const order=await f.issue(request);
+ assert.equal(order.status,'issued');
+ assert.deepEqual(order.customFields,{...customFields,event:'Edited event'});
+ assert.deepEqual(order.lines.map(line=>line.customFields.grant),['synthetic-purse-6208','synthetic-purse-6208']);
+ assert.equal(order.intakeFormVersion,form.version);
+ assert.equal(order.intakeFormSnapshot.headerFields[0].defaults,undefined);
+ assert.equal(validatePurchasingArchive((await h.db.prepare('SELECT * FROM p_records').all()).results),true);
+});
+
 test('Native typed custom fields validate requests, freeze approved PO and source-confirmed bill values, and reconcile scoped currency reports',async t=>{
  const h=await harness();t.after(()=>h.close());const f=await customFieldsFixture(h),{cmd,draft}=f;
  await cmd('intake-form',f.config,f.requester,403);

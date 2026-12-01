@@ -1,6 +1,7 @@
 import { containsProtectedInput } from './protected-context-fields.mjs';
 import { emailIntake, intakeScope } from './email-intake';
 import { proposedSupplier } from './supplier-proposals';
+import { prefillIntakeFields } from './intake-fields';
 import { requests, policies } from './requests';
 import { all, audit, get, put, requirePermission, requireThat, uid, type Actor, type Data, type State } from './types';
 
@@ -44,12 +45,14 @@ export async function guidedIntake(s: State, a: Actor, op: string, b: Data, env?
         const {base64, ...metadata} = get(s,'attachment',file.id);
         return { ...get(s, 'intakeDraft', old.id), file: metadata };
     }
+    const form = get(s, 'intakeForm', old.fields.intakeForm);
+    if (b.formVersion !== undefined) requireThat(b.formVersion === form.version, 'Category form changed; reload and review the current values', 409);
     // A clone exercises the same complete purchasing validation, without creating authority or records.
     if (op === 'intake-route') {
         const steps: Data[] = [];
         if (s.get('supplier:' + old.fields.supplier)?.value.status === 'proposed') steps.push({ kind: 'new-supplier', label: 'New supplier review', authority: 'Authorized supplier administrator', blockingPurchasing: true });
         try {
-            const trial = structuredClone(s), request = requests(trial, a, 'request', old.fields)!;
+            const trial = structuredClone(s), request = requests(trial, a, 'request', prefillIntakeFields(form, old.fields))!;
             const policy = policies(trial, request)[0];
             if (policy) steps.push({ kind: 'approval', label: policy.name, approver: policy.approver, policy: policy.id });
             for (const file of all(trial,'attachment').filter(file=>file.kind==='intakeDraft'&&file.record===old.id)) put(trial,'attachment',file.id,{...file,kind:'request',record:request.id});
@@ -58,9 +61,10 @@ export async function guidedIntake(s: State, a: Actor, op: string, b: Data, env?
         } catch (error) { return { steps, ready: false, message: (error as Error).message }; }
     }
     requireThat(b.consent === true, 'Confirm creating this purchase request draft');
+    const fields = prefillIntakeFields(form, old.fields);
     const request = old.emailIntake
-        ? await emailIntake(s, a, 'email-intake-complete', { id: old.emailIntake, version: old.emailIntakeVersion, request: old.fields }, env)
-        : requests(s, a, 'request', old.fields);
+        ? await emailIntake(s, a, 'email-intake-complete', { id: old.emailIntake, version: old.emailIntakeVersion, request: fields }, env)
+        : requests(s, a, 'request', fields);
     requireThat(request, 'Request creation failed');
     for (const file of all(s, 'attachment').filter(file => file.kind === 'intakeDraft' && file.record === old.id)) { put(s, 'attachment', file.id, { ...file, kind: 'request', record: request.id }); audit(s,a,'attachment',request.id,{attachment:file.id,fromDraft:old.id}); }
     put(s, 'intakeDraft', old.id, { ...old, status: 'completed', request: request.id, version: old.version + 1 });
