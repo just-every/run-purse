@@ -9,7 +9,7 @@ export function PoGeneration({data,mutate}:Props) {
     }
     return <section aria-label="Procure">
         <h3>Procure</h3>
-        <p>Approved purchases awaiting internal PO generation or buyer review.</p>
+        <p>Approved purchases awaiting internal PO generation or buyer review. Supplier sending uses a separate buyer action or an owner’s standing rule.</p>
         {[...groups].filter(([, rows]) => rows.length >= 2).map(([key, rows]) => {
             const first = rows[0];
             const supplier = data.supplier?.find((supplier: D) => supplier.id === first.supplier);

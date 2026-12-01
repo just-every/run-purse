@@ -1113,12 +1113,36 @@ conversion cannot allocate the source lines again. One aggregate request ledger
 backs the groups; each report source and invoice balance names the actual PO.
 
 This door supports the existing single business and currency. Automatic group
-generation, combined requests and migrations of existing issued, received, billed,
+generation and migrations of existing issued, received, billed,
 service, blanket, recurring or adopted groups remain unavailable. Grouped date
 changes and amendments require a separately supported disposition; this door
 refuses them. Native group issuance sends no supplier message and records no
 payment or connected-ledger posting.
 
+
+
+## Combining approved goods lines in Procure
+
+`POST /api/purse/command/po-generation-combine` issues one internal PO. The body
+contains `selections`, an array of at least two distinct sources. Each source
+has a `request` identifier, its exact integer `revision`, and the `lines` array
+of selected request-line IDs. Choose native approved goods whose supplier
+identity, legal entity, currency and commercial document terms match. The
+current buyer needs conversion and issuance authority on every source and on the
+combined document. The transaction repeats current approval and supplier checks
+and allocates each source line once. A competing conversion returns a conflict.
+
+Each issued line has its own PO line ID plus `sourceRequest`, `sourceRevision`
+and `sourceLine`. Coding, allocation splits, delivery dates and destinations
+are retained. Approved charges are apportioned in source line order with exact
+cents. A request shows the shared PO reference. Full document access follows
+scope on all of its sources. Unselected lines remain available in Procure and
+can be issued from their original approval.
+
+Receiving updates the original source commitment. Invoice capture measures prior
+bills and remaining balance against the issued PO as a whole. Daily grouping,
+combined conversion edits, multi-source amendments and supplier transmission
+remain outside this manual issue flow.
 
 ## Native deposits
 

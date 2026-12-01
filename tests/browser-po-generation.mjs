@@ -25,11 +25,12 @@ try { for(const width of widths) {
         const saved=page.waitForResponse(r=>r.url().endsWith('/po-generation-policy'));await settings.getByRole('button',{name:'Add generation rule',exact:true}).click();assert.equal((await saved).status(),200);await settings.getByText('catalogue · All suppliers · USD · Automatic internal generation',{exact:true}).waitFor();await settings.screenshot({path:join(evidence,`PO-008-owner-rule-${width}.png`)});
         await page.goto(h.origin+'/app?tab=Orders');let panel=page.getByRole('region',{name:'Procure',exact:true});await panel.getByText(/Amount exceeds the owner/).waitFor();
         assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);await panel.screenshot({path:join(evidence,`PO-008-before-generation-${width}.png`)});
-        const n=h.messages.length,tick=async()=>{const response=await h.mf.dispatchFetch(h.origin+'/cdn-cgi/local/scheduled?time='+(Date.now()+1000));assert.equal(response.status,200,await response.text());};await Promise.all([tick(),tick()]);await tick();
-        await page.reload();panel=page.getByRole('region',{name:'Procure',exact:true});await panel.getByText(/Buyer consent required to send/).waitFor();assert.equal(h.messages.length,n);assert.equal((await h.state()).data.order.filter(o=>o.request===ready.id).length,1);
+        const supplierSends=()=>h.messages.filter(message=>message.subject.startsWith('Purchase order:')).length;
+        const n=supplierSends(),tick=async()=>{const response=await h.mf.dispatchFetch(h.origin+'/cdn-cgi/local/scheduled?time='+(Date.now()+1000));assert.equal(response.status,200,await response.text());};await Promise.all([tick(),tick()]);await tick();
+        await page.reload();panel=page.getByRole('region',{name:'Procure',exact:true});await panel.getByText(/Buyer consent required to send/).waitFor();assert.equal(supplierSends(),n);assert.equal((await h.state()).data.order.filter(o=>o.request===ready.id).length,1);
         await panel.getByRole('button',{name:'Review and issue Manual review kit purchase',exact:true}).focus();await panel.screenshot({path:join(evidence,`PO-008-manual-review-${width}.png`)});
         const reviewed=page.waitForResponse(r=>r.url().endsWith('/po-generation-review'));await panel.getByRole('button',{name:'Review and issue Manual review kit purchase',exact:true}).click();assert.equal((await reviewed).status(),200);await panel.getByRole('button',{name:'Review and issue Manual review kit purchase',exact:true}).waitFor({state:'detached'});
-        assert.equal((await h.state()).data.order.filter(o=>o.request===manual.id).length,1);assert.equal(h.messages.length,n);assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);await panel.screenshot({path:join(evidence,`PO-008-generated-${width}.png`)});assert.deepEqual(errors,[]);
+        assert.equal((await h.state()).data.order.filter(o=>o.request===manual.id).length,1);assert.equal(supplierSends(),n);assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);await panel.screenshot({path:join(evidence,`PO-008-generated-${width}.png`)});assert.deepEqual(errors,[]);
         // The standing rule is a separate, explicit choice in Settings.
         await page.goto(h.origin+'/app?tab=Settings');
         const sending=page.getByRole('region',{name:'PO generation rules',exact:true});
@@ -59,6 +60,37 @@ try { for(const width of widths) {
         assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
         await panel.screenshot({path:join(evidence,`PO-008-standing-outcome-${width}.png`)});
         assert.deepEqual(errors,[]);
+        const desk = await approve('Studio desk supplies','2'), lab = await approve('Studio lab supplies','3');
+        await page.reload();
+        const combine = page.getByText('Combine approved lines · Canyon Studio Supplies · Canyon Design Studio · USD · Net 30',{exact:true});
+        await combine.click();
+        const combination = panel.getByRole('button',{name:'Issue combined purchase order',exact:true});
+        await panel.getByRole('group',{name:'Studio desk supplies · revision 1'}).getByRole('checkbox').check();
+        await combination.click();
+        await panel.getByRole('alert').getByText('Select lines from at least two requests.').waitFor();
+        await panel.getByRole('group',{name:'Studio lab supplies · revision 1'}).getByRole('checkbox').check();
+        assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
+        await panel.screenshot({path:join(evidence,`PO-008-combined-selection-${width}.png`)});
+        const combinedResponse=page.waitForResponse(r=>r.url().endsWith('/po-generation-combine'));
+        await combination.click();
+        const response=await combinedResponse;
+        assert.equal(response.status(),200);
+        const shared=await response.json();
+        assert.equal(shared.lines.length,2);
+        assert.equal(shared.totalMinor,50000);
+        await combination.waitFor({state:'detached'});
+        for (const source of [desk,lab]) {
+            await page.goto(h.origin+'/app?tab=Requests&request='+encodeURIComponent(source.id));
+            const link=page.getByRole('region',{name:'Purchase orders',exact:true}).getByRole('link',{name:shared.number,exact:true});
+            assert.equal(await link.getAttribute('href'),'/app?receipt='+shared.id);
+            await link.click();
+            await page.getByRole('heading',{name:shared.number+' · issued',exact:true}).waitFor();
+            await page.getByRole('link',{name:'Studio desk supplies',exact:true}).waitFor();
+            await page.getByRole('link',{name:'Studio lab supplies',exact:true}).waitFor();
+        }
+        await page.getByRole('heading',{name:shared.number+' · issued',exact:true}).locator('xpath=../..').screenshot({path:join(evidence,`PO-008-combined-order-${width}.png`)});
+        assert.deepEqual(errors,[]);
+        console.log('PO-008 combined selection and both request links passed at '+width);
         console.log('PO-008 owner rule, automatic internal generation and explicit manual review passed at '+width);
     } finally { await context?.close();await h.close(); }
 } } finally { await browser.close(); }

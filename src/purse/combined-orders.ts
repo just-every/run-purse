@@ -6,7 +6,7 @@ import { entityId, requireEntityPurchase } from './entities';
 import { issueAllocatedOrder, nextOrderNumber } from './orders';
 import { ordersForRequest, unallocatedLines } from './order-sources';
 import { poProfileSnapshot } from './po-profiles';
-import { supplierChargeParts } from './po-supplier-groups';
+import { purchaseChargeParts } from './po-charge-apportion.mjs';
 import { reservationAvailable, requestTotal } from './requests';
 import { lapsedSupplierDocuments } from './supplier-documents';
 import { audit, get, put, requirePermission, requireThat, text, uid, type Actor, type Data, type State } from './types';
@@ -82,7 +82,7 @@ export function allocateOrder(s: State, a: Actor, selections: Selection[], issue
         const profile: Data = poProfileSnapshot(s, { ...request, lines: selected }, a);
         documentProfile ??= profile;
         requireThat(canonicalJson(profileTerms(profile)) === canonicalJson(profileTerms(documentProfile)), 'Selected lines require matching PO document terms', 409);
-        const { charges: approvedCharges, apportioned } = supplierChargeParts(request);
+        const { charges: approvedCharges, apportioned } = purchaseChargeParts(request);
         const indexes = selected.map(line => request.lines.indexOf(line));
         const sourceCharges = approvedCharges.flatMap((charge, index) => {
             const amountMinor = indexes.reduce((sum, lineIndex) => sum + apportioned[index][lineIndex], 0);
@@ -98,6 +98,7 @@ export function allocateOrder(s: State, a: Actor, selections: Selection[], issue
             lines.push({ ...structuredClone(line), id: uid(), sourceLine: line.id, sourceRequest: request.id, sourceRevision: request.revision,
                 sourceAmountMinor, costCentre: line.costCentre ?? request.costCentre, location: line.location ?? request.location,
                 ...(line.glAccount || request.glAccount ? { glAccount: line.glAccount || request.glAccount } : {}),
+                ...(line.class || request.class ? { class: line.class || request.class } : {}),
                 needDate: line.needDate ?? request.needDate, shipTo: line.shipTo || destination });
         });
     }

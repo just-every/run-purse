@@ -9,6 +9,7 @@ import portability from '../scripts/installer/portability.mjs';
 import { reauthenticateErasure } from './erasure-flow.mjs';
 import { termsPdf } from './po-documents-fixtures.mjs';
 import { pdfContent } from './pdf-content.mjs';
+import { supplierGroupsFixture } from './po-supplier-groups-fixture.mjs';
 import { validatePurchasingArchive } from '../scripts/installer/restore-validation.mjs';
 
 async function fixture(t,options={}) {
@@ -35,15 +36,16 @@ test('PO generation rules create one native PO, wait above the limit and for sup
     const pending=await cmd('intake-complete',{id:draft.id,version:draft.version,consent:true},requester);
     await cmd('submit',{id:pending.id,revision:pending.revision},requester);await cmd('decision',{id:pending.id,revision:pending.revision,decision:'approved',reason:'Purchase approved while vendor is pending'},f.approver);
     await cmd('po-generation-policy',{...rule,purchaseType:'goods'});
-    const n=h.messages.length;await Promise.all([tick(),tick()]);await tick();
+    const supplierSends=()=>h.messages.filter(message=>message.subject.startsWith('Purchase order:')).length;
+    const n=supplierSends();await Promise.all([tick(),tick()]);await tick();
     let state=(await h.state()).data,order=state.order.find(o=>o.request===ready.id);
-    assert.ok(order);assert.equal(order.status,'issued');assert.equal(state.order.filter(o=>o.request===ready.id).length,1);assert.equal(h.messages.length,n,'Generation creates no supplier send or fake mail attempt');assert.equal((await h.send('/api/purse/order-send/'+order.id,undefined,buyer)).value.event,null);
+    assert.ok(order);assert.equal(order.status,'issued');assert.equal(state.order.filter(o=>o.request===ready.id).length,1);assert.equal(supplierSends(),n,'Generation creates no supplier send or fake mail attempt');assert.equal((await h.send('/api/purse/order-send/'+order.id,undefined,buyer)).value.event,null);
     assert.equal(order.lines[0].sourceLine,ready.lines[0].id);assert.equal(order.lines[0].category,ready.lines[0].category);assert.deepEqual(order.lines[0].allocations,ready.lines[0].allocations);
     assert.equal(state.poGenerationQueue.find(q=>q.request===manual.id).status,'manual-review');assert.equal(state.poGenerationQueue.find(q=>q.request===pending.id).status,'waiting-supplier');assert.ok(!state.order.some(o=>o.request===pending.id));
     await cmd('convert',{id:ready.id,revision:1},buyer,409);
     await cmd('supplier',{id:pending.supplier,name:'Canyon Event Catering',status:'active',reason:'Independent supplier administrator reviewed and activated',contacts:[{name:'Caterer',email:'synthetic-purse-806@catering.example.test'}]});
     await Promise.all([tick(),tick()]);await tick();state=(await h.state()).data;
-    assert.equal(state.order.filter(o=>o.request===pending.id).length,1);assert.equal(state.decision.filter(d=>d.request===pending.id&&d.decision==='approved').length,1);assert.equal(h.messages.length,n);
+    assert.equal(state.order.filter(o=>o.request===pending.id).length,1);assert.equal(state.decision.filter(d=>d.request===pending.id&&d.decision==='approved').length,1);assert.equal(supplierSends(),n);
     await cmd('po-generation-review',{id:manual.id,revision:1},requester,403);await cmd('po-generation-review',{id:manual.id,revision:0},buyer,409);await cmd('po-generation-review',{id:manual.id,revision:1},buyer);
     assert.equal(validatePurchasingArchive((await h.db.prepare('SELECT * FROM p_records ORDER BY kind,id').all()).results),true,'Activated guided suppliers retain portable purchasing history');
     await automaticSendJourney(t);
@@ -324,6 +326,15 @@ test('Procure issues one PO from selected approved lines, fences concurrent allo
     const purchased = (await h.state()).data;
     assert.deepEqual([first, other].map(source => purchased.commitment.filter(event => event.request === source.id)
         .reduce((sum, event) => sum + event.amountMinor, 0)), [4400, 0]);
+    const accrual = await h.send('/api/purse/accrual-report/view?cutoff=2027-01-15', undefined, buyer);
+    assert.equal(accrual.status, 200, JSON.stringify(accrual.value));
+    assert.deepEqual(accrual.value.rows.filter(row => row.order === order.id).map(row => [row.request, row.department, row.glAccount, row.accrualMinor]), [
+        [first.id, 'IT', 'IT equipment', 1500], [first.id, 'Operations', 'IT equipment', 4500], [other.id, 'Operations', '', 7000],
+    ]);
+    await cmd('invoice', {
+        order: remaining.id, reference: 'REMAINDER-001', source: 'The remainder has its own issued PO balance',
+        allocations: [{ line: remaining.lines[0].id, quantity: '1', amountMinor: 4000 }],
+    }, buyer);
     const invoice = {
         order: order.id, reference: 'COMBINED-001', source: 'Combined bill original',
         allocations: [{ line: order.lines[0].id, quantity: '1', amountMinor: 6000 }, { line: order.lines[1].id, quantity: '1', amountMinor: 7000 }],
@@ -332,6 +343,7 @@ test('Procure issues one PO from selected approved lines, fences concurrent allo
     const replay = await cmd('invoice', invoice, buyer);
     assert.equal(replay.id, bill.id);
     assert.equal(bill.balance.faceMinor, 13800);
+    assert.equal(bill.balance.billedMinor, 0);
     const over = await cmd('invoice', {
         ...invoice, reference: 'COMBINED-002', source: 'Additional invoice evidence',
         allocations: [{ line: order.lines[0].id, quantity: '0.001', amountMinor: 801 }],
@@ -341,10 +353,47 @@ test('Procure issues one PO from selected approved lines, fences concurrent allo
     assert.ok(over.flags.some(flag => flag.code === 'po-balance'));
     const payable = await cmd('payable-terms', { invoice: over.id, version: 0, invoiceDate: over.invoiceDate, term: 'Net 30', reason: 'Review invoice terms' }, buyer);
     await cmd('approve-payable', { invoice: over.id, version: payable.version, reason: 'Balance must be resolved' }, buyer, 409);
+    const spend = await h.send('/api/purse/spend-report?groupBy=department', undefined, buyer);
+    assert.equal(spend.status, 200, JSON.stringify(spend.value));
+    assert.equal(spend.value.rows.filter(row => row.request === other.id && row.order === order.id && row.kind === 'actual')
+        .reduce((sum, row) => sum + row.amountMinor, 0), 7000);
     const rows = (await h.db.prepare('SELECT * FROM p_records').all()).results;
     assert.equal(validatePurchasingArchive(rows), true);
     const broken = rows.map(row => row.id === order.id && row.kind === 'order'
         ? { ...row, value: JSON.stringify({ ...order, lines: order.lines.map((line, index) => index ? line : { ...line, sourceRevision: 999 }) }) }
         : row);
     assert.throws(() => validatePurchasingArchive(broken), /combined_po_line_source/);
+});
+
+
+test('Combined issuance and receiving retain the original allocation budgets and expose source totals once', async t => {
+    const h = await harness();
+    t.after(() => h.close());
+    const { cmd, buyer, draft, create, policies } = await supplierGroupsFixture(h);
+    const operations = await create({
+        title: 'Operations purchase', freightMinor: 2000,
+        lines: [draft.lines[0], { ...draft.lines[0], description: 'Operations remainder', unitMinor: 20000 }],
+    });
+    const research = await create({ title: 'Research purchase', costCentre: 'Research', lines: [draft.lines[1]] });
+    const order = await cmd('po-generation-combine', { selections: [operations, research].map(request => ({
+        request: request.id, revision: request.revision, lines: [request.lines[0].id],
+    })) }, buyer);
+    const budgets = async () => {
+        const { data } = await h.state();
+        return policies.map(policy => data.periodBudgets.find(position => position.id === policy.id))
+            .map(({ reservedMinor, committedMinor, actualMinor }) => [reservedMinor, committedMinor, actualMinor]);
+    };
+    assert.deepEqual(await budgets(), [[20500, 61500, 0], [0, 40000, 0]]);
+    const bill = await cmd('invoice', {
+        order: order.id, reference: 'COMBINED-DATED-1', source: 'Combined source ledger proof',
+        allocations: [{ line: order.lines[0].id, quantity: '1', amountMinor: 60000 }, { line: order.lines[1].id, quantity: '1', amountMinor: 40000 }],
+    }, buyer);
+    assert.equal(bill.balance.faceMinor, 101500);
+    assert.deepEqual(await budgets(), [[20500, 1500, 60000], [0, 0, 40000]]);
+    await cmd('receipt', { order: order.id, line: order.lines[1].id, event: 'receive', quantity: '1', reason: 'Research delivery' }, buyer);
+    const { data } = await h.state();
+    assert.equal(data.commitment.filter(event => event.request === research.id).reduce((sum, event) => sum + event.amountMinor, 0), 0);
+    assert.equal(data.commitment.filter(event => event.request === operations.id).reduce((sum, event) => sum + event.amountMinor, 0), 82000);
+    assert.deepEqual(await budgets(), [[20500, 1500, 60000], [0, 0, 40000]]);
+    assert.equal(validatePurchasingArchive((await h.db.prepare('SELECT * FROM p_records').all()).results), true);
 });

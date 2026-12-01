@@ -59,11 +59,11 @@ export function spendReport(data: Data, filters: Data = {}) {
         for(const order of orders) {
             if(order.currency!==b.currency||order.policy!==b.policy)continue;
             const amount=Math.min(available,order.sourceRequests ? order.lines.reduce((sum:number,line:Data)=>
-                sum+sourceLineRemaining(line,order.positions.find((position:Data)=>position.line===line.id)?.outstanding ?? 0),0) : outstanding(order));available-=amount;
+                sum+sourceLineRemaining(line,order.positions.find((position:Data)=>position.line===line.id)?.outstanding ?? 0,line.sourceBudgetMinor),0) : outstanding(order));available-=amount;
             if(!amount)continue;
             const revision=data.revision.find((r:Data)=>r.request===request.id&&r.revision===order.revision)||request;
             const eligible=order.poDetails?.blanket?order.lines:order.lines.filter((line:Data)=>order.positions.find((position:Data)=>position.line===line.id)?.outstanding>0);
-            const weights=order.poDetails?.blanket?eligible:eligible.map((line:Data)=>({...line,totalMinor:order.sourceRequests?sourceLineRemaining(line,order.positions.find((position:Data)=>position.line===line.id)?.outstanding??0):order.supplierGroup?supplierLineRemaining(order,line,order.positions.find((position:Data)=>position.line===line.id)?.outstanding??0):Number((BigInt(Math.max(0,order.positions.find((position:Data)=>position.line===line.id)?.outstanding??0))*BigInt(line.unitMinor)+500n)/1000n)}));
+            const weights=order.poDetails?.blanket?eligible:eligible.map((line:Data)=>({...line,totalMinor:order.sourceRequests?sourceLineRemaining(line,order.positions.find((position:Data)=>position.line===line.id)?.outstanding??0,line.sourceBudgetMinor):order.supplierGroup?supplierLineRemaining(order,line,order.positions.find((position:Data)=>position.line===line.id)?.outstanding??0):Number((BigInt(Math.max(0,order.positions.find((position:Data)=>position.line===line.id)?.outstanding??0))*BigInt(line.unitMinor)+500n)/1000n)}));
             const values=distribute(amount,weights);
             eligible.forEach((line:Data,index:number)=>{if(values[index])rows.push({...source({...revision,...order},line),kind:'committed',amountMinor:values[index],policy:b.policy,currency:b.currency,date:order.needDate,order:order.id,number:order.number});});
         }

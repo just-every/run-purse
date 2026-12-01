@@ -26,7 +26,7 @@ function recordContext(s: State, record: Data, visited = new Set<Data>()): Conte
     if (visited.has(record)) return { dimensions, sources: [], known: false };
     visited.add(record);
     const add = (dimension: string, value: unknown) => { if (typeof value === 'string' && value && value !== '*') dimensions[dimension].push(value); };
-    const sources: Data[] = [];
+    const sources = new Set<Data>();
     let requester = record.requester, requesterEmail = record.requesterEmail;
     add('departments', record.costCentre ?? record.department); add('locations', record.location); add('projects', record.project); add('entities', record.entity ?? record.entityId);
     for (const dimension of scopeDimensions) for (const value of record.scope?.[dimension] ?? []) add(dimension, value);
@@ -41,7 +41,7 @@ function recordContext(s: State, record: Data, visited = new Set<Data>()): Conte
     for (const source of record.sourceRequests ?? []) {
         const request = s.get('revision:' + source.request + ':' + source.revision)?.value;
         if (request) {
-            sources.push(request);
+            sources.add(request);
             references.push(['revision', source.request + ':' + source.revision]);
         }
     }
@@ -56,14 +56,14 @@ function recordContext(s: State, record: Data, visited = new Set<Data>()): Conte
         if (typeof id !== 'string') continue;
         const parent = s.get(kind + ':' + id)?.value; if (!parent) continue;
         const context = recordContext(s, parent, visited); linked ||= context.known;
-        sources.push(...context.sources);
+        for (const source of context.sources) sources.add(source);
         requester ??= context.requester; requesterEmail ??= context.requesterEmail;
         for (const dimension of scopeDimensions) dimensions[dimension].push(...context.dimensions[dimension]);
     }
     const known = linked || Object.values(dimensions).some(values => values.length > 0) || Boolean(requester || requesterEmail);
     if (known && !dimensions.entities.length) dimensions.entities.push('main');
     for (const dimension of scopeDimensions) dimensions[dimension] = [...new Set(dimensions[dimension])];
-    return { dimensions, requester, requesterEmail, known, sources };
+    return { dimensions, requester, requesterEmail, known, sources: [...sources] };
 }
 function scopeMatches(scope: AccessScope, context: Context) {
     return scopeDimensions.every(dimension => scope[dimension] === undefined || context.known && context.dimensions[dimension].length > 0 && context.dimensions[dimension].every(value => scope[dimension]!.includes(value)));

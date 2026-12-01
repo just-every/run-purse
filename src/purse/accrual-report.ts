@@ -1,3 +1,4 @@
+import { sameOrderLineage } from './order-sources';
 import { depositApprovalEligible } from './deposit-position';
 import { allowed, requirePermission } from './access';
 import { operationalOrder } from './adoption-position';
@@ -33,11 +34,11 @@ export function accrualReport(s: State, a: Actor, filters: Data = {}) {
     if (permitted.some(order => order.imported && !operationalOrder(s,order))) warnings.add('Unadopted imported orders are omitted; historical dates and approvals are not qualified.');
     const latest = new Map<string, Data>();
     for (const order of permitted.filter(order => operationalOrder(s, order))) {
-        const key = order.request + ':' + order.currency;
+        const key = order.sourceRequests ? order.id : order.request + ':' + order.currency;
         if (!latest.has(key) || latest.get(key)!.revision < order.revision) latest.set(key, order);
     }
     for (const order of latest.values()) {
-        const family = orders.filter(source => source.request === order.request && source.currency === order.currency);
+        const family = orders.filter(source => sameOrderLineage(order, source) && source.currency === order.currency);
         const ids = new Set(family.map(source => source.id)), bills = invoices.filter(invoice => ids.has(invoice.order));
         // A partial bill graph would overstate an accrual or disclose hidden facts through a total.
         if (family.some(source => !allowed(s, a, 'po.read', source) || !allowed(s, a, 'report.read', source))
@@ -60,6 +61,7 @@ export function accrualReport(s: State, a: Actor, filters: Data = {}) {
             deposits.push({...identity,department:order.costCentre??'',location:order.location??'',entity:order.entity??'',glAccount:revision.glAccount??'',deposit:invoice.id,invoice:invoice.id,reference:invoice.reference,amountMinor:invoice.totalMinor,appliedMinor:applied,unappliedMinor:Math.max(0,invoice.totalMinor-applied),eligible:depositApprovalEligible(s,invoice),basis:'Approved native prepaid obligation; not received goods or settlement',posting:'unmapped'});
         }
         for (const line of order.lines) {
+            const lineRevision = line.sourceRequest ? s.get('revision:' + line.sourceRequest + ':' + line.sourceRevision)?.value ?? revision : revision;
             const sources: Data[] = [];
             for (const receipt of receipts.filter(receipt => ids.has(receipt.order) && receipt.line === line.id && ['receive', 'return'].includes(receipt.event))) {
                 const sourceOrder = orders.find(source => source.id === receipt.order)!, sourceLine = sourceOrder.lines.find((source: Data) => source.id === line.id);
@@ -91,10 +93,10 @@ export function accrualReport(s: State, a: Actor, filters: Data = {}) {
             if (!sources.length) continue;
             const codes = line.allocations?.length ? line.allocations : [{}], weights = codes.map((code: Data) => code.amountMinor ?? line.totalMinor ?? 1);
             const portions = Object.fromEntries(Object.entries({ receivedQ, receivedMinor, billedQ, billedMinor, accrualMinor }).map(([key, amount]) => [key, budgetApportion(amount, weights)]));
-            codes.forEach((code: Data, allocation: number) => rows.push({ ...identity, request: order.request, line: line.id, description: line.description, allocation,
+            codes.forEach((code: Data, allocation: number) => rows.push({ ...identity, request: line.sourceRequest ?? order.request, line: line.id, description: line.description, allocation,
                 department: code.costCentre ?? line.costCentre ?? order.costCentre ?? '', location: code.location ?? line.location ?? order.location ?? '',
-                project: code.project ?? line.project ?? '', glAccount: code.glAccount ?? line.glAccount ?? revision.glAccount ?? '',
-                class: code.class ?? line.class ?? revision.class ?? '', entity: code.entity ?? order.entity ?? '', customFields: code.customFields ?? line.customFields ?? {}, headerFields: order.customFields ?? {},
+                project: code.project ?? line.project ?? '', glAccount: code.glAccount ?? line.glAccount ?? lineRevision.glAccount ?? '',
+                class: code.class ?? line.class ?? lineRevision.class ?? '', entity: code.entity ?? order.entity ?? '', customFields: code.customFields ?? line.customFields ?? {}, headerFields: (line.sourceRequest ? lineRevision.customFields : order.customFields) ?? {},
                 unitMinor: line.unitMinor, mode: line.service?.mode ?? 'quantity', ...Object.fromEntries(Object.entries(portions).map(([key, values]) => [key, values[allocation]])),
                 lateEntered: sources.some(source => source.lateEntered), receipts: sources, bills: approved, excludedBills: excluded,
                 effectiveDates: sources.map(source => source.effectiveDate).join('; '), recordedDates: sources.map(source => source.recordedAt).join('; ') }));

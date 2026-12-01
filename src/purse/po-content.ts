@@ -50,7 +50,7 @@ export function poContent(s: State, order: Data): PoPdfContent {
         if(JSON.stringify(prior.poDetails?.blanket)!==JSON.stringify(order.poDetails?.blanket)) changes.push('Blanket validity: '+JSON.stringify(prior.poDetails?.blanket)+' to '+JSON.stringify(order.poDetails?.blanket));
         sections.unshift({ heading: 'Change order ' + sequence, lines: ['Change order revision: ' + sequence, 'Prior PO: ' + prior.number, 'Approved request/PO revision: ' + order.revision, ...changes] });
     }
-    return { title: `${p?.legalName || 'Legal entity: Not recorded'} · ${order.number}`, subtitle: `${order.status.toUpperCase()} · Revision ${order.revision} · Issued ${order.issuedAt || 'Not issued'}${p ? '' : ' · Legacy document fields not recorded'}\nSource request ${order.request} · Generated ${order.generatedAt || 'Not recorded'}`,
+    return { title: `${p?.legalName || 'Legal entity: Not recorded'} · ${order.number}`, subtitle: `${order.status.toUpperCase()} · Revision ${order.revision} · Issued ${order.issuedAt || 'Not issued'}${p ? '' : ' · Legacy document fields not recorded'}\nSource ${order.sourceRequests ? 'requests ' + order.sourceRequests.map((source: Data) => source.request + ' v' + source.revision).join(', ') : 'request ' + order.request} · Generated ${order.generatedAt || 'Not recorded'}`,
         ...(p?.logo ? { logo: p.logo } : {}), sections, attachments: [p?.termsFile, p?.certificate].filter(file=>file&&!file.erasure) };
 }
 export function poHtml(content: PoPdfContent) {

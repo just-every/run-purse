@@ -1,3 +1,4 @@
+import { sameOrderLineage } from './order-sources';
 import { projectApprovalEdit } from './approval-edit-view';
 import { auditEventAllowed } from './access-audit';
 import { allowed, requirePermission } from './access';
@@ -24,10 +25,10 @@ export function auditLog(s: State, a: Actor, filters: Data = {}, permission='aud
     for(const expense of all(s,'travelExpense').filter(expense=>expense.request===subject))subjects.add(expense.id);
     const order = all(s, 'order').find(o => o.id === subject || o.number === subject);
     if (order) {
-        const family = all(s, 'order').filter(record => record.request === order.request);
+        const family = all(s, 'order').filter(record => sameOrderLineage(order, record));
         const orderIds = new Set(family.map(record => record.id));
         for (const record of family) subjects.add(record.id);
-        subjects.add(order.request);
+        for (const source of order.sourceRequests ?? [order]) subjects.add(source.request);
         for (const i of all(s, 'invoice').filter(i => orderIds.has(i.order))) subjects.add(i.id);
         for (const c of all(s, 'orderClosure').filter(c => orderIds.has(c.order))) subjects.add(c.id);
     }

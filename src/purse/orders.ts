@@ -47,7 +47,7 @@ export function allocatedCommitment(s: State, requestId: string) {
     request.lines.forEach((line: Data, index: number) => {
         const source = allocated.get(line.id);
         const outstanding = source ? linePosition(s, source.order.id, source.line).outstanding : line.q;
-        const amount = sourceLineRemaining({ ...line, sourceAmountMinor: original[index] }, outstanding);
+        const amount = sourceLineRemaining(line, outstanding, original[index]);
         for (const share of requestBudgetShares(s, { ...request, lines: [line] }, amount, budgetIds))
             target.set(share.policy, (target.get(share.policy) ?? 0) + share.amountMinor);
     });

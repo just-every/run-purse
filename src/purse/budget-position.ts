@@ -1,4 +1,4 @@
-import { ordersForRequest, sourceLineRemaining, sourceOrderFace } from './order-sources';
+import { orderHasRequest, sourceLineRemaining, sourceOrderFace } from './order-sources';
 import { supplierLineRemaining } from './po-supplier-groups';
 import { checkBudgetDisposition, dispositionOwnerSteps } from './budget-disposition';
 import { budgetPositionDimensions } from './budget-dimensions';
@@ -8,17 +8,23 @@ import { all, date, get, requireThat, type Data, type State } from './types';
 /** Financial exposure keeps received-but-unbilled value committed. It is
  * separate from the physical outstanding-authority ledger used by REPORT-001. */
 export function periodBudgetPosition(s: State, policy: Data) {
- const requests=all(s,'request'),invoices=all(s,'invoice'),events=all(s,'commitment'),sources:Data[]=[];
+ const requests=all(s,'request'),allOrders=all(s,'order'),invoices=all(s,'invoice'),events=all(s,'commitment'),sources:Data[]=[];
  for(const request of requests) {
   const ledger=events.filter(event=>event.request===request.id&&event.currency===policy.currency).reduce((sum,event)=>sum+eventBudgetPortion(event,policy.id),0);
-  const orders=ordersForRequest(s,request.id).map(order=>order.sourceRequests
+  const orders=allOrders.filter(order=>orderHasRequest(order,request.id)).map(order=>order.sourceRequests
    ? sourceOrderFace(order,request,order.sourceRequests.find((source:Data)=>source.request===request.id)) : order);
-  const candidates=orders.filter(order=>order.currency===policy.currency&&budgetPortion(s,order,order.totalMinor,policy.id)>0&&(order.issuedAt||order.adoption)&&['issued','adopted','amendment-pending','closed','cancelled'].includes(order.status)).sort((a,b)=>b.revision-a.revision);
+  const faceBudget = (order: Data) => {
+   if (!order.sourceRequests) return budgetPortion(s,order,order.totalMinor,policy.id);
+   const lines = order.lines.map((line: Data) => ({ ...line, totalMinor: line.sourceBudgetMinor }));
+   const totalMinor = lines.reduce((sum: number,line: Data) => sum + line.totalMinor, 0);
+   return budgetPortion(s,{...order,lines},totalMinor,policy.id);
+  };
+  const candidates=orders.filter(order=>order.currency===policy.currency&&faceBudget(order)>0&&(order.issuedAt||order.adoption)&&['issued','adopted','amendment-pending','closed','cancelled'].includes(order.status)).sort((a,b)=>b.revision-a.revision);
   const latest=candidates[0],issuedOrders=latest?.sourceRequests?candidates:latest?.supplierGroup?candidates.filter(order=>order.supplierGroup?.key===latest.supplierGroup.key):latest?[latest]:[];
   const scopes=issuedOrders.length?issuedOrders:[undefined];
   let exposure=0;const start=sources.length;
   for(const issued of scopes) {
-  const sourceOrders=orders.filter(order=>(!issued?.sourceRequests||order.id===issued.id)&&(!issued?.supplierGroup||order.supplierGroup?.key===issued.supplierGroup.key&&order.supplier===issued.supplier)&&order.currency===policy.currency&&budgetPortion(s,order,order.totalMinor,policy.id)>0&&(order.issuedAt||order.adoption)),ids=new Set(sourceOrders.map(order=>order.id));
+  const sourceOrders=orders.filter(order=>(!issued?.sourceRequests||order.id===issued.id)&&(!issued?.supplierGroup||order.supplierGroup?.key===issued.supplierGroup.key&&order.supplier===issued.supplier)&&order.currency===policy.currency&&faceBudget(order)>0&&(order.issuedAt||order.adoption)),ids=new Set(sourceOrders.map(order=>order.id));
   const billPart=(bill:Data)=>{
    const order=orders.find(order=>order.id===bill.order)!;
    const lines=bill.allocations.flatMap((allocation:Data)=>{
@@ -39,7 +45,7 @@ export function periodBudgetPosition(s: State, policy: Data) {
    const remaining=issued.lines.reduce((sum:number,line:Data)=>{
     if(line.service){const cancelled=(line.carriedCancelledMinor??0)+all(s,'receipt').filter(event=>event.order===issued.id&&event.line===line.id&&event.event==='cancel').reduce((n,event)=>n+(event.valueMinor??0),0);const closed=all(s,'orderClosure').filter(event=>event.order===issued.id&&event.active).flatMap(event=>event.lines).filter((event:Data)=>event.line===line.id).reduce((n:number,event:Data)=>n+(event.valueMinor??0),0);return sum+Math.max(0,line.totalMinor-cancelled-closed);}
     const cancelled=(line.carriedCancelled??0)+all(s,'receipt').filter(event=>event.order===issued.id&&event.line===line.id&&event.event==='cancel').reduce((n,event)=>n+event.q,0),closed=all(s,'orderClosure').filter(event=>event.order===issued.id&&event.active).flatMap(event=>event.lines).filter((event:Data)=>event.line===line.id).reduce((n:number,event:Data)=>n+event.q,0);
-    if(issued.supplierGroup||issued.sourceRequests){const value=issued.sourceRequests?sourceLineRemaining(line,line.q-cancelled-closed):supplierLineRemaining(issued,line,line.q-cancelled-closed);groupValues.set(line.id,value);return sum+value;}
+    if(issued.supplierGroup||issued.sourceRequests){const value=issued.sourceRequests?sourceLineRemaining(line,line.q-cancelled-closed,line.sourceBudgetMinor):supplierLineRemaining(issued,line,line.q-cancelled-closed);groupValues.set(line.id,value);return sum+value;}
     return sum+Number((BigInt(Math.max(0,line.q-cancelled-closed))*BigInt(line.unitMinor)+500n)/1000n);
    },0);
    const hasLineExposure=issued.supplierGroup||issued.sourceRequests;
@@ -51,7 +57,13 @@ export function periodBudgetPosition(s: State, policy: Data) {
   if(!issued) sources.push({request:request.id,title:request.title,order:null,number:null,reservedMinor:0,committedMinor:0,actualMinor,invoiceIds:bills.map(bill=>bill.id),depositIds:deposits.map(deposit=>deposit.id)});
   else sources.push({request:request.id,title:request.title,order:issued.id,number:issued.number,reservedMinor,committedMinor,actualMinor,invoiceIds:bills.map(bill=>bill.id),depositIds:deposits.map(deposit=>deposit.id)});
   }
-  if(sources.length>start)sources[start].reservedMinor=Math.max(0,ledger-exposure);
+  if(sources.length>start) {
+   const reservedMinor=Math.max(0,ledger-exposure);
+   if (latest?.sourceRequests && reservedMinor) sources.push({
+    request:request.id,title:request.title,order:null,number:null,reservedMinor,committedMinor:0,actualMinor:0,invoiceIds:[],depositIds:[],
+   });
+   else sources[start].reservedMinor=reservedMinor;
+  }
  }
  const total=(field:string)=>sources.reduce((sum,source)=>sum+source[field],0);
  const reservedMinor=total('reservedMinor'),committedMinor=total('committedMinor'),actualMinor=total('actualMinor');
