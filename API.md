@@ -992,6 +992,17 @@ invoice review and read permissions, the exception `id`, `version`,
 retains the first recorded time. Exception comments use the existing private
 comment door with `kind: "invoiceException"`; mentions never widen access.
 
+For AGENT-004, `POST /api/purse/command/invoice-exception-agent-run` takes the
+exception `id` and `sourceVersion` from its queue row's `agent` field. It prepares
+a private draft from source-confirmed native goods. To send its receipt review,
+`POST /api/purse/command/invoice-exception-agent-send-receiving` takes
+`{run, assignee}`. The server rechecks the draft's sources, owner controls, AP
+scope and the assignee's current receiving authority on the PO. A repeat send
+of current evidence to the same receiver returns the same `{order}`. The
+receiver gets `{order, number, receivingReview: true}` in the queue's `tasks`
+array. AP sees the task's status on the exception. Once accepted receipts
+cover the drafted lines, the task clears even if other discrepancies remain.
+
 `POST /api/purse/command/receipt-correction` requires the current receiver
 authority and an original native goods `receipt`, current `receiptVersion`,
 `expectedQ` in thousandths, corrected decimal-string `quantity`, a unique

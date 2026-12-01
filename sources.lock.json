@@ -92,7 +92,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "49197a5e67353b8cba8001f0fa5473fa1564b59a5cf711f64d363f775a1222b3",
+      "sha256": "cb7f929a93ab4baabdd51b4166c8b32277d37d1d6bd2449063eafd545315c737",
       "executable": false
     },
     "agent-surface.json": {
@@ -108,7 +108,7 @@
       "executable": false
     },
     "API.md": {
-      "sha256": "b98d999a495fe19319e43adcf7a70794737fe1be8a72a2b93198584e724b9f9c",
+      "sha256": "4d655a89f275bad7216081a54e8114f04d4ce1fbeb7a8392bdeae7f2cbb7692e",
       "executable": false
     },
     "base-copies.json": {
@@ -124,7 +124,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "14e0217d5bea868d1fabd1396f787ef1a897698c29ed60f9d7747aec2bfbd8db",
+      "sha256": "6f1b273b8c9d978f9b4826260ee24ada61d5023eecd1639f8252a9395161b3c9",
       "executable": false
     },
     "DEMO.md": {
@@ -3920,7 +3920,7 @@
       "executable": false
     },
     "src/purse/invoice-exception-agent.ts": {
-      "sha256": "3c792a299e336b0945177d46950ec316f8336b416aa8f42e01c936d42f0a27d3",
+      "sha256": "55d24a9d796e9f3debdeb748b87ab24caa15a5608f91dfac4e7600354fc6bcc4",
       "executable": false
     },
     "src/purse/invoice-exceptions.ts": {
@@ -5008,7 +5008,7 @@
       "executable": false
     },
     "src/ui/invoice-exception-agent.tsx": {
-      "sha256": "8e09aaa33ae9d232ade105ce833bdb2fe00758700e69d15a2abbded519bfedcd",
+      "sha256": "976d42f1225cfdb5c590ceac5dd80a8ed7b4b4a9c2343d9cee0cd2f81f8819b7",
       "executable": false
     },
     "src/ui/invoice-exceptions.tsx": {
@@ -5584,7 +5584,7 @@
       "executable": false
     },
     "tests/browser-invoice-exception-agent.mjs": {
-      "sha256": "ed010c1824bdc3b9ffbf2b4edfaab5ad3d260d2b8558fcd745b22118eaa97471",
+      "sha256": "1efd1ca14bcf05ed566c4bf3fe35efb9964dd79023550614e7b25005bb54676b",
       "executable": false
     },
     "tests/browser-invoice-exceptions.mjs": {
@@ -5936,7 +5936,7 @@
       "executable": false
     },
     "tests/invoice-exception-agent.test.mjs": {
-      "sha256": "2f9d186f2b809862f4c58977a1522196ead8feec601a989f7782cd3c900d16cf",
+      "sha256": "5eea8b615a4ccf119699e2bd120176700a08a423ed84f3aeeba7eb042d260a1f",
       "executable": false
     },
     "tests/invoice-exceptions-fixture.mjs": {

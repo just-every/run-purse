@@ -109,8 +109,8 @@ test('AP sends a current receipt draft once and receiving clears its PO-only tas
     const { invoice, order, source } = await f.create(7170, '10', '1100.00', '7');
     const stale = await f.run(invoice.id), op = 'invoice-exception-agent-send-receiving';
     const send = (run, assignee = f.ids.receiver, cookie = f.buyer, status = 200) => h.command(op, { run: run.id, assignee }, cookie, status);
-    const receive = (quantity) => h.command('receipt', { order: order.id, line: order.lines[0].id, event: 'receive',
-        quantity, reason: 'Confirmed received units' }, f.receiver);
+    const receive = (quantity, cookie = f.receiver) => h.command('receipt', { order: order.id, line: order.lines[0].id, event: 'receive',
+        quantity, reason: 'Confirmed received units' }, cookie);
     const queue = cookie => h.send('/api/purse/invoice-exceptions', undefined, cookie);
     await receive('1');
     assert.match((await send(stale, f.ids.receiver, f.buyer, 409)).error, /sources or controls changed/i);
@@ -118,11 +118,21 @@ test('AP sends a current receipt draft once and receiving clears its PO-only tas
     await send(run, f.ids.receiver, '', 401);
     await send(run, f.ids.receiver, f.receiver, 403);
     await send(run, f.ids.outsider, f.buyer, 403);
+    const crossOrigin = await fetch(h.origin + '/api/purse/command/' + op, {
+        method: 'POST', headers: { origin: 'https://invalid.example.test', cookie: f.buyer, 'content-type': 'application/json' },
+        body: JSON.stringify({ run: run.id, assignee: f.ids.receiver })
+    });
+    assert.equal(crossOrigin.status, 403);
     assert.deepEqual((await queue(f.receiver)).value, { queue: [], tasks: [] });
 
+    const equivalent = await f.run(invoice.id);
     const before = await f.raw(), messages = h.messages.length;
+    const attempts = await Promise.all([run, equivalent].map(report => h.send('/api/purse/command/' + op,
+        { run: report.id, assignee: f.ids.receiver }, f.buyer)));
+    assert.ok(attempts.some(response => response.status === 200));
+    assert.ok(attempts.every(response => [200, 409].includes(response.status)));
     assert.deepEqual(await send(run), { order: order.id });
-    assert.deepEqual(await send(run), { order: order.id });
+    assert.deepEqual(await send(equivalent), { order: order.id });
     await send(run, f.ids.second, f.buyer, 409);
     assert.equal((await f.item(invoice.id)).agent.receivingTask.status, 'pending');
     const rows = await f.raw();
@@ -143,18 +153,29 @@ test('AP sends a current receipt draft once and receiving clears its PO-only tas
     await receive('1');
     assert.equal((await f.item(invoice.id)).agent.receivingTask.status, 'pending');
     assert.equal((await queue(f.receiver)).value.tasks.length, 1);
-    await receive('1');
+    await h.command('receipt-rule', { version: 0, order: order.id, receiver: address(6206),
+        active: true, reason: 'Route remaining units to the current receiving shift' }, f.buyer);
+    assert.equal((await f.item(invoice.id)).agent.receivingTask.status, 'unavailable');
+    assert.deepEqual((await queue(f.receiver)).value.tasks, []);
+    assert.deepEqual((await queue(f.second)).value.tasks, []);
+    const refreshed = await f.run(invoice.id);
+    await send(refreshed, f.ids.receiver, f.buyer, 403);
+    await send(refreshed, f.ids.second);
+    assert.equal((await queue(f.second)).value.tasks.length, 1);
+    await receive('1', f.second);
     const cleared = await f.item(invoice.id);
     assert.equal(cleared.agent.receivingTask.status, 'clear');
     assert.equal(cleared.status, 'open', 'The price mismatch still needs AP review');
     assert.equal(cleared.context[0].priceMismatch, true);
-    assert.deepEqual((await queue(f.receiver)).value.tasks, []);
-    await send(run, f.ids.receiver, f.buyer, 409);
+    assert.deepEqual((await queue(f.second)).value.tasks, []);
+    await send(refreshed, f.ids.second, f.buyer, 409);
+    await send(await f.run(invoice.id), f.ids.second, f.buyer, 409);
 });
 
 test('Exception draft archives and erasure preserve immutable evidence without restoring execution authority', async t => {
     const f = await invoiceExceptionAgentFixture(t), { h } = f;
-    await f.controls(); const purchase = await f.create(7120), run = await f.run(purchase.invoice.id);
+    await f.controls(); const purchase = await f.create(7120, '10', '1100.00', '8'), run = await f.run(purchase.invoice.id);
+    await h.command('invoice-exception-agent-send-receiving', { run: run.id, assignee: f.ids.receiver }, f.buyer);
     const adapter = target => createPortability({ db: target.db, buckets: { ORIGINALS: target.originals }, policy: portability });
     const snapshot = join(h.dir, 'synthetic-purse-7123.rer'); await exportArchive(await adapter(h), snapshot, []);
     const restored = await harness({ empty: true }); t.after(() => restored.close());
@@ -162,12 +183,16 @@ test('Exception draft archives and erasure preserve immutable evidence without r
     assert.deepEqual(JSON.parse((await restored.db.prepare("SELECT value FROM p_records WHERE kind='agentRun' AND id=?").bind(run.id).first()).value), run);
     const boot = await restored.send('/auth/bootstrap', { token: 'synthetic-local-test-bootstrap-token-0123456789', displayName: 'synthetic-purse-7124' }); assert.equal(boot.status, 303);
     const restoredItem = (await restored.send('/api/purse/invoice-exceptions', undefined, boot.cookie)).value.queue.find(e => e.id === purchase.invoice.id);
+    assert.equal(restoredItem.agent.receivingTask.status, 'unavailable');
+    const refusedSend = await restored.send('/api/purse/command/invoice-exception-agent-send-receiving',
+        { run: run.id, assignee: f.ids.receiver }, boot.cookie);
+    assert.equal(refusedSend.status, 409); assert.match(refusedSend.value.error, /current owner enablement/);
     const refused = await restored.send('/api/purse/command/invoice-exception-agent-run', { id: purchase.invoice.id, sourceVersion: restoredItem.agent.sourceVersion }, boot.cookie);
     assert.equal(refused.status, 409); assert.match(refused.value.error, /current owner enablement/);
     assert.notEqual((await restored.send('/api/purse/command/invoice-exception-agent-run', { id: purchase.invoice.id, sourceVersion: run.sourceVersion }, f.buyer)).status, 200);
     const rows = await f.raw(); assert.equal(validatePurchasingArchive(rows), true);
     const corrupt = structuredClone(rows), record = corrupt.find(r => r.kind === 'agentRun' && r.id === run.id), forged = JSON.parse(record.value);
-    forged.proposals[0].differenceMinor = 0; record.value = JSON.stringify(forged);
+    forged.proposals.find(p => p.type === 'corrected-invoice-or-credit-request').differenceMinor = 0; record.value = JSON.stringify(forged);
     assert.throws(() => validatePurchasingArchive(corrupt), /exception_agent_digest/);
     await h.command('member', { email: address(6204), name: 'synthetic-purse-6204', active: false, roles: ['buyer'] });
     await reauthenticateErasure(h);

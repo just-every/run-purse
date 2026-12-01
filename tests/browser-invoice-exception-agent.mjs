@@ -63,14 +63,42 @@ try {
     }
     assert.equal(await phoneBuyer.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, 'Phone smoke fits the viewport');
     await phoneBuyer.getByRole('region', { name: 'Invoice exception work queue', exact: true }).screenshot({ path: join(evidence, 'exception-drafts-390.png') });
+
+    await shortReport.getByLabel('Receiver', { exact: true }).selectOption(f.ids.receiver);
+    await shortReport.getByRole('button', { name: 'Send receiving task', exact: true }).click();
+    await item(short).getByText(/^Receiving task assigned to /).waitFor();
+    assert.equal(await shortReport.getByRole('button', { name: 'Send receiving task', exact: true }).count(), 0);
+    const receiver = await (await context(f.receiver, 390)).newPage();
+    receiver.on('pageerror', e => errors.push(e.message));
+    await receiver.goto(f.h.origin + '/app?tab=Orders');
+    const tasks = receiver.getByRole('region', { name: 'Assigned purchasing reviews', exact: true });
+    await tasks.getByText(short.order.number + ' · Check recorded receipts', { exact: true }).waitFor();
+    assert.equal(await tasks.getByRole('listitem').count(), 1);
+    await tasks.screenshot({ path: join(evidence, 'receiving-task-390.png') });
+    await tasks.getByRole('button', { name: 'Open assigned purchase', exact: true }).click();
+    await receiver.getByRole('heading', { name: short.order.number + ' · issued', exact: true }).waitFor();
+    assert.equal(await receiver.getByText(short.invoice.reference, { exact: false }).count(), 0);
+    assert.equal(await receiver.getByText('Invoice exception agent', { exact: true }).count(), 0);
+    assert.equal(await receiver.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
+    const order = receiver.locator('section.record');
+    await order.getByLabel('PO line', { exact: true }).selectOption(short.order.lines[0].id);
+    await order.getByLabel('Event', { exact: true }).selectOption('receive');
+    await order.getByLabel('Quantity', { exact: true }).fill('2');
+    await order.getByLabel('Reason or service milestone', { exact: true }).fill('Confirmed the final two units at receiving');
+    await order.getByRole('button', { name: 'Record receiving event', exact: true }).click();
+    await order.getByText(/Confirmed the final two units at receiving/).waitFor();
+    await tasks.waitFor({ state: 'hidden' });
+    await buyer.reload();
+    await item(short).getByText('Invoice exception agent', { exact: true }).click();
+    await item(short).getByText('Receiving task cleared by recorded receipts.', { exact: true }).waitFor();
+    await item(short).screenshot({ path: join(evidence, 'receiving-task-cleared-1440.png') });
+
     await f.controls(false); await buyer.reload();
     await item(price).getByText('Invoice exception agent', { exact: true }).click();
     await item(price).getByText('Paused or not enabled', { exact: false }).waitFor();
     assert.equal(await item(price).getByRole('button', { name: 'Prepare exception drafts', exact: true }).count(), 0);
-    const receiver = await (await context(f.receiver)).newPage(); await receiver.goto(f.h.origin + '/app?tab=Orders');
-    assert.equal(await receiver.getByText('Invoice exception agent', { exact: true }).count(), 0);
     assert.deepEqual(errors, []);
-    console.log('Invoice exception draft journey passed at 1440; changed screens recorded at 1440 and 390');
+    console.log('Invoice exception drafts and AP receiving send passed at 1440; receiver task and clearance passed at 390');
 } finally {
     for (const context of contexts) await context.close();
     await browser.close(); await f.h.close();

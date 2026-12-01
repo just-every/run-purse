@@ -23,7 +23,8 @@ function context(s: State, a: Actor, id: string) {
     const request = get(s, 'request', order.request), terms = get(s, 'revision', order.request + ':' + order.revision);
     requireThat(!invoice.imported && !invoice.sourceValuesErased && !order.imported && !order.adoption && !request.imported
         && !order.poDetails?.blanket && !request.recurring && !order.recurring && !request.travel
-        && order.status === 'issued' && current.status === 'issued' && invoice.allocations.every((x: Data) => !order.lines.find((l: Data) => l.id === x.line)?.service),
+        && order.status === 'issued' && current.status === 'issued' && invoice.allocations.every((x: Data) =>
+            [order, current].every(o => o.lines.some((l: Data) => l.id === x.line && !l.service))),
     'Source-confirmed ordinary native goods required', 409);
     const reading = all(s, 'invoiceReading').find(r => r.invoice === invoice.id && r.status === 'confirmed'
         && r.order === order.id && r.sourceDescriptor.sha256 === invoice.document?.sha256);
