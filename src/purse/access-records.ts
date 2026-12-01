@@ -23,6 +23,14 @@ export function mayReadPrivateSupplier(s: State, a: Actor, supplier: Data) {
     return unrestrictedPermission(s, a, 'procurement.manage') || relatedInvoiceRead(s, a, supplier);
 }
 
+export function canReadBenchmarkQuote(s: State, a: Actor, quote: Data) {
+    const request = s.get('request:' + quote.request)?.value;
+    const revision = s.get('revision:' + quote.request + ':' + quote.revision)?.value;
+    return Boolean(request && revision && (request.entity ?? 'main') === 'main'
+        && (revision.entity ?? 'main') === 'main' && allowed(s, a, 'request.read', revision)
+        && allowed(s, a, 'request.read', quote) && (!quote.rfq || allowed(s, a, 'rfq.read', quote)));
+}
+
 /** Byte doors use the same permission as their actual parent, never a UI role. */
 export function canReadRecord(s: State, a: Actor, kind: string, record: Data, visited = new Set<string>()): boolean {
     if (!resolvedPermissions(s, a).length) return false;
@@ -80,6 +88,18 @@ export function canReadRecord(s: State, a: Actor, kind: string, record: Data, vi
     if (kind === 'agentRun') {
         if (record.agent === 'AGENT-004') return invoiceExceptionAgentVisible(s,a,record);
         if (record.agent === 'AGENT-008') return codingAgentRunVisible(s,a,record);
+        if (record.agent === 'AGENT-009') {
+            const request = s.get('request:' + record.request)?.value;
+            if (!request || !allowed(s, a, 'procurement.manage', request) || (!a.owner && record.actor !== a.id)) return false;
+            return record.references.every((reference: Data) => {
+                const source = s.get(reference.kind + ':' + reference.id)?.value;
+                if (!source) return false;
+                if (reference.kind === 'agentPolicy') return source.agent === record.agent;
+                if (reference.kind === 'quote') return canReadBenchmarkQuote(s, a, source);
+                if (reference.kind === 'revision') return allowed(s, a, 'request.read', source);
+                return canReadRecord(s, a, reference.kind, source, new Set(visited));
+            });
+        }
         if (a.owner) return true;
         if (record.agent === 'AGENT-011' && !allowed(s,a,'report.read')) return false;
         if (record.workflow === 'value-realization') {

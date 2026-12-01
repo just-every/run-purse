@@ -6,7 +6,7 @@ const same=(a,b)=>canonical(a)===canonical(b);
 /** Restored settings preserve history, never native identity authority. */
 export function validateAgentGovernance(all,get,check) {
  for(const policy of all('agentPolicy')) {
-  check(['AGENT-004','AGENT-002','AGENT-003','AGENT-006','AGENT-011','AGENT-008'].includes(policy.agent) && text(policy.purchaseType)
+  check(['AGENT-004','AGENT-002','AGENT-003','AGENT-006','AGENT-011','AGENT-008','AGENT-009'].includes(policy.agent) && text(policy.purchaseType)
    && policy.purchaseType === policy.purchaseType.trim().toLowerCase()
    && policy.id === JSON.stringify([policy.agent,policy.purchaseType]),'agent_policy_identity');
   check(positive(policy.version) && Array.isArray(policy.history) && policy.history.length === policy.version,'agent_policy_history');
@@ -18,6 +18,29 @@ export function validateAgentGovernance(all,get,check) {
   }
   const {history,...current}=policy;
   check(same(current,history.at(-1)),'agent_policy_current');
+ }
+ for(const run of all('agentRun').filter(row=>row.agent==='AGENT-009'||row.workflow==='price-benchmark')) {
+  const revision=get('revision',run.request+':'+run.revision);
+  check(run.agent==='AGENT-009' && run.workflow==='price-benchmark' && run.mode==='deterministic v1'
+   && run.model==='none' && run.provider==='none' && run.version===1 && text(run.draft)
+   && same(run.messages,[]) && same(run.proposals,[]) && run.brief?.binding===false
+   && revision.lines.filter(line=>line.id===run.inputs?.line).length===1,'price_benchmark_record');
+  check(Array.isArray(run.sources) && run.sources.length>0,'price_benchmark_sources');
+  const [baseline,...comparables]=run.sources;
+  check(baseline.kind==='quote' && baseline.id===run.inputs.quote && baseline.line===run.inputs.quoteLine
+   && baseline.request===run.request && baseline.revision===run.revision && baseline.unitMinor===run.brief.quotedUnitMinor,'price_benchmark_baseline');
+  for(const source of run.sources) {
+   check(['order','quote'].includes(source.kind) && source.currency===run.brief.currency
+    && run.references.some(ref=>ref.kind===source.kind && ref.id===source.id && ref.version===source.version),'price_benchmark_reference');
+   const record=get(source.kind,source.id), lines=record.lines.filter(line=>line.id===source.line);
+   check(record.request===source.request && record.revision===source.revision && record.currency===source.currency
+    && (source.kind==='quote' ? source.at===record.at : source.at===record.issuedAt && source.number===record.number)
+    && lines.length===1 && lines[0].unitMinor===source.unitMinor && lines[0].quantity===source.quantity,'price_benchmark_price');
+  }
+  const target=run.brief.targetSource, cited=target&&comparables.find(source=>source.kind===target.kind && source.id===target.id && source.line===target.line);
+  const lowest=comparables.reduce((price,source)=>Math.min(price,source.unitMinor),baseline.unitMinor);
+  check(lowest<baseline.unitMinor ? cited?.unitMinor===lowest && run.brief.targetUnitMinor===lowest
+   : target===null && run.brief.targetUnitMinor===null,'price_benchmark_target');
  }
  for(const run of all('agentRun').filter(row=>row.workflow==='late-order-resolution')) {
   const order=get('order',run.order),reply=get('orderThreadMessage',run.inputs.reply.id),proposal=get('proposedAction',run.proposals[0]);
