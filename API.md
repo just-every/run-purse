@@ -531,6 +531,10 @@ field value takes precedence, including an empty optional field. Saving an
 unfinished guided draft keeps these explicit edits. Route preview and draft
 creation resolve remaining defaults from the current form. The resulting
 values become ordinary fields on the purchase revision and issued PO.
+Requester state exposes rules for departments in the current main-entity
+request scope, visible purchasing suppliers and currently requestable catalogue
+items. Intake administrators can still manage the configured rules. Native
+archives retain the full published rules and the resolved purchase values.
 
 PO-backed invoice capture copies header values, line values, the exact form
 snapshot and the issued source revision from the PO. Caller-supplied replacement

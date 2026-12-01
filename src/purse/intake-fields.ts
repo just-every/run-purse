@@ -42,7 +42,8 @@ export function fieldDefinitions(input: unknown, allowDefaults = false) {
 
 export function prefillIntakeFields(form: Data, input: Data) {
     const lines: Data[] = input.lines ?? [];
-    const department = Object.hasOwn(input, 'costCentre') ? input.costCentre : form.defaults.costCentre;
+    const costCentre = Object.hasOwn(input, 'costCentre') ? input.costCentre : form.defaults.costCentre;
+    const department = typeof costCentre === 'string' ? costCentre.trim() : costCentre;
     const filled = (definitions: Data[], entered: Data = {}, items: unknown[]) => {
         // Keep malformed input for the ordinary request validator to reject.
         if (!entered || typeof entered !== 'object' || Array.isArray(entered)) return entered;

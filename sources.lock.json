@@ -92,7 +92,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "11c2db323b30e8d12822f3696781e9845da069f00e79396e36ad8d93fd896bb9",
+      "sha256": "c7df6fc38fbaa7e06932833d3711bd8091927576eebe08e2db7a0626f4137b7c",
       "executable": false
     },
     "agent-surface.json": {
@@ -108,7 +108,7 @@
       "executable": false
     },
     "API.md": {
-      "sha256": "b21ae4721bc49666c16517b1804336297a9a4d86e42526d645ef7779da19cca5",
+      "sha256": "b17298421f89e5a46d2bc949786500a7f2b93a5e4e7c7c2cf8a4899c74f5a881",
       "executable": false
     },
     "base-copies.json": {
@@ -124,7 +124,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "313030692db5a379b9715f71592aaa1d6a31e14afc9678424a0340bbb8ea418c",
+      "sha256": "80b7e3695ee74ad3822e3c2313a9b23bfeb2d6d47b3dcb30d4804efcd4e2ed6d",
       "executable": false
     },
     "DEMO.md": {
@@ -3680,7 +3680,7 @@
       "executable": false
     },
     "src/purse/catalogue.ts": {
-      "sha256": "0f32904c64cc25fa8fd344d9ad2647b94da27ddd21801e4cb18f86f36e49556d",
+      "sha256": "5d1b4c0b768952d24088a6004e14af44548857ad7f5b4bb8e82161790d60773e",
       "executable": false
     },
     "src/purse/coding-agent.ts": {
@@ -3824,7 +3824,7 @@
       "executable": false
     },
     "src/purse/guided-intake.ts": {
-      "sha256": "83930c51ac71e77e4387a286e06cb0f70f80697d805808571776e78066dfbd72",
+      "sha256": "87037e4e4e3d48af5dce5513cf2120e0b36b56908213b9acb2ff217802c0c63b",
       "executable": false
     },
     "src/purse/identity-authority.ts": {
@@ -3864,11 +3864,11 @@
       "executable": false
     },
     "src/purse/intake-fields.ts": {
-      "sha256": "4c876dfee454cce1b6ce3157d5d483fd6e96b98db5fa4a214b4638f736efa69a",
+      "sha256": "d4f2c1cd842add79b39ce3d9d2bf0ef43880853a4a150332267222945a38cc84",
       "executable": false
     },
     "src/purse/intake-forms.ts": {
-      "sha256": "5ace7d0af8d6a5202773d49a67b43ae3bb10295ac5008c6ca39ecdce0b55c72b",
+      "sha256": "8ff018e7c4e8bcec3678fc6aa14b846f4a471e1ce712325bb3bbc25621e1f0a1",
       "executable": false
     },
     "src/purse/integration-audit.ts": {
@@ -5832,7 +5832,7 @@
       "executable": false
     },
     "tests/custom-fields.test.mjs": {
-      "sha256": "51b2136b1021cad64c03fb3434073c8b6b0241af6eda5bc0470ac4912be43b56",
+      "sha256": "0ee99e4e11612c4c8ddc7ecc2f4f04f31c16a4ecf6b4d7953c305baf4bd44c87",
       "executable": false
     },
     "tests/demo-seed.test.mjs": {

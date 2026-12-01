@@ -12,8 +12,7 @@ export function stringList(value: unknown, label: string): string[] {
     return result;
 }
 export const catalogueDate = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(new Date());
-export function currentPrice(item: Data) {
-    const today = catalogueDate();
+export function currentPrice(item: Data, today = catalogueDate()) {
     return (!item.validFrom || item.validFrom <= today) && (!item.validUntil || item.validUntil >= today);
 }
 export function catalogueItem(s: State, b: Data): Data {

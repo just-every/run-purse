@@ -12,11 +12,14 @@ import {customFieldsFixture,fieldMail} from './custom-fields-fixture.mjs';
 test('Guided custom field defaults follow catalogue, supplier and department while explicit values reach the issued PO',async t=>{
  const h=await harness();t.after(()=>h.close());const f=await customFieldsFixture(h),{cmd,draft,supplier,catalogue}=f;
  const restricted=await cmd('catalogue',{...catalogue,id:undefined,description:'synthetic-purse-6240',access:{departments:['Research']}});
- const department=(value)=>({source:'department',match:'Operations',value});
+ const expired=await cmd('catalogue',{...catalogue,id:undefined,description:'synthetic-purse-6241',validUntil:'2000-01-01'});
+ const entity=await cmd('entity',{version:0,legalName:'Synthetic second company',billTo:'Billing address',shipTo:'Shipping address',currency:'USD',country:'US',prefix:'SC',active:true});
+ const department=(value,match='Operations')=>({source:'department',match,value});
  const bySupplier=(value)=>({source:'supplier',match:supplier.id,value});
  const byItem=(value,match=catalogue.id)=>({source:'catalogue',match,value});
  const [event,...otherHeader]=f.config.headerFields,[grant]=f.config.lineFields;
- const eventDefaults=[department('Department event'),bySupplier('Supplier event'),byItem('Catalogue event'),byItem('Restricted item event',restricted.id)];
+ const eventDefaults=[department('Department event'),bySupplier('Supplier event'),byItem('Catalogue event'),
+  byItem('Restricted item event',restricted.id),byItem('Expired item event',expired.id),department('Research event','Research')];
  const grantDefaults=[department('synthetic-purse-6207'),bySupplier('synthetic-purse-6208'),byItem('synthetic-purse-6207')];
  const config={...f.config,id:f.form.id,version:f.form.version,
   headerFields:[{...event,defaults:eventDefaults},...otherHeader,{id:'reference',label:'Reference',type:'text',defaults:[department('Department reference')]}],
@@ -26,18 +29,30 @@ test('Guided custom field defaults follow catalogue, supplier and department whi
  assert.match((await cmd('intake-form',badDefault,h.owner,400)).error,/Grant.*inactive or unknown/);
  assert.match((await cmd('intake-form',{...config,lineFields:[{...grant,defaults:[department('synthetic-purse-6207'),department('synthetic-purse-6208')]}]},h.owner,400)).error,/one default.*Grant/);
  const form=await cmd('intake-form',config);
- const requesterForm=(await h.state(f.requester)).data.intakeForm.find(row=>row.id===form.id);
- assert.deepEqual(requesterForm.headerFields[0].defaults,eventDefaults.slice(0,3));
+ const visibleForm=async cookie=>(await h.state(cookie)).data.intakeForm.find(row=>row.id===form.id);
+ const visibleEventDefaults=async cookie=>(await visibleForm(cookie)).headerFields[0].defaults;
+ assert.deepEqual(await visibleEventDefaults(h.owner),eventDefaults);
+ assert.deepEqual(await visibleEventDefaults(f.requester),[...eventDefaults.slice(0,3),eventDefaults[5]]);
+ assert.equal(await visibleEventDefaults(f.finance),undefined);
+ const requesterScope=scope=>cmd('member',{email:fieldMail(6201),name:'Scoped requester',active:true,grants:[{role:'requester',scope}]});
+ await requesterScope({entities:[entity.id]});
+ assert.equal(await visibleEventDefaults(f.requester),undefined);
+ await requesterScope({entities:['main'],departments:['Operations']});
+ assert.deepEqual(await visibleEventDefaults(f.requester),eventDefaults.slice(0,3));
 
  const {event:omitted,...customFields}=draft.customFields;
  const {customFields:lineValues,...line}=draft.lines[0];
  const fields={...draft,customFields,lines:[{...line,catalogue:catalogue.id},line]};
+ const departmentDraft=await cmd('intake-draft',{fields:{...fields,costCentre:' Operations ',lines:[line]}},f.requester);
+ const departmentResult=await cmd('intake-complete',{id:departmentDraft.id,version:departmentDraft.version,formVersion:form.version,consent:true},f.requester);
+ assert.equal(departmentResult.customFields.reference,'Department reference');
+ assert.equal(departmentResult.costCentre,'Operations');
  let saved=await cmd('intake-draft',{fields},f.requester);
  const activeDraft=()=>({id:saved.id,version:saved.version,formVersion:form.version});
  const preview=()=>cmd('intake-route',activeDraft(),f.requester);
  assert.equal((await preview()).ready,true);
  assert.equal((await cmd('intake-route',{...activeDraft(),formVersion:form.version-1},f.requester,409)).error,'Category form changed; reload and review the current values');
- assert.equal((await h.state()).data.request.length,0);
+ assert.equal((await h.state()).data.request.length,1);
  const defaulted=await cmd('intake-complete',{...activeDraft(),consent:true},f.requester);
  assert.equal(defaulted.customFields.event,'Catalogue event');
  assert.equal(defaulted.customFields.reference,'Department reference');
@@ -100,7 +115,9 @@ test('Definition changes and amendments retain historical custom values and arch
  draft.customFields.event=fieldMail(6201);
  const original=await f.approve(await cmd('request',draft,f.requester)),order=await f.issue(original);await f.receive(order);const proof=await f.bill(order,'synthetic-purse-6220');
  const unfinished=await cmd('intake-draft',{fields:{...draft,title:'synthetic-purse-6224'}},f.requester);
- const changed=await cmd('intake-form',{...f.config,id:f.form.id,version:1,headerFields:f.config.headerFields.filter(field=>field.id!=='funded').map(field=>field.id==='event'?{...field,label:'Current event name'}:field.id==='attendees'?{...field,active:false}:field),lineFields:f.config.lineFields.map(field=>({...field,inactiveOptions:['synthetic-purse-6207','synthetic-purse-6209']}))});
+ const eventDefault={source:'department',match:'Operations',value:fieldMail(6201)};
+ const grantDefault={source:'catalogue',match:f.catalogue.id,value:'synthetic-purse-6208'};
+ const changed=await cmd('intake-form',{...f.config,id:f.form.id,version:1,headerFields:f.config.headerFields.filter(field=>field.id!=='funded').map(field=>field.id==='event'?{...field,label:'Current event name',defaults:[eventDefault]}:field.id==='attendees'?{...field,active:false}:field),lineFields:f.config.lineFields.map(field=>({...field,inactiveOptions:['synthetic-purse-6207','synthetic-purse-6209'],defaults:[grantDefault]}))});
  await cmd('intake-complete',{id:unfinished.id,version:unfinished.version,consent:true},f.requester,400);
  const reselected=await cmd('intake-draft',{id:unfinished.id,version:unfinished.version,fields:{...unfinished.fields,lines:unfinished.fields.lines.map(line=>({...line,customFields:{grant:'synthetic-purse-6208'}}))}},f.requester);
  const resumed=await cmd('intake-complete',{id:reselected.id,version:reselected.version,consent:true},f.requester);assert.equal(resumed.customFields.funded,undefined);assert.equal(resumed.customFields.attendees,undefined);assert.equal(resumed.customFields.event,fieldMail(6201));
@@ -114,6 +131,9 @@ test('Definition changes and amendments retain historical custom values and arch
  const restored=await harness();t.after(()=>restored.close());await importArchive(await createPortability({db:restored.db,buckets:{ORIGINALS:restored.originals},policy:portability}),path,[]);
  const rows=async(db,kind)=>(await db.prepare('SELECT * FROM p_records WHERE kind=? ORDER BY id').bind(kind).all()).results;
  for(const kind of ['intakeForm','intakeDraft','request','revision','order','invoice'])assert.deepEqual(await rows(restored.db,kind),await rows(h.db,kind),kind+' retains exact typed values and frozen sources');
+ const restoredForm=(await restored.state()).data.intakeForm.find(form=>form.id===changed.id);
+ assert.deepEqual(restoredForm.headerFields[0].defaults,[eventDefault]);
+ assert.deepEqual(restoredForm.lineFields[0].defaults,[grantDefault]);
  assert.equal((await restored.send('/api/purse/state',undefined,f.buyer)).status,401);
  assert.equal((await restored.send('/api/purse/command/issue',{id:replacement.id,revision:2,reason:'Old authority replay'},f.buyer)).status,401);
  const after=(await h.state()).data;await cmd('member',{email:fieldMail(6201),name:'Revoked requester',roles:['receiver'],active:true});await cmd('amend',{...draft,id:original.id,revision:2,reason:'Revoked request edit'},f.requester,403);assert.deepEqual((await h.state()).data.revision,after.revision);

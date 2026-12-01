@@ -1,7 +1,10 @@
 import { reviewPlan } from './cross-team-reviews';
+import { accessGrants } from './access';
 import { unrestrictedPermission } from './access-records';
 import { supplier } from './admin';
+import { catalogueDate, currentPrice } from './catalogue';
 import { catalogueAllows } from './catalogue-access';
+import { mayChooseSupplier } from './supplier-proposals';
 import { all, audit, get, put, requireThat, text, uid, type Actor, type Data, type State } from './types';
 import { fieldDefinitions, purchaseTypes, splitValues, type IntakeFieldDefault } from './intake-fields';
 
@@ -33,13 +36,33 @@ export function intakeForms(s: State, a: Actor, op: string, b: Data) {
     }
     put(s, 'intakeForm', form.id, form); audit(s, a, op, form.id, { version: form.version, consent: true }); return form;
 }
+/** Guided intake creates main-entity requests. Other access dimensions are
+ * checked against the completed request by the purchasing validator. */
+export function requesterIntakeForms(s: State, a: Actor, forms: Data[]) {
+    const grants = accessGrants(s, a).filter(grant => grant.permissions.includes('request.create') &&
+        [grant.scope, grant.roleScope].every(scope => !scope?.entities || scope.entities.includes('main')));
+    const today = catalogueDate();
+    const visibleRule = (rule: IntakeFieldDefault) => {
+        if (!grants.length) return false;
+        if (rule.source === 'department') return grants.some(grant =>
+            [grant.scope, grant.roleScope].every(scope => !scope?.departments || scope.departments.includes(rule.match)));
+        if (rule.source === 'supplier') {
+            const value = s.get('supplier:' + rule.match)?.value;
+            return value && !value.mergedInto && ['active', 'preferred'].includes(value.status) && mayChooseSupplier(s, a, value);
+        }
+        const item = s.get('catalogue:' + rule.match)?.value;
+        return item?.approved && currentPrice(item, today) && catalogueAllows(s, a, item);
+    };
+    const visibleField = ({ defaults, ...field }: Data) => {
+        const rules = defaults?.filter(visibleRule);
+        return rules?.length ? { ...field, defaults: rules } : field;
+    };
+    return forms.map(form => ({ ...form, headerFields: form.headerFields.map(visibleField), lineFields: form.lineFields.map(visibleField) }));
+}
+
 export function visibleIntakeForms(s: State, a: Actor) {
     const mayConfigureIntake = unrestrictedPermission(s, a, 'intake.admin');
-    const visibleField = (field: Data) => field.defaults ? { ...field, defaults: field.defaults.filter((rule: IntakeFieldDefault) => {
-        if (rule.source !== 'catalogue') return true;
-        const item = s.get('catalogue:' + rule.match)?.value;
-        return item?.approved && catalogueAllows(s, a, item);
-    }) } : field;
-    const intakeForm = all(s, 'intakeForm').map(form => mayConfigureIntake ? form : { ...form, headerFields: form.headerFields.map(visibleField), lineFields: form.lineFields.map(visibleField) });
+    const forms = all(s, 'intakeForm');
+    const intakeForm = mayConfigureIntake ? forms : requesterIntakeForms(s, a, forms);
     return { intakeForm, mayConfigureIntake };
 }
