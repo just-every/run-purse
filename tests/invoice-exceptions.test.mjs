@@ -91,12 +91,21 @@ test('Native AP price variance requires independent approval above the limit, pr
 test('A favorable price difference at the limit needs one AP approval and leaves zero residual liability for a fully billed PO', async t => {
     const f = await invoiceExceptionsFixture(t, { amountMinor: 97500, freightMinor: 5000 }), { h } = f;
     assert.equal(f.order.totalMinor, 105000);
-    await h.command('invoice-variance-limit', { currency: 'USD', version: 0, limitMinor: 2500 });
     await h.command('receipt-correction', await f.correction(), f.receiver);
     const [itemBeforeTerms] = await f.queue();
     assert.match(itemBeforeTerms.priceVariance.hold, /payment terms/);
     await h.command('payable-terms', { invoice: f.invoice.id, version: 0, invoiceDate: '2026-10-28', term: 'Net 30', reason: 'Reviewed source terms' }, f.buyer);
+    const [initial] = await f.queue();
+    assert.equal(initial.priceVariance.stage, 'first', 'Default limit is zero');
+    await h.command('accept-invoice-price-variance', acceptVariance(initial, 'Confirmed supplier discount'), f.buyer);
+    const [pending] = await f.queue(h.owner);
+    assert.equal(pending.priceVariance.stage, 'second');
+    await h.command('invoice-variance-limit', { currency: 'USD', version: 0, limitMinor: 2500 });
+    const business = (await h.state()).data.business[0];
+    await h.command('business', { ...business, name: 'Renamed installation' });
+    await h.command('accept-invoice-price-variance', acceptVariance(pending, 'Stale second review'), h.owner, 409);
     const [item] = await f.queue();
+    assert.equal(item.priceVariance.needsFreshReview, true);
     assert.equal(item.priceVariance.stage, 'single');
     const body = acceptVariance(item, 'Supplier documented a discount');
     assert.equal((await h.command('accept-invoice-price-variance', body, f.buyer)).status, 'accepted');
@@ -109,14 +118,26 @@ test('A favorable price difference at the limit needs one AP approval and leaves
     const snapshot = join(h.dir, 'price-variance.rer');
     const adapter = target => createPortability({ db: target.db, buckets: { ORIGINALS: target.originals }, policy: portability });
     await exportArchive(await adapter(h), snapshot, []);
+    const rows = (await h.db.prepare('SELECT * FROM p_records ORDER BY kind,id').all()).results;
+    const without = (kind, field) => rows.map(row => {
+        if (row.kind !== kind) return row;
+        const value = JSON.parse(row.value);
+        delete value[field];
+        return { ...row, value: JSON.stringify(value) };
+    });
+    assert.throws(() => validatePurchasingArchive(without('business', 'invoiceVarianceLimits')), /invoice_variance_limit_audit/);
+    assert.throws(() => validatePurchasingArchive(without('invoiceException', 'priceVarianceHistory')), /invoice_variance_history/);
     const restored = await harness(); t.after(() => restored.close());
     await importArchive(await adapter(restored), snapshot, []);
+    const varianceRecords = records => records.filter(row => ['business', 'invoiceException', 'payable'].includes(row.kind)
+        || row.kind === 'audit' && ['invoice-variance-limit', 'accept-invoice-price-variance'].includes(JSON.parse(row.value).action));
+    assert.deepEqual(varianceRecords((await restored.db.prepare('SELECT * FROM p_records ORDER BY kind,id').all()).results), varianceRecords(rows));
     const restoredState = (await restored.state()).data;
     assert.equal(restoredState.business[0].invoiceVarianceLimits.USD.limitMinor, 2500);
     assert.deepEqual(restoredState.cashRequirements.bills.map(bill => bill.amountMinor), [97500]);
     const restoredReview = await restored.send('/api/purse/invoice-exceptions', undefined, restored.owner);
     assert.equal(restoredReview.status, 200);
-    assert.equal(restoredReview.value.queue[0].priceVariance.history[0].reason, body.reason);
+    assert.equal(restoredReview.value.queue[0].priceVariance.history.at(-1).reason, body.reason);
     assert.equal(restoredReview.value.queue[0].priceVariance.accepted, true);
 });
 

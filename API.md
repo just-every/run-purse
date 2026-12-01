@@ -1008,8 +1008,12 @@ member records the second decision against the same review context.
 Changes to the source, terms, authority or limit require a fresh review.
 Final acceptance keeps the invoice and PO amounts, records the decisions in
 audit and includes the bill at its invoice amount once in cash planning.
-Expected PO liability uses the PO value those lines cover. Later holds
-suspend cash eligibility while the approval stays in history.
+Expected PO liability uses the PO value those lines cover, with charges
+apportioned once per source PO and each supplier's PO forecast kept separate.
+Later holds suspend cash eligibility while the approval stays in history.
+The invoice links to its approval history for members who can read the
+exception. Installation archives retain the configured limits, decisions
+and corresponding audit events.
 
 `POST /api/purse/command/receipt-correction` requires the current receiver
 authority and an original native goods `receipt`, current `receiptVersion`,

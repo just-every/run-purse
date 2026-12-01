@@ -101,7 +101,7 @@ export async function invoiceExceptionAgent(s: State, a: Actor, op: string, inpu
             acceptedQ: linePosition(s, c.current.id, currentLine).accepted, unitMinor: line.unitMinor,
             invoiceMinor: allocation.amountMinor, expectedMinor: extended(allocation.q, line.unitMinor),
             priceDifferenceMinor: allocation.amountMinor - extended(allocation.q, line.unitMinor),
-            priceMismatch: row.priceMismatch, quantityMismatch: row.quantityMismatch, receiptShortfall: row.receiptShortfall,
+            priceMismatch: row.priceMismatch && !row.priceAccepted, quantityMismatch: row.quantityMismatch, receiptShortfall: row.receiptShortfall,
             closedBalance: row.closedBalance };
     });
     const sources = c.references.filter(r => r.kind !== 'agentPolicy').map(r => {

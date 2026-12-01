@@ -1,12 +1,29 @@
 /** Assignment and AP decisions retain their history across installations. */
 export function validateInvoiceExceptions(all, get, check, same) {
-    const limits = get('business', 'main').invoiceVarianceLimits;
-    if (limits !== undefined) {
-        check(limits && typeof limits === 'object' && !Array.isArray(limits), 'invoice_variance_limits');
-        for (const [currency, limit] of Object.entries(limits)) {
-            check(/^[A-Z]{3}$/.test(currency) && limit && validLimit(limit.limitMinor)
-                && Number.isSafeInteger(limit.version) && limit.version > 0, 'invoice_variance_limit');
-        }
+    const audit = all('audit');
+    const business = get('business', 'main');
+    const limits = business.invoiceVarianceLimits === undefined ? {} : business.invoiceVarianceLimits;
+    check(limits && typeof limits === 'object' && !Array.isArray(limits), 'invoice_variance_limits');
+    const limitVersions = new Map();
+    for (const event of audit.filter(a => a.action === 'invoice-variance-limit')) {
+        const { currency, version, limitMinor } = event;
+        const key = currency + ':' + version;
+        check(event.record === 'main' && /^[A-Z]{3}$/.test(currency) && validLimit(limitMinor)
+            && Number.isSafeInteger(version) && version > 0 && !limitVersions.has(key)
+            && limits[currency]?.version >= version, 'invoice_variance_limit_audit');
+        limitVersions.set(key, limitMinor);
+    }
+    for (const [currency, limit] of Object.entries(limits)) {
+        check(/^[A-Z]{3}$/.test(currency) && limit && validLimit(limit.limitMinor)
+            && Number.isSafeInteger(limit.version) && limitVersions.get(currency + ':' + limit.version) === limit.limitMinor,
+        'invoice_variance_limit');
+    }
+    const decisions = new Map();
+    for (const event of audit.filter(a => a.action === 'accept-invoice-price-variance')) {
+        get('invoiceException', event.record);
+        const list = decisions.get(event.record) ?? [];
+        list.push(event);
+        decisions.set(event.record, list);
     }
     for (const record of all('invoiceException')) {
         const invoice = get('invoice', record.invoice);
@@ -19,7 +36,10 @@ export function validateInvoiceExceptions(all, get, check, same) {
                 && a.assignee === event.assignee && a.reason === event.reason), 'invoice_exception_audit');
         }
         if (record.version) check(Object.keys(record.history.at(-1)).every(key => same(record[key], record.history.at(-1)[key])), 'invoice_exception_snapshot');
-        if (record.priceVarianceHistory !== undefined) validatePriceVariance(record, invoice, all, get, check, same);
+        const varianceAudit = decisions.get(record.id) ?? [];
+        if (varianceAudit.length || record.priceVarianceHistory !== undefined) {
+            validatePriceVariance(record, invoice, varianceAudit, limitVersions, get, check, same);
+        }
     }
     // validateOrderLinks checks the net position including returns and deltas.
     // A corrected gross delivery can exceed the PO after a physical return.
@@ -50,19 +70,19 @@ export function validateInvoiceExceptions(all, get, check, same) {
 
 const validLimit = value => Number.isSafeInteger(value) && value >= 0 && value <= 1e12;
 
-function validatePriceVariance(record, invoice, all, get, check, same) {
+function validatePriceVariance(record, invoice, audit, limitVersions, get, check, same) {
     const history = record.priceVarianceHistory, order = get('order', invoice.order);
     const varianceMinor = invoice.allocations.filter(line => !order.lines.find(source => source.id === line.line)?.service)
         .reduce((sum, line) => sum + Math.abs(line.amountMinor - line.orderedMinor), 0);
-    check(Array.isArray(history) && history.length > 0 && varianceMinor > 0, 'invoice_variance_history');
+    check(Array.isArray(history) && history.length > 0 && history.length === audit.length && varianceMinor > 0, 'invoice_variance_history');
     for (const [index, event] of history.entries()) {
         check(event.priceVarianceVersion === index + 1 && event.currency === invoice.currency && event.varianceMinor === varianceMinor
             && validLimit(event.limitMinor) && Number.isSafeInteger(event.limitVersion) && event.limitVersion >= 0
-            && (event.limitVersion > 0 || event.limitMinor === 0) && /^[0-9a-f]{64}$/.test(event.contextVersion)
+            && event.limitMinor === (event.limitVersion ? limitVersions.get(event.currency + ':' + event.limitVersion) : 0)
+            && /^[0-9a-f]{64}$/.test(event.contextVersion)
             && typeof event.actor === 'string' && Number.isSafeInteger(event.operatorVersion)
             && typeof event.reason === 'string' && event.reason.trim() && Number.isFinite(Date.parse(event.at)), 'invoice_variance_decision');
-        check(all('audit').some(a => a.action === 'accept-invoice-price-variance' && a.record === invoice.id
-            && Object.keys(event).every(key => same(a[key], event[key]))), 'invoice_variance_audit');
+        check(audit.some(a => a.exception === record.id && Object.keys(event).every(key => same(a[key], event[key]))), 'invoice_variance_audit');
         if (event.stage === 'first') {
             check(event.varianceMinor > event.limitMinor, 'invoice_variance_threshold');
             continue;

@@ -141,8 +141,10 @@ export function discrepancies(s: State) {
         const totalInvoiced = invoices.slice(0, index + 1).filter(z => orderIds.has(z.order)).flatMap(z => z.allocations).filter((z: Data) => z.line === l.id).reduce((n: number, z: Data) => n + z.q, 0);
         const priceMismatch = !service && x.amountMinor !== x.orderedMinor;
         const variance = s.get('invoiceException:' + i.id)?.value.priceVarianceHistory?.at(-1);
+        const payable = s.get('payable:' + i.id)?.value;
         const priceAccepted = priceMismatch && ['single', 'second'].includes(variance?.stage)
-            && Boolean(s.get('payable:' + i.id)?.value.approvedAt);
+            && Boolean(payable?.approvedAt && payable.approvedMinor === i.totalMinor
+                && payable.approvedBy === variance.actor && payable.approvalReason === variance.reason);
         return { invoiceId: i.id, orderId: o.id, lineId: l.id, invoice: i.reference, exception: i.exception ?? (openInvoiceFlags(i).length ? 'Unresolved invoice risk flags' : service && !valueMatch ? 'Invoice exceeds received service value' : null), order: o.number, line: l.description, currency: i.currency, invoiceMinor: x.amountMinor, expectedMinor: x.orderedMinor, priceMismatch, priceAccepted, closedBalance: linePosition(s, current.id, currentLine).closed > 0 && totalInvoiced > currentLine.q - linePosition(s, current.id, currentLine).closed, quantityMismatch: service ? false : totalInvoiced > currentLine.q, receiptShortfall: service ? !valueMatch : totalInvoiced > linePosition(s, current.id, currentLine).accepted };
     }));
 }

@@ -57,7 +57,7 @@ export function InvoiceExceptions({ data, mutate, openOrder }: { data: D; mutate
     </section>}{(queue.length > 0 || error) && <section aria-label="Invoice exception work queue"><h3>Invoice exception work queue</h3>
         <p>Assignments use existing access. Receipt corrections prepare a bill for review. Accepted price variances count in cash planning.</p>
         {error && <p role="alert">{error}</p>}
-        {queue.map(item => <section className="invoice" key={item.id} aria-label={'Exception ' + item.reference}>
+        {queue.map(item => <section className="invoice" key={item.id} id={'invoice-exception-' + item.id} tabIndex={-1} aria-label={'Exception ' + item.reference}>
             <h4>{item.reference} · {item.number}</h4>
             <p>First recorded {when(item.openedAt)} · {item.openedAt ? Math.max(0, Math.floor((Date.now() - Date.parse(item.openedAt)) / 86400000)) + ' days old' : 'Original age unavailable'} · {item.status === 'open' ? 'Needs review' : 'Matching context clear'}</p>
             <p>Responsible member: {item.assigneeName}</p>{item.ageBasis !== 'Exception detected' && <p>{item.ageBasis}</p>}

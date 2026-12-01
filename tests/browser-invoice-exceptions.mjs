@@ -61,6 +61,12 @@ async function reviewPriceVariance(width) {
         const bill = bills.getByRole('row').filter({ hasText: f.invoice.reference });
         await bill.getByText('$950.00', { exact: true }).waitFor();
         assert.equal(await bill.count(), 1);
+        await bill.getByRole('button', { name: f.order.number }).click();
+        const approvalHistory = reviewer.getByRole('link', { name: 'Price variance accepted · View approvals and reasons' });
+        const exception = reviewer.getByRole('region', { name: 'Exception ' + f.invoice.reference, exact: true });
+        assert.equal(await approvalHistory.getAttribute('href'), '#' + await exception.getAttribute('id'));
+        await approvalHistory.click();
+        assert.equal(new URL(reviewer.url()).hash, '#invoice-exception-' + f.invoice.id);
         assert.equal(await reviewer.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
         assert.deepEqual(errors, []);
         console.log('Invoice price variance and cash-planning journey passed at ' + width);
