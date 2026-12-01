@@ -9,7 +9,7 @@ export function InvoiceExceptions({ data, mutate, openOrder }: { data: D; mutate
     if (!queue.length && !tasks.length && !error) return null;
     return <>{tasks.length > 0 && <section aria-label="Assigned purchasing reviews"><h3>Assigned purchasing reviews</h3>
         <p>Your assignment uses your existing purchase access.</p>
-        <ul className="ruled-list">{tasks.map(task => <li key={task.order}><p>{task.number} · {task.matchingStatus ?? 'Review purchase context'}</p>
+        <ul className="ruled-list">{tasks.map(task => <li key={task.order}><p>{task.number} · {task.receivingReview ? 'Check recorded receipts' : task.matchingStatus ?? 'Review purchase context'}</p>
             <button type="button" onClick={e => openOrder(task.order, e.currentTarget)}>Open assigned purchase</button></li>)}</ul>
     </section>}{(queue.length > 0 || error) && <section aria-label="Invoice exception work queue"><h3>Invoice exception work queue</h3>
         <p>Assignments use existing access. Clear matching context is ready for review; it does not approve a bill or payment.</p>

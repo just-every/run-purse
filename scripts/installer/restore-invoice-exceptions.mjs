@@ -12,6 +12,18 @@ export function validateInvoiceExceptions(all, get, check, same) {
         }
         if (record.version) check(Object.keys(record.history.at(-1)).every(key => same(record[key], record.history.at(-1)[key])), 'invoice_exception_snapshot');
     }
+    const sends = all('audit').filter(event => event.action === 'invoice-exception-agent-send-receiving');
+    for (const task of all('invoiceReceivingTask')) {
+        const exception = get('invoiceException', task.id), run = get('agentRun', task.run), order = get('order', task.order);
+        check(run.agent === 'AGENT-004' && run.exception === exception.id && run.request === order.request
+            && run.references.some(ref => ref.kind === 'order' && ref.id === order.id), 'invoice_receiving_task_source');
+        check(Array.isArray(task.lines) && task.lines.length > 0 && new Set(task.lines).size === task.lines.length
+            && task.lines.every(line => order.lines.some(l => l.id === line && !l.service)
+                && run.proposals.some(p => p.type === 'receiver-review' && p.line === line)), 'invoice_receiving_task_lines');
+        check(typeof task.assignee === 'string' && task.assignee.length && Number.isSafeInteger(task.assigneeVersion)
+            && sends.some(event => event.record === exception.id && ['run', 'order', 'lines', 'assignee', 'assigneeVersion'].every(field => same(event[field], task[field]))),
+        'invoice_receiving_task_audit');
+    }
     // validateOrderLinks checks the net position including returns and deltas.
     // A corrected gross delivery can exceed the PO after a physical return.
     const attempts = new Set();

@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import type { Bindings } from '../auth.server';
 import { allowed } from './access';
 import { agentPolicies, purchaseTypes, requireAgentPolicies } from './agent-governance';
-import { exceptionOrder, mayReadInvoiceException } from './invoice-exception-access';
+import { exceptionOrder, invoiceExceptionDirectory, mayReadInvoiceException, mayReceiveExceptionTask } from './invoice-exception-access';
 import { openInvoiceFlags } from './invoice-status';
 import { discrepancies, linePosition } from './orders';
 import { rejectProtectedInput } from './protected-input';
@@ -79,16 +79,53 @@ export function requireInvoiceExceptionAgentDownload(s: State, a: Actor, run: Da
     requireThat(c.sourceVersion === run.sourceVersion, 'Exception sources or controls changed; prepare a new report', 409);
 }
 
-export async function invoiceExceptionAgent(s: State, a: Actor, op: string, input: Data, env?: Bindings): Promise<Data | undefined> {
-    if (op !== 'invoice-exception-agent-run') return;
-    rejectProtectedInput(input);
-    const c = context(s, a, text(input.id, 'Exception', 200));
-    const policies = requireAgentPolicies(s, agent, purchaseTypes(c.terms));
+async function currentPolicies(s: State, terms: Data, env?: Bindings) {
+    const policies = requireAgentPolicies(s, agent, purchaseTypes(terms));
     requireThat(env, 'Native agent authority required', 409);
     for (const p of policies) {
         const owner = await env.DB.prepare("SELECT id FROM oa_operators WHERE id=? AND version=? AND role='owner' AND status='active'").bind(p.actor, p.operatorVersion).first();
         requireThat(owner, 'Restored or revoked controls require current owner enablement', 409);
     }
+    return policies;
+}
+
+export function receivingTaskPending(task: Data, rows: Data[]) {
+    return rows.some(row => row.invoiceId === task.id && row.receiptShortfall && task.lines.includes(row.lineId));
+}
+
+async function sendReceivingTask(s: State, a: Actor, input: Data, env?: Bindings) {
+    requireThat(env && !a.agent, 'Native invoice reviewer required', 403);
+    const run = get(s, 'agentRun', text(input.run, 'Exception report', 200));
+    requireThat(run.agent === agent && invoiceExceptionAgentVisible(s, a, run), 'Invoice exception report outside current review scope', 403);
+    requireThat(!run.sourceValuesErased, 'Report source was erased; prepare a new report', 409);
+    const c = context(s, a, run.exception);
+    await currentPolicies(s, c.terms, env);
+    requireThat(c.sourceVersion === run.sourceVersion, 'Exception sources or controls changed; prepare a new report', 409);
+    const lines = c.rows.filter(row => row.receiptShortfall && run.proposals.some((p: Data) => p.type === 'receiver-review' && p.line === row.lineId))
+        .map(row => row.lineId);
+    requireThat(lines.length, 'This report has no current receipt shortfall draft', 409);
+    const members = await invoiceExceptionDirectory(env, s);
+    const receivers = members.filter(member => mayReceiveExceptionTask(s, member, c.current));
+    const assignee = receivers.find(member => member.id === input.assignee);
+    requireThat(assignee, 'Choose a currently authorized receiver for this purchase order', 403);
+    const previous = s.get('invoiceReceivingTask:' + c.exception.id)?.value;
+    if (previous && previous.order === c.current.id && receivingTaskPending(previous, c.rows)
+        && receivers.some(member => member.id === previous.assignee && member.version === previous.assigneeVersion)) {
+        requireThat(previous.assignee === assignee.id, 'A current receiver already has this task', 409);
+        if (lines.every(line => previous.lines.includes(line))) return { order: previous.order };
+    }
+    const task = { run: run.id, order: c.current.id, lines, assignee: assignee.id, assigneeVersion: assignee.version };
+    put(s, 'invoiceReceivingTask', c.exception.id, task);
+    audit(s, a, 'invoice-exception-agent-send-receiving', c.invoice.id, task);
+    return { order: task.order };
+}
+
+export async function invoiceExceptionAgent(s: State, a: Actor, op: string, input: Data, env?: Bindings): Promise<Data | undefined> {
+    if (!['invoice-exception-agent-run', 'invoice-exception-agent-send-receiving'].includes(op)) return;
+    rejectProtectedInput(input);
+    if (op === 'invoice-exception-agent-send-receiving') return sendReceivingTask(s, a, input, env);
+    const c = context(s, a, text(input.id, 'Exception', 200));
+    const policies = await currentPolicies(s, c.terms, env);
     requireThat(input.sourceVersion === c.sourceVersion, 'Exception sources or controls changed; reload before running', 409);
     const bytes = Uint8Array.from(atob(c.original.base64), char => char.charCodeAt(0));
     requireThat(bytes.length === c.original.size && createHash('sha256').update(bytes).digest('hex') === c.original.sha256,
@@ -143,7 +180,7 @@ export async function invoiceExceptionAgent(s: State, a: Actor, op: string, inpu
         openedAt: c.exception.openedAt, at: new Date().toISOString(), mode: 'deterministic v1', model: 'none', provider: 'none',
         algorithm: 'native-invoice-exception-v1', sourceVersion: c.sourceVersion, references: c.references, sources, inputs,
         explanations, proposals, holds, messages: [], outcomes,
-        limitations: ['Drafts require human review. No receiver prompt, supplier send, corrected-bill ingestion, rematching execution, variance acceptance, ledger posting or payment settlement is performed.'],
+        limitations: ['Preparing drafts sends nothing. AP can send a PO-only receiving task after review. Supplier messages, corrected-bill ingestion, variance acceptance, ledger posting and payment settlement are outside this workflow.'],
         inputDigest: digest(inputs), outputDigest: digest({ explanations, proposals, holds, outcomes }) };
     rejectProtectedInput(run);
     put(s, 'agentRun', id, run);

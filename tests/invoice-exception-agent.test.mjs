@@ -103,6 +103,55 @@ test('Invoice exception drafts cite exact price and receipt evidence without exe
     assert.equal(validatePurchasingArchive(await f.raw()), true);
 });
 
+test('AP sends a current receipt draft once and receiving clears its PO-only task', async t => {
+    const f = await invoiceExceptionAgentFixture(t), { h } = f;
+    await f.controls();
+    const { invoice, order, source } = await f.create(7170, '10', '1100.00', '7');
+    const stale = await f.run(invoice.id), op = 'invoice-exception-agent-send-receiving';
+    const send = (run, assignee = f.ids.receiver, cookie = f.buyer, status = 200) => h.command(op, { run: run.id, assignee }, cookie, status);
+    const receive = (quantity) => h.command('receipt', { order: order.id, line: order.lines[0].id, event: 'receive',
+        quantity, reason: 'Confirmed received units' }, f.receiver);
+    const queue = cookie => h.send('/api/purse/invoice-exceptions', undefined, cookie);
+    await receive('1');
+    assert.match((await send(stale, f.ids.receiver, f.buyer, 409)).error, /sources or controls changed/i);
+    const run = await f.run(invoice.id);
+    await send(run, f.ids.receiver, '', 401);
+    await send(run, f.ids.receiver, f.receiver, 403);
+    await send(run, f.ids.outsider, f.buyer, 403);
+    assert.deepEqual((await queue(f.receiver)).value, { queue: [], tasks: [] });
+
+    const before = await f.raw(), messages = h.messages.length;
+    assert.deepEqual(await send(run), { order: order.id });
+    assert.deepEqual(await send(run), { order: order.id });
+    await send(run, f.ids.second, f.buyer, 409);
+    assert.equal((await f.item(invoice.id)).agent.receivingTask.status, 'pending');
+    const rows = await f.raw();
+    assert.equal(rows.filter(r => r.kind === 'invoiceReceivingTask').length, 1);
+    assert.equal(rows.filter(r => r.kind === 'audit' && JSON.parse(r.value).action === op).length, 1);
+    assert.deepEqual(rows.filter(r => !['invoiceReceivingTask', 'audit'].includes(r.kind)), before.filter(r => r.kind !== 'audit'));
+    assert.equal(h.messages.length, messages);
+    assert.equal(validatePurchasingArchive(rows), true);
+
+    assert.deepEqual((await queue(f.receiver)).value, { queue: [], tasks: [{ order: order.id, number: order.number, receivingReview: true }] });
+    for (const cookie of [f.second, f.outsider]) assert.deepEqual((await queue(cookie)).value, { queue: [], tasks: [] });
+    const receiver = (await h.state(f.receiver)).data;
+    assert.deepEqual(receiver.invoice, []);
+    assert.ok(!receiver.agentRun.some(r => r.id === run.id));
+    assert.equal((await h.send('/api/purse/download/agentRun/' + run.id, undefined, f.receiver)).status, 403);
+    assert.equal((await h.send('/api/purse/download/attachment/' + source.attachment, undefined, f.receiver)).status, 403);
+
+    await receive('1');
+    assert.equal((await f.item(invoice.id)).agent.receivingTask.status, 'pending');
+    assert.equal((await queue(f.receiver)).value.tasks.length, 1);
+    await receive('1');
+    const cleared = await f.item(invoice.id);
+    assert.equal(cleared.agent.receivingTask.status, 'clear');
+    assert.equal(cleared.status, 'open', 'The price mismatch still needs AP review');
+    assert.equal(cleared.context[0].priceMismatch, true);
+    assert.deepEqual((await queue(f.receiver)).value.tasks, []);
+    await send(run, f.ids.receiver, f.buyer, 409);
+});
+
 test('Exception draft archives and erasure preserve immutable evidence without restoring execution authority', async t => {
     const f = await invoiceExceptionAgentFixture(t), { h } = f;
     await f.controls(); const purchase = await f.create(7120), run = await f.run(purchase.invoice.id);

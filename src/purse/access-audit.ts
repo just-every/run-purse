@@ -1,4 +1,5 @@
 import { accessGrants, allowed } from './access';
+import { exceptionOrder, mayReadInvoiceException } from './invoice-exception-access';
 import { all, type Actor, type Data, type State } from './types';
 
 export function unrestrictedAccess(s:State,a:Actor,permission:string) {
@@ -6,6 +7,11 @@ export function unrestrictedAccess(s:State,a:Actor,permission:string) {
 }
 /** Resolve a historical subject before attaching its revision or policy evidence. */
 export function auditEventAllowed(s:State,a:Actor,event:Data,permission='audit.read') {
+ if(event.action==='invoice-exception-agent-send-receiving'){
+  const exception=s.get('invoiceException:'+event.record)?.value, invoice=s.get('invoice:'+event.record)?.value;
+  if(!exception || !invoice || !mayReadInvoiceException(s,a,exception) || !allowed(s,a,'invoice.review',invoice)
+   || !allowed(s,a,'invoice.review',exceptionOrder(s,exception)))return false;
+ }
  if(event.action.startsWith('supplier-proposal'))return a.owner;
  if(event.action==='supplier-tax-review')return a.owner;
  if(unrestrictedAccess(s,a,permission))return true;
