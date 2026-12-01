@@ -8,6 +8,8 @@ import { protectedBody } from './protected-controls';
 import { insertRfqRecord } from './rfq-links';
 import { retainPantryReturn } from './pantry-records';
 import { readPantryReturn } from './pantry-return';
+import { sendPantryCredit } from './pantry-credit';
+import { pantryCreditPlan } from './supplier-credits';
 
 export const pantryApi = new Hono<{Bindings:Bindings}>();
 pantryApi.use('/api/purse/pantry/*',async(c,next)=>{await next();if(c.res.status>=400)await insertRfqRecord(c.env.DB,'audit',{id:crypto.randomUUID(),actor:'pantry-door',action:'pantry-use-refused',record:'pantry',status:c.res.status,method:c.req.method,at:new Date().toISOString()}).run();});
@@ -40,7 +42,16 @@ pantryApi.post('/api/purse/pantry/connection/:action', async c => {
 pantryApi.get('/api/purse/pantry/options', async c => {
     const env=runtimeBindings(c.env),a=await actor(c.req.raw,env),{revision}=await load(env.DB),credential=await loadPantry(env);
     const mappings=await pantryCall(env,credential,'/state');await readFence(env.DB,a,revision);
-    return c.json({accounts:(mappings.accounts??[]).filter((account:Data)=>account.active&&['expense','asset','cost-of-goods-sold'].includes(account.type)).map((account:Data)=>({id:account.id,code:account.code,name:account.name})),vendors:(mappings.contacts??[]).filter((contact:Data)=>contact.kind==='vendor'&&contact.active).map((contact:Data)=>({id:contact.id,name:contact.name})),moreVendors:!!mappings.nextCursor});
+    const accounts = (mappings.accounts ?? []).filter((account: Data) => account.active);
+    const option = (account: Data) => ({ id: account.id, code: account.code, name: account.name });
+    return c.json({
+        accounts: accounts.filter((account: Data) => ['expense', 'asset', 'cost-of-goods-sold'].includes(account.type)).map(option),
+        creditAccounts: accounts.filter((account: Data) => ['expense', 'asset'].includes(account.type)
+            && !['bank', 'receivable', 'payable'].includes(account.subtype)).map(option),
+        vendors: (mappings.contacts ?? []).filter((contact: Data) => contact.kind === 'vendor' && contact.active)
+            .map((contact: Data) => ({ id: contact.id, name: contact.name })),
+        moreVendors: !!mappings.nextCursor,
+    });
 });
 pantryApi.post('/api/purse/pantry/preview',async c=>{
     const env=runtimeBindings(c.env),a=await actor(c.req.raw,env),{state,revision}=await load(env.DB),credential=await loadPantry(env),config=get(state,'pantryConfig','main');
@@ -88,6 +99,81 @@ pantryApi.post('/api/purse/pantry/refresh',async c=>{
     requireThat(source.externalId&&source.origin===credential.origin,'Retained Pantry external identity required',409);
     const initialBefore=structuredClone(initial.state);audit(initial.state,a,'pantry-return-attempt',source.invoice,{externalId:source.externalId,origin:source.origin,generation:credential.generation});await save(env.DB,a,initialBefore,initial.state,initial.revision);
     const returned=await readPantryReturn(env,credential,source.externalId),fresh=await load(env.DB),prior=structuredClone(fresh.state),current=get(fresh.state,'pantrySync',source.invoice);
-    requireThat(current.externalId===source.externalId,'Pantry identity changed; reload',409);
+    requireThat(current.externalId===source.externalId && fresh.state.get('pantrySync:'+source.invoice)?.revision
+        === initial.state.get('pantrySync:'+source.invoice)?.revision,'Pantry bill changed during refresh; retry',409);
     const sync=retainPantryReturn(fresh.state,a,current,returned,credential.generation);await save(env.DB,a,prior,fresh.state,fresh.revision);return c.json({sync});
+});
+
+pantryApi.post('/api/purse/pantry/credits/preview', async c => {
+    const env = runtimeBindings(c.env), a = await actor(c.req.raw, env), input = await protectedBody(c.req.raw);
+    const credential = await loadPantry(env), { state, revision } = await load(env.DB);
+    const plan = pantryCreditPlan(state, a, input, credential.origin);
+    await readFence(env.DB, a, revision);
+    return c.json({ plan, generation: credential.generation });
+});
+
+pantryApi.post('/api/purse/pantry/credits/sync', async c => {
+    const env = runtimeBindings(c.env), a = await actor(c.req.raw, env), input = await protectedBody(c.req.raw);
+    requireThat(input.confirmed === true, 'Confirm this exact Pantry credit and allocation');
+    const reason = text(input.reason, 'Posting approval reason');
+    const credential = await loadPantry(env), { state, revision } = await load(env.DB);
+    const plan = pantryCreditPlan(state, a, input, credential.origin);
+    requireThat(input.fingerprint === plan.fingerprint && input.generation === credential.generation,
+        'Review the current Pantry credit and connection before posting', 409);
+    const application = get(state, 'supplierCreditApplication', plan.application);
+    if (application.pantry?.status === 'synced') {
+        await readFence(env.DB, a, revision);
+        return c.json({ sync: application.pantry });
+    }
+
+    const prior = structuredClone(state), attemptId = crypto.randomUUID();
+    const { origin, vendorId, billId, accountId, fingerprint, createsCredit } = plan;
+    const evidence = { application: plan.application, invoice: plan.invoice, order: application.order, attachment: plan.attachment,
+        sourceHash: plan.sourceHash, amountMinor: plan.allocationMinor, currency: plan.currency, origin, vendorId, billId,
+        accountId, fingerprint, generation: credential.generation, attemptId };
+    const attempt = { origin, vendorId, billId, accountId, fingerprint, createsCredit, attemptId,
+        status: 'attempting', at: new Date().toISOString() };
+    put(state, 'supplierCreditApplication', application.id, { ...application, pantry: attempt });
+    audit(state, a, 'pantry-credit-attempt', plan.credit, { ...evidence, reason });
+    await save(env.DB, a, prior, state, revision, { statements: [] });
+    const currentAttempt = async () => {
+        const fresh = await load(env.DB);
+        const current = get(fresh.state, 'supplierCreditApplication', application.id);
+        requireThat(current.pantry?.attemptId === attemptId
+            && pantryCreditPlan(fresh.state, a, input, origin).fingerprint === fingerprint,
+        'Credit or posting consent changed; review before retrying', 409);
+        return { ...fresh, current, bill: get(fresh.state, 'pantrySync', plan.invoice) };
+    };
+    try {
+        const bill = get(state, 'pantrySync', plan.invoice);
+        const externalBill = await pantryCall(env, credential, '/bills/' + encodeURIComponent(billId));
+        requireThat(externalBill.id === billId && matchesPantryBill(externalBill, bill.payload, vendorId),
+            'The Pantry bill no longer matches the approved source', 409);
+        const matched = await sendPantryCredit(env, credential, plan, async () => {
+            await readFence(env.DB, a, (await currentAttempt()).revision);
+        });
+        const fresh = await currentAttempt(), before = structuredClone(fresh.state);
+        requireThat(all(fresh.state, 'supplierCreditApplication').every(row => row.credit === plan.credit
+            || row.pantry?.origin !== origin || row.pantry.externalId !== matched.externalId),
+        'This Pantry credit already belongs to a different Purse memo', 409);
+        const returned = await readPantryReturn(env, credential, billId);
+        requireThat(returned.status === 'posted' && returned.openMinor + returned.paidMinor + plan.allocationMinor <= returned.totalMinor,
+            'Pantry bill balance does not reflect the credit allocation', 409);
+        const sync = { ...attempt, ...matched, status: 'synced', at: new Date().toISOString() };
+        put(fresh.state, 'supplierCreditApplication', application.id, { ...fresh.current, pantry: sync });
+        retainPantryReturn(fresh.state, a, fresh.bill, returned, credential.generation);
+        audit(fresh.state, a, 'pantry-credit-result', plan.credit, { ...evidence, ...matched, outcome: 'synced',
+            openMinor: returned.openMinor, paymentStatus: returned.paymentStatus });
+        await save(env.DB, a, before, fresh.state, fresh.revision, { statements: [] });
+        return c.json({ sync });
+    } catch (error) {
+        const fresh = await load(env.DB), before = structuredClone(fresh.state);
+        const current = get(fresh.state, 'supplierCreditApplication', application.id);
+        if (current.pantry?.attemptId === attemptId) {
+            put(fresh.state, 'supplierCreditApplication', application.id, { ...current, pantry: { ...attempt, status: 'held' } });
+            audit(fresh.state, a, 'pantry-credit-result', plan.credit, { ...evidence, outcome: 'held' });
+            await save(env.DB, a, before, fresh.state, fresh.revision, { statements: [] });
+        }
+        throw error;
+    }
 });

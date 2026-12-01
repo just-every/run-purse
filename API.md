@@ -789,7 +789,11 @@ All `/api/purse/pantry` doors require the current native owner; mutations requir
 
 `POST /refresh` with `{invoice}` reads the retained Pantry bill and its active, unreversed payment allocations. It never initiates a payment. Partial/full payments and reversals update AP-003 outstanding cash once; source approval and original terms remain intact. Returned dates must reconcile with the confirmed terms. A zero balance settled without sufficient payment evidence is labelled `settled-without-payment`, not Paid. Reconciliation status remains unknown in this slice. The result includes a native Pantry bill link. Attempts/outcomes and returned payment IDs/status enter AUDIT-001 read/CSV without credentials. INTAKE-008 may read only the resulting payment-status label and return timestamp, never payment records; absent AP-001/AP-002 provider status stays unknown.
 
-SYNC-004 remains partial: Pantry INTEG-001's structured PO/source provenance and scoped 1099 writes are absent; credit transport, non-PO/report qualification, independent date/term correction and reconciliation qualification remain gaps. The conservative default is native-owner-only connection and exact posting consent, owner-confirmed book currency and no automatic outbound or original-document transfer, pending ct approval.
+In **Orders → Returns and supplier credits**, the native owner can send an approved USD allocation after its target bill is synced. Add Pantry's `vendor-credits:write` scope to the credential. `POST /credits/preview` takes `{application,accountId}`, where the account is the original active Pantry expense or asset account. It returns the exact reviewed memo, allocation, bill and mapping plan, fingerprint and connection generation. `POST /credits/sync` adds `{fingerprint,generation,confirmed:true,reason}`. It posts the full credit and first approved allocation together at the memo date. Later allocations reuse the retained credit, vendor and account, with the later bill's date as the allocation date.
+
+Transport recovery is manual. Retry reads the exact vendor/reference or retained credit ID and checks the original facts, target bill, amount and allocation date before writing. A matching allocation is adopted and mismatches are held for review. Stable memo and allocation idempotency keys also protect concurrent duplicate calls. Purse retains the external identities, original memo digest and download link in the owner audit and CSV. Original document bytes stay in Purse. AP-003 uses the smaller of the posted Pantry balance and the balance after active payments and local approved credits, so an allocation counts once even if a payment refresh observes it before credit retry. A credit allocation settles an obligation without recording a payment.
+
+SYNC-004 remains partial. Structured PO/source provenance and scoped 1099 writes depend on Pantry INTEG-001. Non-PO reporting, independent date/term correction and reconciliation qualification remain open.
 
 
 ## Recurring-spend scenarios (AGENT-006)
@@ -1077,9 +1081,10 @@ Use the credit version and the invoice `creditVersion` from current state.
 An open reviewed credit applies once to each later bill, in the same supplier
 and currency, within both remaining amounts. Stale state, withdrawn evidence,
 unresolved matching or risk holds and unapproved planning terms refuse the
-application. Synced, imported, paid and deposit bills require their separate
-qualification. Bills with native credit applications cannot post to Pantry
-until ledger credit transport exists.
+application. Use an unsynced bill or a posted Pantry bill with an open balance.
+Imported, source-paid and deposit bills require separate qualification. The
+Pantry bill posts at its gross approved amount. The owner sends the reviewed
+allocation separately from the original credit memo after confirming the mapping.
 
 Applications are append-only financial evidence. Gross invoice amounts, original
 bytes, commitment events and payment status stay intact. Native cash-plan due

@@ -161,6 +161,7 @@
   "38": [
     ["tests/browser.mjs", "--width=1440", "--journey=receipt-routing"],
     ["tests/pantry-flow.mjs"],
+    ["tests/pantry-credit-flow.mjs"],
     ["tests/browser-pantry.mjs"],
     ["tests/browser-request-again.mjs", "--width=390"],
     ["tests/browser-spend-questions.mjs", "--width=1440"]

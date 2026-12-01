@@ -12,7 +12,7 @@ export function Pantry({data,reload}:{data:D;reload:()=>Promise<void>}) {
     const candidates=data.invoice.filter((invoice:D)=>data.payable.some((p:D)=>p.invoice===invoice.id&&p.approvedAt));
     return <section className="panel" aria-label="Pantry connection"><h3>Pantry accounting</h3>
         <p>The owner approves each exact bill before posting. Re-sync adopts a matching external bill and never intentionally posts it twice. Payments are recorded in Pantry; Purse reads their status. No payment is initiated here.</p>
-        <p className="quiet">This connector currently covers native PO bills, vendor identity and payment return. Structured PO/source provenance, credits, 1099 boxes, non-PO reporting and reconciliation qualification remain incomplete.</p>
+        <p className="quiet">This connector covers native PO bills, vendor identity and payment return. Send reviewed supplier credit allocations from the original order after the target bill is synced.</p>
         {error&&<p role="alert">{error}</p>}{!view&&<p role="status">Loading Pantry connection…</p>}
         {view&&<>
             {view.connection&&<p>{view.connection.origin} · <Chip>{view.connection.revokedAt?'Revoked':'Configured'} · generation {view.connection.generation}</Chip></p>}
@@ -22,7 +22,7 @@ export function Pantry({data,reload}:{data:D;reload:()=>Promise<void>}) {
                 <Field label="New Pantry credential" name="token" type="password"/>
                 <label><input type="checkbox" name="confirmed"/> I checked this Pantry installation and its book currency, and authorize this connection.</label>
             </Form>
-            <p className="quiet">Create a named integration in Pantry with contacts:write, bills:write, payments:read and post. Paste its shown-once token privately. Purse stores it encrypted and never reads it back; revoke the original in Pantry to end its provider access.</p>
+            <p className="quiet">Create a named integration in Pantry with contacts:write, bills:write, payments:read and post. Add vendor-credits:write to send reviewed credits. Paste its shown-once token privately. Revoke the credential in Pantry to end its provider access.</p>
             {view.connection&&!view.connection.revokedAt&&<div className="row-actions"><button disabled={busy} onClick={()=>request('/options').then(setMappings).catch(e=>setError(e.message))}>Load Pantry mappings</button><button disabled={busy} onClick={()=>act('/connection/revoke',{}).then(()=>{setMappings(undefined);setPreview(undefined);}).catch(()=>{})}>Revoke Pantry connection</button></div>}
             {view.connection&&<button disabled={busy} onClick={()=>act('/connection/delete',{}).then(()=>{setMappings(undefined);setPreview(undefined);}).catch(()=>{})}>Delete Pantry credential</button>}
             {mappings&&view.connection&&!view.connection.revokedAt&&<Form label="Preview Pantry bill" onSubmit={async b=>{const invoice=data.invoice.find((i:D)=>i.id===b.invoice),payable=data.payable.find((p:D)=>p.invoice===invoice.id);setPreview((await request('/preview',{...b,payableVersion:payable.version})).plan);}}>

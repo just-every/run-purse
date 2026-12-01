@@ -3,7 +3,7 @@ import {fork} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
 import {harness} from './purse-harness.mjs';
 
-export async function pantryFixture() {
+export async function pantryPeer({ afterResponse } = {}) {
  assert.ok(process.env.PANTRY_CHECKOUT,'PANTRY_CHECKOUT must name an installed real Pantry checkout');
  const child=fork(fileURLToPath(new URL('./pantry-native.mjs',import.meta.url)),[],{stdio:['ignore','pipe','pipe','ipc']});
  let errors='';child.stderr.on('data',data=>errors+=data);child.stdout.resume();
@@ -11,7 +11,30 @@ export async function pantryFixture() {
  const pending=new Map();let sequence=0;
  child.on('message',message=>{const waiter=pending.get(message.id);if(waiter){pending.delete(message.id);message.error?waiter.reject(new Error(message.error)):waiter.resolve(message.result);}});
  const command=(action,input={})=>new Promise((resolve,reject)=>{const id='operation-'+(++sequence);pending.set(id,{resolve,reject});child.send({...input,action,id});});
- const h=await harness({protectedKey:'a'.repeat(64),mailRequest:async request=>{if(new URL(request.url).origin!==ready.origin)return;const headers=new Headers(request.headers);for(const name of ['host','content-length','transfer-encoding','connection'])headers.delete(name);const response=await fetch(request.url,{method:request.method,headers,...(['GET','HEAD'].includes(request.method)?{}:{body:await request.arrayBuffer()})});if(response.status>=400){const value=(await response.clone().text()).replaceAll(ready.token,'[redacted]');console.error('Pantry edge '+new URL(request.url).pathname+' '+response.status+': '+value.slice(0,800));}return response;}});
+ const closePeer=async()=>{if(child.connected){const exited=new Promise(resolve=>child.once('exit',resolve));child.send({action:'close'});await exited;}};
+ try {
+  const h=await harness({
+   protectedKey:'a'.repeat(64),
+   mailRequest:async request=>{
+    const url=new URL(request.url);if(url.origin!==ready.origin)return;
+    const headers=new Headers(request.headers);
+    for(const name of ['host','content-length','transfer-encoding','connection'])headers.delete(name);
+    const response=await fetch(url,{method:request.method,headers,
+     ...(['GET','HEAD'].includes(request.method)?{}:{body:await request.arrayBuffer()})});
+    if(response.status>=400)console.error('Pantry edge '+url.pathname+' '+response.status);
+    return afterResponse ? afterResponse(request,response) : response;
+   },
+  });
+  const call=async(path,body,cookie=h.owner,status=200)=>{
+   const r=await h.send('/api/purse/pantry'+path,body,cookie);
+   assert.equal(r.status,status,JSON.stringify(r.value));return r.value;
+  };
+  return {h,ready,call,command,async close(){try{await h.close();}finally{await closePeer();}}};
+ } catch(error){await closePeer();throw error;}
+}
+
+export async function pantryFixture() {
+ const peer=await pantryPeer(),{h,ready}=peer;
  try {
  const cmd=h.command;
  await cmd('business',{name:'North Ridge Field Services',currencies:['USD'],locations:['Denver'],costCentres:['Operations'],projects:['Safety']});
@@ -25,7 +48,6 @@ export async function pantryFixture() {
  const invoice=await cmd('invoice',{order:order.id,reference:'FIELD-840',source:'Supplier invoice',allocations:[{line:order.lines[0].id,quantity:'2',amountMinor:25000}]});
  const terms=await cmd('payable-terms',{invoice:invoice.id,version:0,invoiceDate:'2026-10-23',term:'2/10 Net 30',reason:'Confirmed supplier terms'});
  const payable=await cmd('approve-payable',{invoice:invoice.id,version:terms.version,reason:'Reviewed for cash planning'});
- const call=async(path,body,cookie=h.owner,status=200)=>{const r=await h.send('/api/purse/pantry'+path,body,cookie);assert.equal(r.status,status,JSON.stringify(r.value));return r.value;};
- return {h,ready,command,requester,approver,supplier,order,invoice,payable,call,input:{invoice:invoice.id,payableVersion:payable.version,accountId:ready.accountId},async close(){await h.close();child.send({action:'close'});await new Promise(resolve=>child.once('exit',resolve));}};
- } catch(error){await h.close();if(child.connected){child.send({action:'close'});await new Promise(resolve=>child.once('exit',resolve));}throw error;}
+ return {...peer,requester,approver,supplier,order,invoice,payable,input:{invoice:invoice.id,payableVersion:payable.version,accountId:ready.accountId}};
+ } catch(error){await peer.close();throw error;}
 }

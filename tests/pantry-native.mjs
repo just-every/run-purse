@@ -10,7 +10,7 @@ const {harness,books}=await import(pathToFileURL(resolve(root,'tests/api/harness
 const h=await harness();
 try {
  const {acct}=await books(h),bank=await h.command('bank-account.save',{name:'North Ridge checking',institution:'Community Bank',accountId:acct['1000'],numberLast4:'4821',openingDate:'2026-10-01',openingBalance:'0.00'});
- const issue=()=>h.command('integration.create',{name:'Purse native connection',scopes:['contacts:write','bills:write','payments:read','post']});
+ const issue=()=>h.command('integration.create',{name:'Purse native connection',scopes:['contacts:write','bills:write','payments:read','vendor-credits:write','post']});
  let credential=await issue();
  process.send({ready:true,origin:h.origin,token:credential.token,accountId:acct['6100'],head:existsSync(resolve(root,'.git')) ? execFileSync('git',['rev-parse','HEAD'],{cwd:root,encoding:'utf8'}).trim() : sourceHead ?? (()=>{throw new Error('API source archives require PANTRY_SOURCE_SHA provenance');})()});
  await new Promise(resolve=>{process.once('disconnect',resolve);process.once('SIGTERM',resolve);process.on('message',async message=>{

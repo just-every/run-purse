@@ -93,8 +93,9 @@ export async function supplierCreditsJourney(t) {
     await h.configureMail({ PROTECTED_DATA_KEY: createHash('sha256').update('synthetic-purse-6224').digest('hex') });
     const connection = await h.send('/api/purse/pantry/connection', { origin: 'https://synthetic-purse.invalid', currency: 'USD', token: 'synthetic-purse-6225', generation: 0, confirmed: true }, h.owner);
     assert.equal(connection.status, 200, JSON.stringify(connection.value));
-    const blockedSync = await h.send('/api/purse/pantry/preview', { invoice: f.invoice.id, payableVersion: data.payable.find(row => row.invoice === f.invoice.id).version, accountId: 'synthetic-purse-6226' }, h.owner);
-    assert.equal(blockedSync.status, 409); assert.match(blockedSync.value.error, /credit transport/);
+    const billPreview = await h.send('/api/purse/pantry/preview', { invoice: f.invoice.id, payableVersion: data.payable.find(row => row.invoice === f.invoice.id).version, accountId: 'synthetic-purse-6226' }, h.owner);
+    assert.equal(billPreview.status, 200);
+    assert.equal(billPreview.value.plan.payload.lines[0].amount, '1000.00', 'Pantry posts the original gross bill before the separate credit');
     const serviceCredit = await cmd('supplier-credit-capture', { ...f.capture(serviceRma), reference: 'synthetic-purse-6218', amountMinor: 10000, document: await creditDocument('synthetic-purse-6218', '100.00') }, f.ap);
     const openServiceCredit = await cmd('supplier-credit-review', f.review(serviceCredit), f.ap);
     const csv = await h.send('/api/purse/audit.csv', undefined, h.owner); assert.ok(csv.value.includes('supplier-credit-apply')); assert.ok(csv.value.includes(applied.reason));

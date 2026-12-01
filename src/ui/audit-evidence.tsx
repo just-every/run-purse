@@ -12,6 +12,7 @@ export function AuditEvidence({ event }: { event: D }) {
         {approval && <section><h4>Policy at decision</h4>{policy ? <><p>{policy.name}</p><Table heads={['Approver', 'Scope', 'Authority limit', 'Budget']} figures={['Authority limit', 'Budget']}><tr><td className="email-cell">{policy.approver}</td><td>{policy.category} · {policy.project}</td><td className="figure">{money(policy.limitMinor, policy.currency)}</td><td className="figure">{money(policy.budgetMinor, policy.currency)}</td></tr></Table></> : <p>{approval.snapshotBasis}</p>}<p>Recorded policy version: <span style={{overflowWrap:'anywhere'}}>{approval.policyVersion}</span></p>{approval.delegation && <p>Delegated decision · {approval.delegation}</p>}</section>}
         {evidence.before && <Revision value={evidence.before} label="Before"/>}
         {evidence.revision && <Revision value={evidence.revision} label={evidence.before ? 'After' : 'Request'}/>}
+        {evidence.creditOriginalUrl && <p><a href={evidence.creditOriginalUrl}>Download credit original</a></p>}
         {event.roles && <p>Capabilities: {event.roles.join(', ')} · {event.active ? 'Active' : 'Inactive'}</p>}
         <p className="quiet">The CSV export includes the complete recorded event and retained evidence.</p>
     </div>;

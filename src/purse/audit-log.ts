@@ -4,6 +4,11 @@ import { allowed, requirePermission } from './access';
 import { all, can, date, get, type Actor, type Data, type State } from './types';
 function context(s: State, event: Data, a:Actor,permission:string) {
     const detail: Data = {};
+    if (event.action.startsWith('pantry-credit-') && a.owner) {
+        const original = s.get('attachment:' + event.attachment)?.value;
+        if (original?.kind === 'supplierCredit' && original.record === event.record && !original.erasure)
+            detail.creditOriginalUrl = '/api/purse/download/attachment/' + original.id;
+    }
     if (['request', 'amend', 'submit', 'decision','approver-edit'].includes(event.action) && event.revision) {
         const revision = s.get('revision:' + event.record + ':' + event.revision)?.value;
         if (revision) detail.revision = projectApprovalEdit(s,a,revision,permission);
