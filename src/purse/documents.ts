@@ -25,6 +25,7 @@ import { visibleInvoiceInbox } from './invoice-inbox';
 import { visibleQuoteReadings } from './quote-reading';
 import { poContent, poHtml } from './po-content';
 import { cashRequirements } from './cash-requirements';
+import { invoiceMatchSettings } from './invoice-match-policy';
 import { all, get, requireThat, roles, type Actor, type Data, type State } from './types';
 import { discrepancies } from './orders';
 import { supplierFamilies } from './supplier-merge';
@@ -54,6 +55,7 @@ export function visible(s: State, a: Actor, protectedViews?: Map<string, Data>) 
     const { data, requestIds, orderIds, invoiceIds } = purchasingProjection(s, a);
     data.request = data.request.map((r: Data) => ({...r, supplierReview: s.has('supplierProposal:'+r.supplier) ? ((p:Data)=>({status:p.status,at:p.review?s.get('supplierProposalReview:'+p.review)?.value.at:p.at,holder:p.status==='pending'?'Native owner review':'Review complete',reason:p.review?s.get('supplierProposalReview:'+p.review)?.value.reason:undefined}))(get(s,'supplierProposal',r.supplier)) : undefined, crossTeamReviews: reviewView(s,a,get(s,'request',r.id))}));
     data.depositRule=a.owner?all(s,'depositRule'):[];
+    if (a.owner) data.invoiceMatchPolicy = invoiceMatchSettings(s);
     data.depositApplication=all(s,'depositApplication').filter(row=>canReadRecord(s,a,'depositApplication',row));
     data.poGenerationPolicy=a.owner?all(s,'poGenerationPolicy'):[];
     data.poGenerationEvent=all(s,'poGenerationEvent').filter(row=>requestIds.has(row.request));

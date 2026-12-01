@@ -1,11 +1,56 @@
 import { nativeDepositInvoice } from './deposit-position';
 import { operationalOrder } from './adoption-position';
 import { openInvoiceFlags } from './invoice-status';
-import { audit, date, get, put, requireThat, text, type Actor, type Data, type State } from './types';
+import { all, audit, date, get, put, requireThat, text, type Actor, type Data, type State } from './types';
 import { discrepancies } from './orders';
-import { termDates } from './payment-terms';
+import { paymentTerms, termDates } from './payment-terms';
 import { requirePermission } from './access';
+import { invoiceMatchEvidence, invoiceMatchSettings, saveInvoiceMatchPolicy } from './invoice-match-policy';
+import { receiptMatch } from './receipt-routing';
+
+const automaticApprover = 'automatic-po-match';
+
+/** Called after capturing the reading or receipt, inside the same native state write. */
+export function approveMatchedPayables(s: State, a: Actor, op: string, result: Data) {
+    const policy = invoiceMatchSettings(s);
+    if (!policy.enabled) return;
+    const received = op === 'receipt' && result.event === 'receive' || op === 'receipt-correction' && result.correctionDelta > 0;
+    const invoices = received
+        ? all(s, 'invoice').filter(invoice => invoice.order === result.order)
+        : ['invoice-reading-confirm', 'payable-terms'].includes(op) && result.invoice ? [get(s, 'invoice', result.invoice)] : [];
+    for (const invoice of invoices) {
+        const order = get(s, 'order', invoice.order), old = s.get('payable:' + invoice.id)?.value;
+        if (old?.approvedAt || order.status !== 'issued' || !order.issuedAt || invoice.disputed || openInvoiceFlags(invoice).length) continue;
+        const reading = invoiceMatchEvidence(s, invoice, order);
+        if (!reading || receiptMatch(s, invoice) !== 'Ready for matching') continue;
+        const at = new Date().toISOString();
+        let payable = old;
+        if (payable) {
+            if (payable.invoiceDate !== invoice.invoiceDate) continue;
+        } else {
+            const term = reading.terms.value ?? order.terms;
+            if (!paymentTerms.includes(term)) continue;
+            const dates = termDates(invoice.invoiceDate, term);
+            if (reading.dueDate.value !== null && reading.dueDate.value !== dates.dueDate) continue;
+            const terms = { ...dates, version: 1, at, actor: automaticApprover, reason: 'Terms from confirmed AP invoice or issued PO' };
+            payable = { invoice: invoice.id, ...terms, history: [terms] };
+        }
+        const automaticMatch = {
+            version: policy.version, priceBps: policy.priceBps, quantityBps: policy.quantityBps,
+            reading: reading.id, documentSha256: invoice.document.sha256,
+        };
+        const approved: Data = {
+            ...payable, version: payable.version + 1, approvedAt: at, approvedBy: automaticApprover,
+            approvalReason: 'Confirmed AP invoice matched its PO and receipts', approvedMinor: invoice.totalMinor, automaticMatch,
+        };
+        put(s, 'payable', invoice.id, approved);
+        audit(s, a, 'automatic-po-match', invoice.id, { ...automaticMatch, approvedMinor: approved.approvedMinor,
+            term: approved.term, dueDate: approved.dueDate, ...(received ? { receipt: result.id } : {}) });
+    }
+}
+
 export function payables(s: State, a: Actor, op: string, b: Data): Data | undefined {
+    if (op === 'invoice-match-policy') return saveInvoiceMatchPolicy(s, a, b);
     if (!['payable-terms', 'approve-payable', 'cash-expectation'].includes(op)) return;
     const permission = op === 'approve-payable' ? 'payable.approve' : 'payable.terms';
     requirePermission(s, a, permission);
@@ -35,7 +80,7 @@ export function payables(s: State, a: Actor, op: string, b: Data): Data | undefi
         requireThat(old, 'Record invoice date and payment terms first', 409);
         requireThat(!invoice.disputed, 'Resolve the invoice dispute before cash-planning approval', 409);
         requireThat(!openInvoiceFlags(invoice).length, 'Resolve invoice risk flags before cash-planning approval', 409);
-        requireThat(!invoice.exception && !discrepancies(s).filter(d => d.invoiceId === invoice.id).some(d => d.priceMismatch || d.quantityMismatch || d.receiptShortfall || d.closedBalance || d.exception), 'Resolve invoice discrepancies before cash-planning approval', 409);
+        requireThat(!invoice.exception && !discrepancies(s, invoice.id, true).some(d => d.priceMismatch || d.quantityMismatch || d.receiptShortfall || d.closedBalance || d.exception), 'Resolve invoice discrepancies before cash-planning approval', 409);
         const entry: Data = { ...old, version: old.version + 1, approvedAt: new Date().toISOString(), approvedBy: a.id, approvalReason: text(b.reason, 'Approval reason'), approvedMinor: invoice.totalMinor };
         put(s, 'payable', invoice.id, entry);
         audit(s, a, op, invoice.id, { version: entry.version, reason: entry.approvalReason, term: entry.term, dueDate: entry.dueDate, approvedMinor: entry.approvedMinor });
