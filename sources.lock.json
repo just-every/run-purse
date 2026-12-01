@@ -92,7 +92,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "769ec369bb1b4622b925326282e74a7d66eda048bab7c78ef0052ac539d1a4f5",
+      "sha256": "1ee735160ce8cf399970bdd5b4a34aacd0c430cfa606d833c271bffa230a67df",
       "executable": false
     },
     "agent-surface.json": {
@@ -124,7 +124,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "3e76d3c5d80124ded33169bc9fd56d4389f18c3c7d0a08a496b80c7b018003b2",
+      "sha256": "582467715eafc24f756cc1301a4556efd87e8c9bcb0dd07f5a8fcc2800f60233",
       "executable": false
     },
     "DEMO.md": {
@@ -3524,7 +3524,7 @@
       "executable": false
     },
     "src/purse/accrual-api.ts": {
-      "sha256": "9fa9bd80760ed5f45ce3c23287e9ed12626fe07cbef2804cce1f0559135dea77",
+      "sha256": "7721f1039c22f3ee8293a53c6e3c6dc2f842dd38410ab450fdafd66bd1421cfa",
       "executable": false
     },
     "src/purse/accrual-exports.ts": {
@@ -4844,7 +4844,7 @@
       "executable": false
     },
     "src/ui/accrual-report.tsx": {
-      "sha256": "df4cfc0ea5b630df29f280bee075d847465daabc6cf6e66f844afb98d2c9e71d",
+      "sha256": "d0e10d957c6870af898301c8484a3a62057abea1f7d29c1627c3c5a9e1115154",
       "executable": false
     },
     "src/ui/adopted-changes.tsx": {
@@ -5332,7 +5332,7 @@
       "executable": false
     },
     "tests/accrual-fixture.mjs": {
-      "sha256": "5adf6216248215e353da75934b7cfae0ece2b639f3076346084a41c5f7681800",
+      "sha256": "c27bc98bac3d9f51d55875ebd31aacc8ab7597a14c1aa6ea465eabcd036138da",
       "executable": false
     },
     "tests/accrual-proof.mjs": {
@@ -5340,7 +5340,7 @@
       "executable": false
     },
     "tests/accrual-report.test.mjs": {
-      "sha256": "1ef1e0d22bbac6e4f4d6799c71d24184816462772db5bc82c3aad909cb26d582",
+      "sha256": "d1c8712a2019223e08de87b1b6043a79fa511646f76b571d6c23fbf094571fdb",
       "executable": false
     },
     "tests/accrual-worker.ts": {
@@ -5452,7 +5452,7 @@
       "executable": false
     },
     "tests/browser-accrual-report.mjs": {
-      "sha256": "6c5e33cc8412df1ae8bfe539d97079ccab1434facaa61ef7531ea53fd1ff7bdd",
+      "sha256": "2ed4401264e55e5e8efcb9d3c4132fc1c69d68818a6bf59ac9f958bc3bd10765",
       "executable": false
     },
     "tests/browser-agent-door-erasure.mjs": {

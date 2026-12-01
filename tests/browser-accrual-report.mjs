@@ -3,13 +3,13 @@ import { mkdir, readFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { build } from 'esbuild';
 import { nativeWebContext } from './native-web-fixture.mjs';
-import { accrualFixture, accrualTimeline, accrualMail } from './accrual-fixture.mjs';
+import { accrualFixture, accrualTimeline, accrualMail, pantryAccrualPeer } from './accrual-fixture.mjs';
 import { mainRow, assertAccrualDownloads } from './accrual-proof.mjs';
 const {chromium}=await import(process.env.PURSE_PLAYWRIGHT_MODULE||'@playwright/test');
 const evidence=resolve(process.env.PURSE_EVIDENCE||'.cache/accrual-report');await mkdir(evidence,{recursive:true});
 const bundle=await build({stdin:{contents:"import React from 'react';import{createRoot}from'react-dom/client';import{App}from'./src/ui/app';createRoot(document.getElementById('root')).render(<App/>);",resolveDir:process.cwd(),loader:'tsx'},bundle:true,write:false,format:'esm',platform:'browser',jsx:'automatic',define:{'process.env.NODE_ENV':'"production"'}});
 const browser=await chromium.launch({headless:true,args:['--no-sandbox','--use-mock-keychain','--password-store=basic'],...(process.env.PURSE_CHROMIUM_EXECUTABLE_PATH?{executablePath:process.env.PURSE_CHROMIUM_EXECUTABLE_PATH}:{})});
-const f=await accrualFixture();let context;
+const pantry=pantryAccrualPeer(1), f=await accrualFixture(pantry.options);let context;
 try {
     const timeline=await accrualTimeline(f);
     const terms=await f.cmd('payable-terms',{invoice:timeline.approved.invoice.id,version:0,invoiceDate:'2026-07-02',term:'Net 30',reason:'Reviewed cash planning terms'});
@@ -57,7 +57,7 @@ try {
     await sources.getByText('Bill synthetic-purse-4713',{exact:false}).waitFor();await sources.getByText('2026-06-29',{exact:false}).waitFor();
     async function download(name){const pending=page.waitForEvent('download');await region.getByRole('link',{name,exact:true}).click();return readFile(await (await pending).path());}
     await assertAccrualDownloads((await download('Download accrual CSV')).toString(),await download('Download accrual XLSX'),report);
-    await region.getByText('Xero journal file',{exact:true}).click();await region.getByLabel('Journal currency').selectOption('USD');await region.getByLabel('Accrued liabilities account').fill('2100');
+    await region.getByText('Xero journal file',{exact:true}).click();await region.getByLabel('Journal currency').selectOption('USD');await region.getByLabel('Accrued liabilities account',{exact:true}).fill('2100');
     const journalDownload=page.waitForEvent('download');await region.getByRole('button',{name:'Download Xero journal',exact:true}).click();const journal=(await readFile(await (await journalDownload).path())).toString();assert.ok(journal.includes('700'));assert.ok(journal.includes('-700'));
     for(const width of [1440,390]) {
         await page.setViewportSize({width,height:1000});await sources.scrollIntoViewIfNeeded();
@@ -66,10 +66,31 @@ try {
         const icons=await page.locator('button').evaluateAll(elements=>elements.filter(element=>!element.textContent.trim()).map(element=>[element.getAttribute('aria-label'),element.getAttribute('aria-describedby')]));assert.ok(icons.every(([label,tip])=>label&&tip));
         await page.screenshot({path:join(evidence,'REPORT-004-accrual-sources-'+width+'.png'),fullPage:true});
     }
+    const connection=await f.h.send('/api/purse/pantry/connection',{origin:pantry.origin,currency:'USD',confirmed:true,generation:0,token:'synthetic-pantry-fixture'},f.h.owner);
+    assert.equal(connection.status,200);
+    await region.getByText('Post month-end accrual to Pantry',{exact:true}).click();
+    await region.getByLabel('Pantry accrued liabilities account code',{exact:true}).fill('2200');
+    await region.getByRole('button',{name:'Preview Pantry accrual',exact:true}).click();
+    const review=region.getByRole('region',{name:'Pantry journal and reversal'});
+    await review.getByText('Journal dated 2026-06-30',{exact:true}).waitFor();
+    await review.getByText('Reversal dated 2026-07-01',{exact:true}).waitFor();
+    assert.equal(await review.getByRole('row').filter({hasText:'Totals'}).getByText('$700.00',{exact:true}).count(),4);
+    assert.equal(pantry.entries.size,0,'The browser preview writes nothing');
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false,'Pantry review fits 390');
+    await review.getByLabel('Posting approval reason').fill('Review both entries for the June close');
+    await review.getByRole('checkbox').check();
+    const confirm=review.getByRole('button',{name:'Confirm and post to Pantry'});
+    await confirm.click();
+    await review.getByRole('alert').waitFor();
+    assert.equal(pantry.entries.size,1);
+    await confirm.click();
+    await review.getByRole('heading',{name:'Posted journal and reversal'}).waitFor();
+    assert.equal(pantry.entries.size,2);
+    await review.getByText('Reversal dated 2026-07-01 · journal-2',{exact:true}).waitFor();
     const controller=await nativeWebContext(browser,f.h,1440,bundle.outputFiles[0].text,f.people.finance);
     try {
         await f.cmd('member',{email:accrualMail(4703),name:'Revoked controller',active:true,roles:['receiver']});
         for(const format of ['view','csv','xlsx','xero']){const result=await controller.request.get(f.h.origin+'/api/purse/accrual-report/'+format+'?cutoff=2026-06-30&currency=USD&liabilityAccount=2100');assert.equal(result.status(),403);assert.equal(result.headers()['cache-control'],'no-store');}
     } finally {await controller.close();}
-    assert.deepEqual(errors,[]);console.log('Native accrual browser journey: June 600, July 200, late June 700, effective-date refusal, parsed exports and revoked downloads passed; screens 1440 and 390');
+    assert.deepEqual(errors,[]);console.log('Native accrual browser journey passed, including dated Pantry preview, explicit consent and retry against a simulated peer');
 } finally {await context?.close();await f.close();await browser.close();}

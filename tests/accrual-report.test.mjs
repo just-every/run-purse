@@ -7,7 +7,7 @@ import { exportArchive, importArchive } from '@runeditrun/rer/modules/portabilit
 import portability from '../scripts/installer/portability.mjs';
 import { validatePurchasingArchive } from '../scripts/installer/restore-validation.mjs';
 import { harness } from './purse-harness.mjs';
-import { accrualFixture, accrualTimeline, accrualMail } from './accrual-fixture.mjs';
+import { accrualFixture, accrualTimeline, accrualMail, pantryAccrualPeer } from './accrual-fixture.mjs';
 import { mainRow, assertAccrualDownloads } from './accrual-proof.mjs';
 import { reauthenticateErasure } from './erasure-flow.mjs';
 import { adoptionFixture, importInput } from './order-adoption-fixture.mjs';
@@ -121,40 +121,8 @@ test('Native period-end accrual reconciles dated goods and services, genuine app
 });
 
 test('Explicit Pantry accrual retry confirms one dated journal and reversal with audit read and export', async t => {
-    const origin = 'http://127.0.0.1:43132', entries = new Map(), writes = [];
-    const accounts = [
-        { id: 'expense', code: '6100', name: 'Operations expense', type: 'expense', active: true },
-        { id: 'asset', code: '1500', name: 'Equipment', type: 'asset', active: true },
-        { id: 'liability', code: '2200', name: 'Accrued liabilities', type: 'liability', active: true },
-    ];
-    let calls = 0;
-    const f = await accrualFixture({ protectedKey: 'a'.repeat(64), mailRequest: async request => {
-        const url = new URL(request.url);
-        if (url.origin !== origin) return;
-        calls++;
-        assert.ok(request.headers.get('authorization')?.startsWith('Bearer '));
-        if (url.pathname === '/api/pantry/integration/v1/state') return Response.json({ accounts });
-        assert.equal(url.pathname, '/api/pantry/integration/v1/journals');
-        if (request.method === 'GET') {
-            const entry = entries.get(url.searchParams.get('externalId'));
-            return Response.json({ journals: entry ? [entry] : [] });
-        }
-        const input = await request.json();
-        assert.equal(request.headers.get('idempotency-key'), input.externalId);
-        assert.equal(input.post, true);
-        assert.equal(input.reference, input.externalId);
-        writes.push(input.reference);
-        assert.ok(!entries.has(input.reference), 'Readback of this reference must avoid another write');
-        const lines = input.lines.map(line => ({
-            account_id: line.accountId, debit_cents: Math.round(Number(line.debit) * 100),
-            credit_cents: Math.round(Number(line.credit) * 100), memo: line.memo,
-        }));
-        assert.equal(lines.reduce((net, line) => net + line.debit_cents - line.credit_cents, 0), 0);
-        entries.set(input.reference, { id: 'journal-' + (entries.size + 1), external_ref: input.externalId,
-            reference: input.reference, entry_date: input.date, status: 'posted', lines });
-        // The ledger accepts each write, but the caller loses its response before local confirmation.
-        return new Response(null, { status: 503 });
-    } });
+    const peer = pantryAccrualPeer(2), { origin, entries, writes } = peer;
+    const f = await accrualFixture(peer.options);
     t.after(() => f.close());
     const { h, cmd } = f;
     const role = await cmd('access-role', { name: 'Controller', permissions: ['accrual.post','report.read','po.read','invoice.read'] });
@@ -172,7 +140,7 @@ test('Explicit Pantry accrual retry confirms one dated journal and reversal with
     await posting('preview', selection, '', 401);
     await posting('preview', selection, f.people.finance, 403);
     await posting('post', selection, scoped, 403);
-    assert.equal(calls, 0);
+    assert.equal(peer.calls, 0);
     const second = await f.issue({ title:'Equipment accrual', quantity:'1', unitMinor:25001, glAccount:'1500' });
     const foreign = await f.issue({ title:'Canadian accrual', currency:'CAD', quantity:'1', unitMinor:41000 });
     await f.advance(cutoff);
@@ -194,6 +162,10 @@ test('Explicit Pantry accrual retry confirms one dated journal and reversal with
     assert.equal(entries.size,0,'Preview, stale consent, and a different session never post');
     assert.equal((await f.report(cutoff,h.owner)).pantryPosting,undefined,'Preview saves no posting');
 
+    peer.journalResource(false);
+    await posting('post',approved,controller,409);
+    assert.equal((await f.report(cutoff,controller)).pantryPosting,undefined,'A peer without journals leaves the period available for review');
+    peer.journalResource(true);
     await posting('post',approved,controller,502);
     assert.equal(entries.size,1);
     let saved = (await f.report(cutoff,controller)).pantryPosting;

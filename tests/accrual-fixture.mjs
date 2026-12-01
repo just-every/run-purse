@@ -62,3 +62,43 @@ export async function accrualTimeline(f) {
     const approved=await f.bill('synthetic-purse-4714','4','2026-07-02',{approve:true});
     return {first,pending,approved};
 }
+
+export function pantryAccrualPeer(interruptedWrites) {
+    const origin = 'http://127.0.0.1:43132', entries = new Map(), writes = [];
+    const accounts = [
+        { id: 'expense', code: '6100', name: 'Operations expense', type: 'expense', active: true },
+        { id: 'asset', code: '1500', name: 'Equipment', type: 'asset', active: true },
+        { id: 'liability', code: '2200', name: 'Accrued liabilities', type: 'liability', active: true },
+    ];
+    let calls = 0, journalResource = true;
+    const options = { protectedKey: 'a'.repeat(64), mailRequest: async request => {
+        const url = new URL(request.url);
+        if (url.origin !== origin) return;
+        calls++;
+        assert.ok(request.headers.get('authorization')?.startsWith('Bearer '));
+        if (url.pathname === '/api/pantry/integration/v1/state') return Response.json({ accounts });
+        assert.equal(url.pathname, '/api/pantry/integration/v1/journals');
+        if (!journalResource) return new Response(null, { status: 404 });
+        if (request.method === 'GET') {
+            const entry = entries.get(url.searchParams.get('externalId'));
+            return Response.json({ journals: entry ? [entry] : [] });
+        }
+        const input = await request.json();
+        assert.equal(request.headers.get('idempotency-key'), input.externalId);
+        assert.equal(input.post, true);
+        assert.equal(input.reference, input.externalId);
+        writes.push(input.reference);
+        assert.ok(!entries.has(input.reference), 'Readback of this reference must avoid another write');
+        const lines = input.lines.map(line => ({
+            account_id: line.accountId, debit_cents: Math.round(Number(line.debit) * 100),
+            credit_cents: Math.round(Number(line.credit) * 100), memo: line.memo,
+        }));
+        assert.equal(lines.reduce((net, line) => net + line.debit_cents - line.credit_cents, 0), 0);
+        const posted = { id: 'journal-' + (entries.size + 1), external_ref: input.externalId,
+            reference: input.reference, entry_date: input.date, status: 'posted', lines };
+        entries.set(input.reference, posted);
+        // The ledger accepts each write, but the caller loses its response before local confirmation.
+        return writes.length <= interruptedWrites ? new Response(null, { status: 503 }) : Response.json(posted);
+    } };
+    return { origin, entries, writes, options, get calls() { return calls; }, journalResource(available) { journalResource = available; } };
+}

@@ -60,8 +60,6 @@ accrualApi.post('/api/purse/accrual-report/pantry/:operation', async c => {
         audit(snapshot.state,a,action,period,{ ...evidence, ...detail });
         await save(env.DB,a,before,snapshot.state,snapshot.revision);
     };
-    if (!prior) await persist(initial,posting,'accrual-post-attempt',{ reference: posting.reference, reversalDate: plan.reversalDate });
-
     const current = async () => {
         const snapshot = await loadAuthorized(), saved = accrualPosting(snapshot.state,period);
         requireThat(saved?.reference === posting.reference, 'Saved accrual changed; review the current posting', 409);
@@ -69,11 +67,16 @@ accrualApi.post('/api/purse/accrual-report/pantry/:operation', async c => {
         return { snapshot, saved };
     };
     const advance = async (reversal: boolean) => {
-        const { saved } = await current();
+        const firstWrite = !prior && !reversal;
+        const saved = firstWrite ? posting : (await current()).saved;
         const field = reversal ? 'reversalId' : 'journalId';
         if (saved[field]) return saved;
         const journal = accrualJournal(saved,reversal);
-        const externalId = await confirmPantryJournal(env,credential,journal,async () => { await current(); });
+        const externalId = await confirmPantryJournal(env,credential,journal,async () => {
+            if (firstWrite) await persist(initial,posting,'accrual-post-attempt',
+                { reference: posting.reference, reversalDate: plan.reversalDate });
+            await current();
+        });
         const result = await current();
         if (result.saved[field]) {
             requireThat(result.saved[field] === externalId, 'Pantry returned a different journal identity', 409);

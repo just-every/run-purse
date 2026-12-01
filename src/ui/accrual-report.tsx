@@ -7,7 +7,7 @@ function PantryAccrual({ report, reload }: { report: D; reload: () => Promise<vo
     const complete = Boolean(posting?.reversalId);
     const cutoff = report.cutoff;
     return <details className="disclosure"><summary>Post month-end accrual to Pantry</summary>
-        <p>Preview the complete native USD book for this period, across all departments and locations. Use the accrued liability account code from the Pantry chart.</p>
+        <p>Preview received-not-billed entries across all departments and locations in the native USD entity. Use the accrued liability account code from the Pantry chart and a connection with journal read and post access.</p>
         {posting && <p role="status">{complete ? 'Journal and reversal posted.' : posting.journalId ? 'Journal confirmed. The reversal still needs confirmation.' : 'Posting started. Review the saved amounts and retry to confirm both entries.'}</p>}
         {!complete && <Form label={posting ? 'Review saved Pantry accrual' : 'Preview Pantry accrual'} onSubmit={async ({ liabilityAccount }) => {
             setPreview(undefined);
