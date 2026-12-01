@@ -35,6 +35,13 @@ export function planErasure(before:State,subject:ErasureSubject,id:string,revisi
   // notes. Erasing an approver on the PO must redact both copies together.
   if(row.kind==='order'&&linked.has(row.id)&&!linked.has(row.value.request)){linked.add(row.value.request);changed=true;}
 
+  // Every resend carries the same opaque originals as the preceding attempt.
+  if(row.kind==='orderSend'&&row.value.previousSend) {
+   const previous=row.value.previousSend;
+   if(linked.has(row.id)&&!linked.has(previous)){linked.add(previous);changed=true;}
+   if(linked.has(previous)&&!linked.has(row.id)){linked.add(row.id);changed=true;}
+  }
+
   if(['depositRule','depositApplication','supplierProposal','supplierProposalReview'].includes(row.kind) && linked.has(row.value.supplier) && !linked.has(row.id)){linked.add(row.id);changed=true;}
   if(row.kind==='supplierTaxReview' && linked.has(row.value.supplier) && !linked.has(row.id)){linked.add(row.id);changed=true;}
   if(!['notificationRequestHead','notificationMailEvent','notificationPreference','notificationDelivery','notification','shipmentReference','depositRule','depositApplication','supplierProposal','supplierProposalReview','invoiceException','supplierTaxReview','supplierRma','supplierCredit','supplierCreditApplication','crossTeamReview','audit','comment','commentNotice','agentRun','orderChaseEvent','orderThreadMessage','supplierInvoiceSubmission','orderSupplierResponse','orderSend','orderAcknowledgment','travelExpense','intakeDraft','attachment','invoiceSource','invoiceReading','invoiceReadingEvent','quoteReading','quoteReadingEvent','agreementReading','agreementReadingEvent','emailIntake','apInvoiceEmail','rfqResponse','invoice','order','revision','quote','valueSeatImport'].includes(row.kind))continue;

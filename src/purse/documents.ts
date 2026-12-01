@@ -24,6 +24,7 @@ import { visibleInvoiceReadings } from './invoice-reading';
 import { visibleInvoiceInbox } from './invoice-inbox';
 import { visibleQuoteReadings } from './quote-reading';
 import { poContent, poHtml } from './po-content';
+import { orderSendAttempts } from './order-send-attempts';
 import { cashRequirements } from './cash-requirements';
 import { all, get, requireThat, roles, type Actor, type Data, type State } from './types';
 import { discrepancies } from './orders';
@@ -111,7 +112,10 @@ export function visible(s: State, a: Actor, protectedViews?: Map<string, Data>) 
     data.importField = a.owner ? all(s, 'importField') : [];
     data.budget = a.owner ? all(s, 'budget') : [];
     data.orderAdoption = a.owner ? all(s, 'orderAdoption').filter(adoption => orderIds.has(adoption.order)) : [];
-    data.supplierInvoiceRules = a.owner ? all(s,'orderSend').map(event=>({order:event.order,revision:event.revision,invoiceSubmission:event.invoiceSubmission===true,invoiceApprovalRule:event.invoiceApprovalRule})) : [];
+    data.supplierInvoiceRules = a.owner ? data.order.flatMap((order: Data) => {
+        const event = orderSendAttempts(s, order.id).at(-1);
+        return event ? [{order:event.order,revision:event.revision,invoiceSubmission:event.invoiceSubmission===true,invoiceApprovalRule:event.invoiceApprovalRule}] : [];
+    }) : [];
     data.supplierInvoiceSubmission=all(s,'supplierInvoiceSubmission').filter(row=>invoiceIds.has(row.invoice));
     data.payable = all(s, 'payable').filter(payable => invoiceIds.has(payable.invoice) && ['cash.read', 'payable.terms', 'payable.approve']
         .some(permission => allowed(s, a, permission, get(s, 'invoice', payable.invoice))));
@@ -126,7 +130,7 @@ export function visible(s: State, a: Actor, protectedViews?: Map<string, Data>) 
     data.lateOrderNotice = all(s, 'lateOrderNotice').filter(record => orderIds.has(record.order));
     data.orderChaseEvent = all(s, 'orderChaseEvent').filter(record => orderIds.has(record.order));
     data.order = data.order.map((order: Data) => {
-        const acknowledgment = all(s, 'orderSend').find(sent => sent.order === order.id && sent.revision === order.revision)?.acknowledgment;
+        const acknowledgment = orderSendAttempts(s, order.id).at(-1)?.acknowledgment;
         return { ...order, ...(acknowledgment ? { supplierChangeAcknowledgment: { revision: acknowledgment.revision, at: acknowledgment.at } } : {}) };
     });
     data.supplierOrderEvidence = all(s, 'supplierOrderEvidence').filter(evidence => orderIds.has(evidence.order)

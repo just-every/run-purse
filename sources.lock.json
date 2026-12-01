@@ -1068,7 +1068,7 @@
       "executable": false
     },
     "scripts/installer/restore-order-sends.mjs": {
-      "sha256": "57e0f0f4570939c96bdf1d8ebf50e47a8673c28ab18416e9628d27261e85f3f5",
+      "sha256": "5bc8fc89d018319f4cb55a69312a9b53816576fd18e00f73cc94ec2d63e4725b",
       "executable": false
     },
     "scripts/installer/restore-order-thread.mjs": {
@@ -3728,7 +3728,7 @@
       "executable": false
     },
     "src/purse/documents.ts": {
-      "sha256": "2dcee5eac24a1368c366909e6c24f67b333f4436051900b6d6e1e174b92ab4e2",
+      "sha256": "983d42c724b230a815d82efcd8d5b2f05737735d24264ca7003e0eda82d42e0b",
       "executable": false
     },
     "src/purse/email-intake-api.ts": {
@@ -3796,7 +3796,7 @@
       "executable": false
     },
     "src/purse/erasure-plan.ts": {
-      "sha256": "91240394f259b6c8c36f071cb36104a746f8b8df0b1fcb82929a0e107f524e05",
+      "sha256": "207b919d2b17886e11d9782a6f09541c59ef2fa3f2e26f55647c0ffe705bdca5",
       "executable": false
     },
     "src/purse/erasure-refusal.ts": {
@@ -4016,7 +4016,7 @@
       "executable": false
     },
     "src/purse/order-invoice-consent.ts": {
-      "sha256": "5b866a9f227a41ba27f0b1610d1bb2c09dae58157465dfa2bedaa3493b00acd3",
+      "sha256": "823ad224420b55ce5d8752ad2b9f43972370401173fbb8617a463b8a4a066693",
       "executable": false
     },
     "src/purse/order-response-public.ts": {
@@ -4028,7 +4028,11 @@
       "executable": false
     },
     "src/purse/order-send-api.ts": {
-      "sha256": "4c054eded66ce450121ff9bea31ee8d93cdc91be85c0263feb904abfa9d06ab8",
+      "sha256": "287d72045ea7fc5f0f691adc0e843580f513ff86f47161500dcc67e11026dc5b",
+      "executable": false
+    },
+    "src/purse/order-send-attempts.ts": {
+      "sha256": "e6edb114736cefd9f091088a7c3b80f682e9b911c510e31f34fb116457dcb38a",
       "executable": false
     },
     "src/purse/order-send-document.ts": {
@@ -4044,7 +4048,7 @@
       "executable": false
     },
     "src/purse/order-send.ts": {
-      "sha256": "ebd5259847007ff62f172d2f8c146bf79b7af3feb29e14d6f6e797698f548e66",
+      "sha256": "0e712cb9059b4404e2ee8d4952101be2e014561eda20b4d51a7e65a918183bec",
       "executable": false
     },
     "src/purse/order-thread-api.ts": {
@@ -4116,7 +4120,7 @@
       "executable": false
     },
     "src/purse/po-generation-schedule.ts": {
-      "sha256": "8bc41a6aed68ee22549d351b1ccaeda764f58d115fcec8983d50e87d840bdc14",
+      "sha256": "9b82ebb009f40a88d6972d8c2895ea518fc6405f2aa5626d6059e19a27315bb6",
       "executable": false
     },
     "src/purse/po-generation.ts": {
@@ -4472,7 +4476,7 @@
       "executable": false
     },
     "src/purse/supplier-invoice-approval.ts": {
-      "sha256": "bee21c28fd42dd545df5ea00a5ed28bcc620b811be3eb259d20bf861f85d1689",
+      "sha256": "88e5461a8fdc48d8a64c02edda4e9e9f2401ea13198c518bd7b7f28797832567",
       "executable": false
     },
     "src/purse/supplier-invoice-public.ts": {
@@ -6008,7 +6012,7 @@
       "executable": false
     },
     "tests/order-send.test.mjs": {
-      "sha256": "8c8fcf59894df54ca0289f1df40ac6096f53d4855ee6499e9a1289b97fcc54dd",
+      "sha256": "18345a6a21bbfe8561554d0ace3cb6d37b2f97c9f3b74f8e42d49f57daa4e344",
       "executable": false
     },
     "tests/order-thread.test.mjs": {

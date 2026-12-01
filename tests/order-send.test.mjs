@@ -16,6 +16,10 @@ const orderSendFixture = (h, options = {}) => fixture(h, { ...options, now });
 
 const publicGet = (h, path) => fetch(new URL(path,h.origin));
 const ack = (h, link, revision, extra={}) => fetch(link,{method:'POST',headers:{origin:h.origin,'content-type':'application/json'},body:JSON.stringify({decision:'acknowledge',revision,consent:true,name:'synthetic-purse-2821',...extra})});
+const sendPath = f => '/api/purse/order-send/' + f.order.id;
+const resend = (h, f, previous, body = {}, cookie = f.buyer) => h.send(sendPath(f) + '/resend', {
+    previousSend: previous.id, revision: f.order.revision, reason: 'Buyer reviewed the previous attempt', consent: true, ...body,
+}, cookie);
 
 test('Explicit native buyer change send freezes exact numbered PDF and originals, scopes supplier acknowledgment and retains audit/archive custody', async t => {
     const h=await harness();t.after(()=>h.close());const f=await orderSendFixture(h);
@@ -96,6 +100,75 @@ test('Real supplier-link expiry and explicit withdrawal fence read, original and
     const revoke=await h.send('/api/purse/order-send/'+f.order.id+'/revoke',{},f.buyer);assert.equal(revoke.status,200);
     const rows=(await h.db.prepare('SELECT * FROM p_records').all()).results;assert.equal(validatePurchasingArchive(rows),true);
     assert.ok(!JSON.stringify(rows).includes(link.pathname.split('/').at(-1)),'Bearer token never enters portable domain rows');
+});
+
+test('PO-004 resend after uncertain mail claims once, replaces the link and retains the frozen files and both attempts', async t => {
+    let attempts = 0;
+    const h = await harness({ mail: message => {
+        if (message.subject.startsWith('Change order ') && ++attempts === 1) return new Response(null, { status: 503 });
+        return Response.json({ id: crypto.randomUUID() });
+    } });
+    t.after(() => h.close());
+    const f = await orderSendFixture(h, { kind: 'quantity' });
+    const sent = await f.send();
+    assert.equal(sent.status, 200, JSON.stringify(sent.value));
+    assert.equal(sent.value.status, 'uncertain');
+    const oldLink = orderLink(h), files = ['/pdf', '/original/0', '/original/1'];
+    const originals = await Promise.all(files.map(async suffix => {
+        const response = await publicGet(h, oldLink.href + suffix);
+        assert.equal(response.status, 200);
+        return Buffer.from(await response.arrayBuffer());
+    }));
+    assert.equal((await h.send(sendPath(f), undefined, f.buyer)).value.canResend, true);
+    assert.equal((await h.send(sendPath(f), undefined, f.requester)).value.canResend, false);
+    for (const [body, cookie, status] of [
+        [{}, '', 401],
+        [{}, f.requester, 403],
+        [{}, f.outsider, 403],
+        [{ consent: false }, f.buyer, 400],
+        [{ reason: ' ' }, f.buyer, 400],
+        [{ recipient: 'bad address' }, f.buyer, 400],
+        [{ revision: 1 }, f.buyer, 409],
+    ]) assert.equal((await resend(h, f, sent.value, body, cookie)).status, status);
+    assert.equal(attempts, 1);
+
+    await h.command('po-profile', { ...f.profile, legalName: 'Later edit to buyer profile', version: f.profile.version });
+    const recipient = 'corrected-contact@example.test';
+    const competing = await Promise.all([resend(h, f, sent.value, { recipient }), resend(h, f, sent.value, { recipient })]);
+    assert.deepEqual(competing.map(result => result.status).sort(), [200, 409]);
+    const next = competing.find(result => result.status === 200).value;
+    assert.equal(next.status, 'accepted');
+    assert.equal(next.previousSend, sent.value.id);
+    assert.equal(next.pdfSha256, sent.value.pdfSha256);
+    assert.equal(next.contentSha256, sent.value.contentSha256);
+    assert.equal(next.recipient, recipient);
+    assert.equal((await resend(h, f, sent.value)).status, 409);
+    assert.equal((await resend(h, f, next)).status, 409, 'An accepted unexpired attempt is not eligible');
+    assert.equal(attempts, 2);
+
+    const messages = h.messages.filter(message => message.subject.startsWith('Change order '));
+    assert.deepEqual(messages[1].to, [recipient]);
+    assert.deepEqual(messages[1].attachments, messages[0].attachments);
+    const newLink = new URL(messages[1].text.match(/http:\/\/[^\s]+\/api\/purse\/order-link\/[^\s]+/)[0]);
+    assert.notEqual(newLink.href, oldLink.href);
+    for (const suffix of ['', ...files]) assert.equal((await publicGet(h, oldLink.href + suffix)).status, 410);
+    assert.equal((await ack(h, oldLink, f.order.revision)).status, 410);
+    assert.equal((await publicGet(h, newLink)).status, 200);
+    for (const [index, suffix] of files.entries()) {
+        const response = await publicGet(h, newLink.href + suffix);
+        assert.equal(response.status, 200);
+        assert.deepEqual(Buffer.from(await response.arrayBuffer()), originals[index]);
+    }
+    assert.equal((await ack(h, newLink, f.order.revision)).status, 200);
+    const history = (await h.send(sendPath(f), undefined, f.requester)).value;
+    assert.deepEqual(history.attempts.map(event => event.status), ['uncertain', 'accepted']);
+    assert.ok(history.attempts[0].revokedAt);
+    assert.equal(history.event.acknowledgment.revision, f.order.revision);
+    assert.equal((await h.state(f.requester)).data.order.find(order => order.id === f.order.id).supplierChangeAcknowledgment.revision, f.order.revision);
+    assert.equal((await resend(h, f, next)).status, 409, 'An acknowledged revision cannot be resent');
+    const rows = (await h.db.prepare('SELECT * FROM p_records').all()).results;
+    assert.equal(validatePurchasingArchive(rows), true);
+    for (const link of [oldLink, newLink]) assert.ok(!JSON.stringify(rows).includes(link.pathname.split('/').at(-1)));
 });
 
 async function initialOrderFixture(h) {

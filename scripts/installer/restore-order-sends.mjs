@@ -7,7 +7,7 @@ const nonempty = value => typeof value === 'string' && value.trim().length > 0;
 const equal = (a,b) => JSON.stringify(a) === JSON.stringify(b);
 /** Historical evidence restores, installation-local bearer authority never does. */
 export function validateOrderSends(all, get, check) {
-    const audits = all('audit'), seen = new Set();
+    const audits = all('audit');
     for (const event of all('orderSend')) {
         if(event.invoiceConsentHistory){check(Array.isArray(event.invoiceConsentHistory)&&event.invoiceConsentHistory.length>0&&equal(event.invoiceConsent,event.invoiceConsentHistory.at(-1))&&event.invoiceSubmission===event.invoiceConsent.enabled,'order_invoice_consent');for(const [index,entry]of event.invoiceConsentHistory.entries())check(entry.version===index+1&&typeof entry.enabled==='boolean'&&entry.owner===true&&nonempty(entry.actor)&&Number.isSafeInteger(entry.operatorVersion)&&entry.operatorVersion>0&&nonempty(entry.reason)&&timestamp(entry.at)&&entry.revision===event.revision&&entry.pdfSha256===event.pdf.sha256&&audits.some(e=>e.action==='order-invoice-consent'&&e.send===event.id&&e.version===entry.version&&e.actor===entry.actor&&e.enabled===entry.enabled&&e.at===entry.at),'order_invoice_consent_history');}
         else check(event.invoiceSubmission!==true&&!event.invoiceConsent,'order_invoice_consent');
@@ -19,7 +19,15 @@ export function validateOrderSends(all, get, check) {
                 &&generation.order===order.id&&generation.policy===policy.id&&generation.policyVersion===consent.version
                 &&audits.some(a=>a.send===event.id&&a.action==='order-send-claimed'&&equal(a.standingConsent,consent)),'order_standing_send_consent');
         }
-        check(!seen.has(order.id) && event.id === 'order-send:' + order.id && !order.imported && !order.adoption && order.issuedAt, 'order_send_source'); seen.add(order.id);
+        const initialId = 'order-send:' + order.id, attempt = event.attempt ?? 1;
+        check(Number.isSafeInteger(attempt) && attempt > 0 && event.id === (attempt === 1 ? initialId : initialId + ':' + attempt) && !order.imported && !order.adoption && order.issuedAt, 'order_send_source');
+        if (attempt === 1) check(event.previousSend === undefined, 'order_send_predecessor');
+        else {
+            const previousId = attempt === 2 ? initialId : initialId + ':' + (attempt - 1), previous = get('orderSend', previousId);
+            check(event.previousSend === previousId && event.mode === 'change' && previous.mode === 'change' && previous.order === order.id
+                && !previous.acknowledgment && timestamp(previous.revokedAt) && Date.parse(previous.revokedAt) <= Date.parse(event.at)
+                && previous.contentSha256 === event.contentSha256 && previous.pdf.sha256 === event.pdf.sha256, 'order_send_predecessor');
+        }
         check(event.request === order.request && event.supplier === order.supplier && event.number === order.number && event.revision === order.revision && (revision.amends || order.cancellation ? /^(?:Change order [1-9]\d*|Approved cancellation)$/.test(event.changeLabel) && event.mode !== 'initial' : event.mode === 'initial' && event.changeLabel === 'Purchase order'), 'order_send_revision');
         check(nonempty(event.actor) && nonempty(event.email) && nonempty(event.reason) && nonempty(event.recipient) && timestamp(event.at) && Date.parse(event.at) >= Date.parse(order.issuedAt) && timestamp(event.expiresAt) && Date.parse(event.expiresAt) > Date.parse(event.at) && Date.parse(event.expiresAt) - Date.parse(event.at) <= 7 * 86400000, 'order_send_custody');
         check(['uncertain','accepted','rejected','rate_limited','suppressed','unavailable'].includes(event.status), 'order_send_status');
@@ -39,7 +47,7 @@ export function validateOrderSends(all, get, check) {
             check(equal(event.content.attachments, [order.documentProfile?.termsFile,order.documentProfile?.certificate].filter(file => file && !file.erasure)), 'order_send_originals');
             check(event.mode === 'initial' ? !event.content.sections.some(section => /^Change order \d+$/.test(section.heading)) : event.content.sections.some(section => section.heading === event.changeLabel), 'order_send_number');
         }
-        check(audits.some(audit => audit.action === (event.mode === 'initial' ? 'order-send-claimed' : 'order-change-send-claimed') && audit.record === order.id && audit.send === event.id && audit.actor === event.actor && audit.email === event.email && audit.recipient === event.recipient && audit.revision === event.revision && audit.reason === event.reason && audit.pdfSha256 === file.sha256 && audit.contentSha256 === event.contentSha256 && audit.at === event.at), 'order_send_claim_audit');
+        check(audits.some(audit => audit.action === (event.mode === 'initial' ? 'order-send-claimed' : 'order-change-send-claimed') && audit.record === order.id && audit.send === event.id && audit.previousSend === event.previousSend && audit.actor === event.actor && audit.email === event.email && audit.recipient === event.recipient && audit.revision === event.revision && audit.reason === event.reason && audit.pdfSha256 === file.sha256 && audit.contentSha256 === event.contentSha256 && audit.at === event.at), 'order_send_claim_audit');
         if (event.outcomeAt) check(audits.some(audit => audit.action === (event.mode === 'initial' ? 'order-send-outcome' : 'order-change-send-outcome') && audit.record === order.id && audit.send === event.id && audit.status === event.status && audit.pdfSha256 === file.sha256 && audit.at === event.outcomeAt), 'order_send_outcome_audit');
         if (event.revokedAt) check(timestamp(event.revokedAt) && audits.some(audit => audit.action === (event.mode === 'initial' ? 'order-link-revoked' : 'order-change-link-revoked') && audit.record === order.id && audit.send === event.id && audit.at === event.revokedAt), 'order_send_revoke_audit');
         if (event.mode === 'initial') validateResponses(event, order, all, get, check);

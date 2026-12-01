@@ -55,7 +55,7 @@ export async function runPoGeneration(original: Bindings,now=Date.now()): Promis
         try {
             const {actor}=await poGenerationAuthority(env,state,policy,request);
             await sendOrderChange(env,actor,{order:candidate.order,revision:candidate.revision,recipient:policy.sendRecipient,
-                consent:true,reason:'Owner standing consent '+policy.id+' version '+policy.version},{policy:policy.id,version:policy.version});
+                consent:true,reason:'Owner standing consent '+policy.id+' version '+policy.version},{standing:{policy:policy.id,version:policy.version}});
         } catch(error) {
             if(!(error instanceof Fault))throw error;
             const event=state.get('poGenerationEvent:'+candidate.id)!;
