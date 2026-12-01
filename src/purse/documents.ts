@@ -159,7 +159,7 @@ export function visible(s: State, a: Actor, protectedViews?: Map<string, Data>) 
     data.buyerRoleLimit = all(s, 'buyerRoleLimit').filter(limit => allowed(s, a, 'access.manage', limit));
     data.buyerZeroSubjects = buyerZeroSubjects(s, a);
     data.mayZeroBuyerRoleLimits = unrestrictedPermission(s, a, 'access.manage');
-    return { actor: { id: a.id, email: a.email, roles: roles(s, a), mayReadAssignedAgreement:data.agreement.some((r:Data)=>r.termsOnly), mayReviewRecurring:data.recurringScenario.length>0||data.recurringDiscoveryNotice.length>0, permissions, grants: accessGrants(s, a), dev: a.dev }, data };
+    return { actor: { id: a.id, email: a.email, roles: roles(s, a), mayApproveNonPo: data.nonPoApprovalTasks.length > 0, mayReadAssignedAgreement:data.agreement.some((r:Data)=>r.termsOnly), mayReviewRecurring:data.recurringScenario.length>0||data.recurringDiscoveryNotice.length>0, permissions, grants: accessGrants(s, a), dev: a.dev }, data };
 }
 
 export function recordScope(s: State, a: Actor, kind: string, record: Data) { requireRecordRead(s, a, kind, record); }

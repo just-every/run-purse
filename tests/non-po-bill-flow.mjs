@@ -84,6 +84,11 @@ export async function nonPoBillJourney(t) {
     await command('invoice-risk-review', { invoice: bill.id, flag: flag.id, version: bill.riskVersion,
         reason: 'Confirmed payee and postal address against the original and supplier records' }, ap);
     await command('approve-non-po', { ...approve, version: 0 }, director, 409);
+    const directorMembership = { email: 'director@example.test', name: 'Finance director' };
+    await command('member', { ...directorMembership, grants: [{ role: 'approver', scope: { ...scope, departments: ['IT'] } }] });
+    assert.deepEqual((await state(director)).data.nonPoApprovalTasks, []);
+    await command('approve-non-po', approve, director, 403);
+    await command('member', { ...directorMembership, grants: [{ role: 'approver', scope }] });
     const attempts = await Promise.all([send('/api/purse/command/approve-non-po', approve, director),
         send('/api/purse/command/approve-non-po', approve, director)]);
     assert.deepEqual(attempts.map(result => result.status).sort(), [200, 409]);

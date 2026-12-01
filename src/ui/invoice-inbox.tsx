@@ -79,6 +79,7 @@ function NonPoBills({ data, actor, mutate }: { data: D; actor: D; mutate: (op: s
                     const file = b.proposal as File;
                     if (file.size > 1_500_000) throw new Error('Prepared JSON accepts up to 1.5 MB');
                     const proposal = JSON.parse(await file.text());
+                    if (proposal?.source?.id !== reading.source) throw new Error('Choose the prepared reading for this private original');
                     const draft = await mutate('invoice-reading-propose', proposal);
                     select(draft.id);
                 }}><label className="field">Prepared non-PO invoice JSON<input name="proposal" type="file" accept="application/json,.json" required/></label></Form>
@@ -98,6 +99,7 @@ function NonPoBills({ data, actor, mutate }: { data: D; actor: D; mutate: (op: s
             return <section className="invoice" key={invoice.id}>
                 <h4>{invoice.reference} · {money(invoice.totalMinor, invoice.currency)}</h4>
                 <p>{invoice.costCentre} · {invoice.location} · {invoice.project}</p>
+                <ul className="ruled-list">{invoice.allocations.map((line: D) => <li key={line.line}>{line.description} · GL {line.glAccount}{line.class && ' · ' + line.class} · {money(line.amountMinor, invoice.currency)}</li>)}</ul>
                 <p>{payable?.approvedAt ? 'Approved' : 'Assigned to ' + invoice.nonPoApproval.email}{payable && ' · ' + payable.term + ' · Due ' + payable.dueDate}</p>
                 <InvoiceRisk invoice={invoice} data={data} actor={actor} mutate={mutate}/>
             </section>;

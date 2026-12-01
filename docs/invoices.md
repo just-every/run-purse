@@ -12,6 +12,22 @@ Choose **Save invoice evidence**. Upload the invoice file under **Invoice eviden
 
 An invoice is identified by its supplier and reference, across all orders. Entering the same invoice again changes nothing; entering a different invoice under the same reference is refused, so you can review it.
 
+## Approve a bill without a PO
+
+In **Orders → Non-PO bills**, the owner sets an approval threshold and two
+approvers for the bill’s currency. An amount equal to the threshold goes to the
+at-or-below approver.
+
+AP opens **Add a non-PO bill**, selects the supplier, department, location and
+project, then uploads the private original. Review the extracted amounts and
+terms, enter a GL account for each line, and confirm. Use **Recorded non-PO bills**
+to resolve any remit, duplicate or dispute holds.
+
+The assigned approver opens **Orders → Non-PO bills → Assigned to you** to
+review the coding and approve. Finance can then find the bill under
+**Payment terms and cash requirements**, in the week of its due date. Any
+early-payment discount stays with the bill.
+
 ## Review the differences
 
 **Invoice discrepancies** lists each invoiced line with three checks:

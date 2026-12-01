@@ -64,13 +64,20 @@ export function validateOrderLinks({get,all}) {
   identities.add(identity);
   check(Array.isArray(i.allocations) && i.allocations.length > 0 && new Set(i.allocations.map(a=>a.line)).size===i.allocations.length,'invoice_allocations');
   if (!o) {
-   const reading=get('invoiceReading',i.confirmedReading);
-   check(i.allocations.length===reading.lines.length,'non_po_invoice_lines');
-   for (const a of i.allocations) {
-    const item=reading.lines.find(l=>l.id===a.line);
-    check(item && a.description===item.description.value && typeof a.glAccount==='string' && a.glAccount.trim()
-     && (a.class===undefined || typeof a.class==='string' && a.class.trim())
-     && quantity(a.quantity)===a.q && money(a.amountMinor), 'non_po_coding');
+   const reading=get('invoiceReading',i.confirmedReading), {lines,subtotalMinor,freightMinor,taxMinor}=reading.amounts;
+   check(Array.isArray(lines) && lines.length===reading.lines.length && i.allocations.length===lines.length
+    && money(subtotalMinor) && subtotalMinor>0 && money(freightMinor) && money(taxMinor)
+    && lines.every(l=>money(l.unitMinor)&&money(l.amountMinor)&&quantity(l.quantity)===l.q&&amount(l.q,l.unitMinor)===l.amountMinor)
+    && lines.reduce((sum,l)=>sum+l.amountMinor,0)===subtotalMinor && subtotalMinor+freightMinor+taxMinor===i.totalMinor,'non_po_invoice_lines');
+   const charges=freightMinor+taxMinor;
+   const shares=lines.map(line=>Number(BigInt(charges)*BigInt(line.amountMinor)/BigInt(subtotalMinor)));
+   shares[0]+=charges-shares.reduce((sum,share)=>sum+share,0);
+   for (const [index,a] of i.allocations.entries()) {
+    const line=lines[index], item=reading.lines[index];
+    check(a.line===line.id && a.line===item.id && a.description===item.description.value
+     && a.quantity===line.quantity && a.q===line.q && a.unitMinor===line.unitMinor && a.amountMinor===line.amountMinor+shares[index]
+     && typeof a.glAccount==='string' && a.glAccount.trim()
+     && (a.class===undefined || typeof a.class==='string' && a.class.trim()),'non_po_coding');
    }
   }
   else for (const a of i.allocations) { const l=o.lines.find(l=>l.id===a.line); check(l && money(a.amountMinor) && (i.depositKind==='deposit' ? a.quantity==='0' && a.q===0 && a.orderedMinor===a.amountMinor : quantity(a.quantity)===a.q && (i.depositKind==='deposit-final' ? a.q===l.q && a.orderedMinor===a.amountMinor : a.orderedMinor===amount(a.q,l.unitMinor))),'invoice_line'); }
