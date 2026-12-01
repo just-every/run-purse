@@ -29,8 +29,8 @@ function proposalInput(input: Data) {
         address: input.address ? text(input.address,'Supplier address') : '',
         category: input.category ? text(input.category,'Supplier category',200) : '' };
 }
-function matches(s: State, input: Data) {
-    const others = all(s,'supplier').map(v=>{
+function matches(s: State, input: Data, exclude?: string) {
+    const others = all(s,'supplier').filter(v=>v.id!==exclude).map(v=>{
         const proposal = s.get('supplierProposal:' + v.id)?.value;
         return proposal ? {...v, contacts:[{email:proposal.contactEmail}],website:proposal.website} : v;
     });
@@ -59,11 +59,20 @@ export function proposedSupplier(s: State, a: Actor, input: Data, source: 'guide
     const fields = proposalInput(input);
     requireThat(input.consent === true, 'Confirm proposing this supplier for review');
     requireThat(!matches(s,fields).length, 'A possible existing supplier matches; review available choices or ask the native owner', 409);
+    const policy = s.get('supplierApprovalPolicy:main')?.value;
+    const reviewers = policy?.reviewers ?? [];
+    requireThat(reviewers.every((reviewer: Data) => reviewer.operator !== a.id && reviewer.email !== a.email.toLowerCase()),
+        'The proposer is on the vendor approval chain. Ask the native owner to assign independent reviewers before proposing.', 409);
+    const vendorRoute = reviewers.length ? { policyVersion: policy!.version, reviewers, approvals: [] } : undefined;
     const id = uid();
-    put(s, 'supplier', id, { name:fields.name, status:'proposed', requestedStatus:'proposed', reason:'Requester proposal awaiting supplier review', address:'', remitTo:'', postalState:'', contacts:[], contractRef:'', screenings:[], documents:[], proposedBy:a.id });
+    put(s, 'supplier', id, { name:fields.name, status:'proposed', requestedStatus:'proposed', reason:'Requester proposal awaiting supplier review', address:vendorRoute && source === 'guided-intake' ? fields.address : '', remitTo:'', postalState:'', contacts:[], contractRef:'', screenings:[], documents:[], proposedBy:a.id });
     put(s, 'supplierProposal', id, { supplier:id, requester:a.id, requesterEmail:a.email, ...fields, source,
-        reason:text(input.reason,'Why this supplier'), status:'pending', version:1, consent:true, at:new Date().toISOString() });
-    audit(s, a, 'supplier-proposal', id, { consent:true }); return id;
+        reason:text(input.reason,'Why this supplier'), status:'pending', version:1, consent:true, at:new Date().toISOString(), vendorRoute });
+    audit(s, a, 'supplier-proposal', id, { consent:true, vendorPolicyVersion:vendorRoute?.policyVersion }); return id;
+}
+export function requireProposalDuplicatesClear(s: State, proposal: Data) {
+    requireThat(!matches(s,proposal,proposal.supplier).length,
+        'A possible existing supplier matches; resolve the duplicate before vendor activation', 409);
 }
 export function requestSupplier(s: State, a: Actor, id: string, request?: Data) {
     const value = get(s, 'supplier', id), proposal = s.get('supplierProposal:' + id)?.value;

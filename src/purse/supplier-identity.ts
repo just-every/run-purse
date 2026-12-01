@@ -46,8 +46,10 @@ export function canonicalSupplier(s: State, id: string) {
     return supplier.id as string;
 }
 
-/** Standalone reviews and rejected or erased proposal history never confer purchasing authority. */
+/** Purchasing stays on hold while a configured vendor chain has open steps. */
 export function hasSupplierReviewHold(s: State, id: string) {
     const proposal = s.get('supplierProposal:' + id)?.value;
-    return Boolean(proposal && (proposal.source === 'standalone' || proposal.status !== 'pending' || proposal.erasure));
+    const route = proposal?.vendorRoute;
+    return Boolean(proposal && (proposal.source === 'standalone' || proposal.status !== 'pending' || proposal.erasure
+        || route && route.approvals.length < route.reviewers.length));
 }

@@ -567,14 +567,31 @@ request revision. Copy review and PO conversion preserve category values.
 An optional supplier `proposal` contains `name`, `contactEmail`, `reason`,
 `consent:true`, and optional `contactName`, `website`, `phone`, `address`,
 `category`. Existing name/email-domain matches are refused for register review.
-The supplier is `proposed`, while contact and justification details remain
-private to its requester and unrestricted procurement staff. The request may
-submit and obtain purchase approval/reservation while the supplier is pending;
-conversion and issue refuse it. Existing supplier management and screening
-remain the buyer's explicit activation door, and a proposer cannot activate
-their own proposal. No invitation or supplier message is sent by intake.
-SUPPLIER-008 retains full onboarding, configurable vendor chains, TIN/website
-matching, provider imports, notifications and automatic post-activation actions.
+The supplier is `proposed`. Its contact details are visible to the proposer
+and native owner. The request can obtain purchase approval and a reservation
+while the supplier is pending. Conversion and issue require an active supplier.
+Without a configured chain, guided proposals use the existing independent
+supplier-management and screening path.
+
+The native owner sets the company-wide vendor reviewer order in Suppliers or
+with `supplier-approval-policy` using `{version,reviewers:[email,...],consent:true}`.
+Use version 0 for the first save. Name up to 20 distinct active native members
+with unrestricted purchasing, purchase approval or payable approval permission.
+An empty list uses the default review for new proposals. Each new proposal
+retains its reviewer order. A configured reviewer needs an independent chain
+before proposing a supplier.
+
+State lists the current reviewer and when their step opened on the linked
+purchase request. Assigned reviewers see the proposal name, reason and route.
+Only the current reviewer can approve or reject with
+`supplier-proposal-approve` or `supplier-proposal-reject` and
+`{id,version,basis,reason}` from current state. Native decisions are audited.
+The final guided approval rechecks duplicates and screens the same supplier
+identity for OFAC. A potential OFAC match holds activation for native owner
+compliance review. A buyer can convert a cleared supplier's purchase request
+on the original purchase approval. Standalone proposals retain their
+onboarding and verified-bank activation hold. Intake sends no invitation or
+supplier message.
 
 For an assigned email source, the draft also binds the exact
 `emailIntakeVersion`. Only its assigned current requester can save or complete

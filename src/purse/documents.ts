@@ -1,7 +1,7 @@
 import { requireInvoiceExceptionAgentDownload } from './invoice-exception-agent';
 import { visibleEntities } from './entities';
-import { mayChooseSupplier, mayReadProposal } from './supplier-proposals';
-import { proposalView } from './supplier-review';
+import { mayChooseSupplier } from './supplier-proposals';
+import { mayViewSupplierReview, proposalView, requestSupplierReview, vendorApprovalPolicyView } from './supplier-review';
 import { supplierTaxView } from './supplier-tax';
 import { visibleSupplierCredits } from './supplier-credits';
 import { reviewView } from './cross-team-reviews';
@@ -52,7 +52,11 @@ function cashView(s: State, a: Actor, orderIds: Set<string>, invoiceIds: Set<str
 export function visible(s: State, a: Actor, protectedViews?: Map<string, Data>) {
     const permissions = resolvedPermissions(s, a); requireThat(permissions.length, 'No active business membership', 403);
     const { data, requestIds, orderIds, invoiceIds } = purchasingProjection(s, a);
-    data.request = data.request.map((r: Data) => ({...r, supplierReview: s.has('supplierProposal:'+r.supplier) ? ((p:Data)=>({status:p.status,at:p.review?s.get('supplierProposalReview:'+p.review)?.value.at:p.at,holder:p.status==='pending'?'Native owner review':'Review complete',reason:p.review?s.get('supplierProposalReview:'+p.review)?.value.reason:undefined}))(get(s,'supplierProposal',r.supplier)) : undefined, crossTeamReviews: reviewView(s,a,get(s,'request',r.id))}));
+    data.request = data.request.map((r: Data) => ({
+        ...r,
+        supplierReview: s.has('supplierProposal:' + r.supplier) ? requestSupplierReview(s, get(s, 'supplierProposal', r.supplier)) : undefined,
+        crossTeamReviews: reviewView(s, a, get(s, 'request', r.id)),
+    }));
     data.depositRule=a.owner?all(s,'depositRule'):[];
     data.depositApplication=all(s,'depositApplication').filter(row=>canReadRecord(s,a,'depositApplication',row));
     data.poGenerationPolicy=a.owner?all(s,'poGenerationPolicy'):[];
@@ -65,7 +69,8 @@ export function visible(s: State, a: Actor, protectedViews?: Map<string, Data>) 
         visibleQuoteReadings(s, requestIds), visibleInvoiceReadings(s, a), visibleInvoiceInbox(s, a), peopleProjection(s, a, data.order));
     Object.assign(data, visibleIntakeForms(s, a));
     data.intakeDraft = allowed(s,a,'request.create') ? all(s,'intakeDraft').filter(draft => draft.requester === a.id && draft.requesterEmail === a.email && draft.status === 'draft') : [];
-    data.supplierProposal = all(s,'supplierProposal').filter(proposal=>mayReadProposal(s,a,proposal)).map(proposal=>proposalView(s,a,proposal));
+    data.supplierProposal = all(s,'supplierProposal').filter(proposal=>mayViewSupplierReview(s,a,proposal)).map(proposal=>proposalView(s,a,proposal));
+    data.supplierApprovalPolicy = vendorApprovalPolicyView(s, a);
     const globalProcurement = unrestrictedPermission(s, a, 'procurement.manage');
     data.mayManageSupplierRegister = globalProcurement;
     data.periodBudgets = visibleBudgetPositions(s, a, data);
@@ -156,7 +161,7 @@ export function visible(s: State, a: Actor, protectedViews?: Map<string, Data>) 
     data.buyerRoleLimit = all(s, 'buyerRoleLimit').filter(limit => allowed(s, a, 'access.manage', limit));
     data.buyerZeroSubjects = buyerZeroSubjects(s, a);
     data.mayZeroBuyerRoleLimits = unrestrictedPermission(s, a, 'access.manage');
-    return { actor: { id: a.id, email: a.email, roles: roles(s, a), mayReadAssignedAgreement:data.agreement.some((r:Data)=>r.termsOnly), mayReviewRecurring:data.recurringScenario.length>0||data.recurringDiscoveryNotice.length>0, permissions, grants: accessGrants(s, a), dev: a.dev }, data };
+    return { actor: { id: a.id, email: a.email, roles: roles(s, a), mayReadAssignedAgreement:data.agreement.some((r:Data)=>r.termsOnly), mayReviewRecurring:data.recurringScenario.length>0||data.recurringDiscoveryNotice.length>0, mayReviewSupplier: data.supplierProposal.some((p: Data) => p.assignedReviewer), permissions, grants: accessGrants(s, a), dev: a.dev }, data };
 }
 
 export function recordScope(s: State, a: Actor, kind: string, record: Data) { requireRecordRead(s, a, kind, record); }

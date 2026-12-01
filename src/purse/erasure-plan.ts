@@ -26,7 +26,12 @@ export function planErasure(before:State,subject:ErasureSubject,id:string,revisi
  };
  const contains=(value:unknown):boolean=>typeof value==='string'?replace(value)!==value:Array.isArray(value)?value.some(contains):!!value&&typeof value==='object'&&Object.values(value).some(contains);
  const linked=new Set<string>();
- for(const row of before.values())if(!['supplierMatchingKey','invoiceEvidenceKey','erasureReceipt'].includes(row.kind)&&contains(row.value))linked.add(row.id);
+ for(const row of before.values()) {
+  if(['supplierMatchingKey','invoiceEvidenceKey','erasureReceipt'].includes(row.kind))continue;
+  // Reviewer metadata is scrubbed below. It does not identify the supplier or its contact.
+  const value=row.kind==='supplierProposal'?{...row.value,vendorRoute:undefined}:row.value;
+  if(contains(value))linked.add(row.id);
+ }
  // Remove opaque source bytes on the affected purchasing lineage: extraction
  // cannot prove the absence of identity in a PDF, image or provider attachment.
  let changed=true;

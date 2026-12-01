@@ -9,6 +9,96 @@ import {harness} from './purse-harness.mjs';
 import {reauthenticateErasure} from './erasure-flow.mjs';
 import {supplierProposalsFixture,proposalEmail} from './supplier-proposals-fixture.mjs';
 
+test('Ordered vendor reviewers clear a guided supplier for buyer conversion on the original purchase approval',async t=>{
+    const f=await supplierProposalsFixture();t.after(()=>f.h.close());const {h}=f;
+    const controllerEmail=proposalEmail(6870), apLeadEmail=proposalEmail(6871);
+    const controller=await h.member(controllerEmail,['approver']), apLead=await h.member(apLeadEmail,['ap-clerk']);
+    const policy={version:0,reviewers:[controllerEmail,apLeadEmail],consent:true};
+    await h.command('supplier-approval-policy',policy,f.buyer,403);
+    await h.command('supplier-approval-policy',{...policy,reviewers:[controllerEmail,controllerEmail]},h.owner,400);
+    await h.command('supplier-approval-policy',{...policy,reviewers:[proposalEmail(6804)]},h.owner,400);
+    assert.deepEqual(await h.command('supplier-approval-policy',policy),{version:1,reviewers:policy.reviewers});
+    await h.command('supplier-approval-policy',policy,h.owner,409);
+    await h.command('supplier-propose',f.input(6872),controller,403);
+    const {request,route}=await f.guidedRequest({...f.input(6873),address:'1 Catering Street'});
+    assert.equal(route.steps.find(step=>step.kind==='new-supplier').authority,controllerEmail);
+    await f.approve(request);
+    const originalDecisions=(await h.state()).data.decision.filter(decision=>decision.request===request.id);
+    assert.equal(originalDecisions.length,1);
+    const command={id:request.id,revision:request.revision};
+    const requestReview=async()=> (await h.state(f.requester)).data.request.find(r=>r.id===request.id).supplierReview;
+    const readStep=async cookie=>{
+        const p=await f.view(request.supplier,cookie);
+        return {id:p.id,version:p.version,basis:p.basis,reason:'Reviewed proposed caterer against vendor requirements'};
+    };
+    const first=await requestReview();
+    assert.equal(first.holder,controllerEmail);
+    assert.deepEqual(first.steps.map(step=>step.status),['current','waiting']);
+    assert.equal((await h.state()).data.totals.USD,90000);
+    assert.equal((await h.state(f.other)).data.supplierProposal.length,0);
+    const review=await readStep(controller);
+    assert.equal((await f.view(request.supplier,controller)).contactEmail,undefined);
+    assert.equal((await f.view(request.supplier,apLead)).mayApprove,false);
+    assert.equal((await h.send('/api/purse/command/supplier-proposal-approve',review)).status,401);
+    const before=await f.snapshot();
+    await h.command('supplier-proposal-approve',review,f.requester,403);
+    await h.command('supplier-proposal-approve',review,h.owner,403);
+    await h.command('supplier-proposal-approve',review,apLead,409);
+    await h.command('supplier-proposal-reject',review,apLead,409);
+    await h.command('supplier',{id:request.supplier,status:'active',reason:'Attempt to bypass review'},f.buyer,409);
+    await h.command('convert',command,f.buyer,409);
+    assert.deepEqual(await f.snapshot(),before);
+    // Updating the default cannot change the recorded route of an in-flight proposal.
+    await h.command('supplier-approval-policy',{...policy,version:1,reviewers:[apLeadEmail,controllerEmail]});
+    const attempts=await Promise.all([
+        h.send('/api/purse/command/supplier-proposal-approve',review,controller),
+        h.send('/api/purse/command/supplier-proposal-approve',review,controller),
+    ]);
+    assert.deepEqual(attempts.map(attempt=>attempt.status).sort(),[200,409]);
+    const second=await requestReview();
+    assert.equal(second.holder,apLeadEmail);
+    assert.ok(Date.parse(second.at)>=Date.parse(first.at));
+    assert.deepEqual(second.steps.map(step=>step.status),['approved','current']);
+    await h.command('convert',command,f.buyer,409);
+    await h.command('supplier-proposal-approve',review,apLead,409);
+    await h.command('supplier-proposal-approve',await readStep(apLead),apLead);
+    assert.equal((await requestReview()).status,'active');
+    assert.deepEqual((await requestReview()).steps.map(step=>step.status),['approved','approved']);
+    const order=await h.command('convert',command,f.buyer);
+    assert.equal(order.supplier,request.supplier);
+    assert.equal(order.revision,request.revision);
+    assert.deepEqual(order.supplierSnapshot,request.supplierSnapshot);
+    const state=(await h.state()).data;
+    assert.equal(state.totals.USD,90000);
+    assert.equal(state.supplier.find(supplier=>supplier.id===request.supplier).screenings.at(-1).status,'clear');
+    assert.deepEqual(state.decision.filter(decision=>decision.request===request.id),originalDecisions);
+    const audits=(await h.send('/api/purse/audit',undefined,h.owner)).value.events;
+    assert.deepEqual(audits.filter(event=>event.action==='supplier-proposal-approve').map(event=>event.step).sort(),[0,1]);
+    assert.equal(validatePurchasingArchive(await f.snapshot()),true);
+});
+
+test('Completed vendor steps preserve the OFAC hold until native compliance clears it',async t=>{
+    const f=await supplierProposalsFixture();t.after(()=>f.h.close());const {h}=f;
+    await h.command('supplier-approval-policy',{version:0,reviewers:[proposalEmail(6803),proposalEmail(6802)],consent:true});
+    // A configured reviewer with proposal permission cannot open a chain that assigns them their own proposal.
+    await h.command('supplier-propose',f.input(6876),f.buyer,409);
+    const {request}=await f.guidedRequest({...f.input(6877),name:'Restricted Test Trading'});
+    await f.approve(request);
+    for(const cookie of [f.approver,f.buyer]){
+        const p=await f.view(request.supplier,cookie);
+        await h.command('supplier-proposal-approve',{id:p.id,version:p.version,basis:p.basis,reason:'Reviewed supplier proposal'},cookie);
+    }
+    const supplier=(await h.state()).data.supplier.find(value=>value.id===request.supplier);
+    assert.equal(supplier.status,'pending_review');
+    const conversion={id:request.id,revision:request.revision};
+    const refused=await h.command('convert',conversion,f.buyer,409);
+    assert.match(refused.error,/pending OFAC compliance review/);
+    await h.command('supplier',{id:supplier.id,status:'active',name:'Changed identity',reason:'Attempt to avoid OFAC review'},f.buyer,409);
+    await h.command('review-screening',{id:supplier.id,screening:supplier.screenings.at(-1).id,decision:'clear',reason:'Confirmed a distinct business'},h.owner);
+    assert.equal((await h.command('convert',conversion,f.buyer)).supplier,supplier.id);
+    assert.equal(validatePurchasingArchive(await f.snapshot()),true);
+});
+
 test('Pending supplier review preserves approval, returns unissued requests and releases exact reservations once through native HTTP',async t=>{
     const f=await supplierProposalsFixture();t.after(()=>f.h.close());const {h}=f;
     const p=await f.propose(),request=await h.command('request',f.requestInput(p.id),f.requester);
