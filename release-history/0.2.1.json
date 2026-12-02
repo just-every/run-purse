@@ -1,0 +1,8 @@
+{
+  "version": "0.2.1",
+  "previousVersion": "0.2.0",
+  "publicReleaseNotes": "Release carries the site bundle.\n\nNo database migrations are added in this release.",
+  "migrations": [],
+  "breaking": false,
+  "agentUpdateInstructions": "Adopt v0.2.1 using the normal rer upgrade and retain existing configuration, customizations and the migration ledger. Apply pending migrations from earlier releases through rer."
+}
