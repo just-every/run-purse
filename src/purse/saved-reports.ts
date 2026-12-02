@@ -7,6 +7,7 @@ import { spendReport } from './spend-report';
 import { reportExport } from './report-exports';
 import { actor, authority, load, readFence, save } from './store';
 import { all, audit, Fault, get, put, requireThat, text, uid, type Actor, type Data, type State } from './types';
+import branding from '../branding';
 
 type Cadence = 'weekly' | 'monthly';
 type Schedule = { version: number; cadence: Cadence | 'off'; next_at: number | null };
@@ -185,11 +186,11 @@ export async function runSavedReportDeliveries(env: Bindings, now: number) {
                 ...(recipient ? [recipient.id, recipient.version, recipient.email, recipient.role] : [])).run();
         if (claim.meta.changes !== 1 || !delivery || !sender) continue;
         try {
-            const text = `Attached is the current CSV for your saved view “${delivery.name}”. Manage delivery under Reports in Purse.`;
+            const text = `Attached is the current CSV for your saved view “${delivery.name}”. Manage delivery under Reports in ${branding.name}.`;
             const html = '<p>' + text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;') + '</p>';
             const message = {
                 deliveryId: `saved-report:${slot.report_id}:${slot.next_at}`,
-                from: sender.from, to: [delivery.recipient.email], subject: 'Your Purse spend report',
+                from: sender.from, to: [delivery.recipient.email], subject: `Your ${branding.name} spend report`,
                 text, html, headers: {},
                 attachments: [{ filename: 'purse-report.csv', contentType: 'text/csv', content: delivery.content }],
             };

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { harness } from './purse-harness.mjs';
+import brand from '../src/branding.json' with { type: 'json' };
 export const email = n => ['synthetic-purse-' + n,'example.test'].join('@');
 export const preference = {channel:'email',cadence:'immediate',timezone:'UTC',quiet:false,quietStart:'20:00',quietEnd:'07:00',weekends:false,digestAt:'07:00'};
 export async function approvalEmailFixture(t) {
@@ -19,7 +20,7 @@ export async function approvalEmailFixture(t) {
     const link = async request => {
         const notices = (await h.send('/api/purse/notifications',undefined,approver)).value.items;
         const n = notices.findLast(n=>n.record===request.id && n.type==='approval-needed' && n.actionable);
-        const urls = h.messages.filter(m=>m.subject==='Your Purse notification' && m.to.includes(email(6802)))
+        const urls = h.messages.filter(m=>m.subject===`Your ${brand.name} notification` && m.to.includes(email(6802)))
             .flatMap(m=>(m.text.match(/http:\/\/\S+/g)??[]).map(text=>new URL(text)));
         const url = urls.findLast(u=>u.searchParams.get('approvalEmail')===n?.id);
         assert.ok(url,'A genuine opted-in transport message contains the exact approval locator');

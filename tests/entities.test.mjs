@@ -9,6 +9,7 @@ import { validatePurchasingArchive } from '../scripts/installer/restore-validati
 import { harness } from './purse-harness.mjs';
 import { reauthenticateErasure } from './erasure-flow.mjs';
 import { entitiesFixture, entityAddress } from './entities-fixture.mjs';
+import brand from '../src/branding.json' with { type: 'json' };
 
 async function refused(f,op,input,cookie,status) {
     const before=await f.rows(),result=await f.h.send('/api/purse/command/'+op,input,cookie);
@@ -134,7 +135,7 @@ test('Entity history continues through real archives and erasure without restori
     assert.ok(!csv.value.includes(otherRequest.id));
     const tick=await h.mf.dispatchFetch(h.origin+'/cdn-cgi/local/scheduled?time='+Date.parse(schedule.value.nextAt));
     assert.equal(tick.status,200,await tick.text());
-    const deliveries=h.messages.filter(message=>message.subject==='Your Purse spend report');
+    const deliveries=h.messages.filter(message=>message.subject===`Your ${brand.name} spend report`);
     assert.equal(deliveries.length,1);
     assert.deepEqual(deliveries[0].to,[entityAddress(7403)]);
     assert.equal(Buffer.from(deliveries[0].attachments[0].content,'base64').toString(),csv.value);

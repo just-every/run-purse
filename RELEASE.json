@@ -1,8 +1,8 @@
 {
-  "version": "0.2.2",
-  "previousVersion": "0.2.1",
-  "publicReleaseNotes": "Purse 0.2.2 takes Run Edit Run relay mail from the deploy env file. It pins rer 0.2.140.\n\nA sender from a Run Edit Run Business (`MAIL_PROVIDER=rer`, `MAIL_FROM`, `MAIL_RELAY_URL` and the private `MAIL_API_KEY`) goes into the private `--env-file` as it is and is bound to the Worker; before, `MAIL_RELAY_URL` was not bound, so sign-in mail failed after a deploy that looked healthy. Other providers are unchanged.\n\nThere are no migrations. A redeploy keeps the Worker's held key and sender. To move an existing Worker to the relay, run `rer deploy --env-file <file> --set-secret MAIL_PROVIDER,MAIL_FROM,MAIL_RELAY_URL,MAIL_API_KEY` once.",
+  "version": "0.2.3",
+  "previousVersion": "0.2.2",
+  "publicReleaseNotes": "Notification, digest and saved-report email subjects, and the exception mark on approvals, use the installation name from src/branding.json (the signed-in top bar and title already do).\n\nThere are no migrations.",
   "migrations": [],
   "breaking": false,
-  "agentUpdateInstructions": "Update Purse 0.2.1 in place with the pinned rer 0.2.140; there are no migrations and no data change. A Run Edit Run Business sender's settings go into the deploy env file unchanged."
+  "agentUpdateInstructions": "Update Purse 0.2.2 in place with the pinned rer; there are no migrations and no data change. Preserve src/branding.json."
 }

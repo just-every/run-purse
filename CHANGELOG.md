@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.3 — 2026-12-02
+
+Notification, digest and saved-report email subjects, and the exception mark on approvals, use the application name saved during setup (`src/branding.json`). There are no migrations.
+
 ## 0.2.2 — 2026-12-02
 
 Purse 0.2.2 takes Run Edit Run relay mail from the deploy env file. It pins rer 0.2.140.

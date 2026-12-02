@@ -8,6 +8,7 @@ import { validatePurchasingArchive } from '../scripts/installer/restore-validati
 import { harness } from './purse-harness.mjs';
 import { commentsFixture } from './comments-fixture.mjs';
 import { reauthenticateErasure } from './erasure-flow.mjs';
+import brand from '../src/branding.json' with { type: 'json' };
 
 export const list = async (h, cookie = h.owner) => {
     const r = await h.send('/api/purse/notifications', undefined, cookie);
@@ -158,7 +159,7 @@ test('Native notification preferences hold Pacific quiet hours across daylight s
     assert.equal((await h.send('/api/purse/notification-settings')).status,401);
     const dispatch = async () => { const r=await h.send('/api/purse/notification-deliveries',{},h.owner); assert.equal(r.status,200,JSON.stringify(r.value)); return r.value.events; };
     const mention=async attempt => h.command('comment-add',{kind:'request',record:f.pending.id,attempt,body:attempt,mentions:[f.requesterId]},f.approver);
-    const deliveries=()=>h.messages.filter(m=>(m.subject==='Your Purse notification'||m.subject==='Your Purse daily digest')&&m.to.includes(f.email(2802)));
+    const deliveries=()=>h.messages.filter(m=>(m.subject===`Your ${brand.name} notification`||m.subject===`Your ${brand.name} daily digest`)&&m.to.includes(f.email(2802)));
     // A pending 7 pm digest switches to immediate at 9:01 pm; quiet hours still hold across fall-back.
     await h.command('notification-preferences',{...preference,version:0},f.approver);
     await h.command('notification-preferences',{...preference,version:saved.version,cadence:'daily'},f.requester);
@@ -168,7 +169,7 @@ test('Native notification preferences hold Pacific quiet hours across daylight s
     await h.command('notification-preferences',{...preference,version:saved.version+1},f.requester);
     assert.equal(deliveries().length,0,'Switching to immediate at 21:01 Pacific cannot bypass current quiet hours');
     const approval=await h.command('request',{...f.second,id:undefined,title:'synthetic-purse-6213 approval'},f.requester);await h.command('submit',{id:approval.id,revision:1},f.requester);
-    const approvalMail=()=>h.messages.filter(m=>m.subject==='Your Purse notification'&&m.to.includes(f.email(2803)));assert.equal(approvalMail().length,0);
+    const approvalMail=()=>h.messages.filter(m=>m.subject===`Your ${brand.name} notification`&&m.to.includes(f.email(2803)));assert.equal(approvalMail().length,0);
     await dispatch(); assert.equal(deliveries().length,0);
     await h.setClock('2026-11-01T14:59:00Z'); await dispatch(); assert.equal(deliveries().length,0);
     await h.setClock('2026-11-01T15:00:00Z');
@@ -185,7 +186,7 @@ test('Native notification preferences hold Pacific quiet hours across daylight s
     const mailBefore=h.messages.length; await dispatch();
     assert.equal(h.messages.length,mailBefore,'Receipt prompts cannot bypass digest preferences');
     await h.setClock('2026-11-02T15:00:00Z'); await dispatch();
-    const digest=deliveries().filter(m=>m.subject==='Your Purse daily digest'); assert.equal(digest.length,1);
+    const digest=deliveries().filter(m=>m.subject===`Your ${brand.name} daily digest`); assert.equal(digest.length,1);
     assert.match(digest[0].text,/3 purchasing notifications/);
     const history=(await settings(f.requester)).deliveries.filter(e=>e.cadence==='daily');
     assert.equal(history.length,3); assert.equal(new Set(history.map(e=>e.batch)).size,1);
@@ -208,7 +209,7 @@ test('Native notification preferences hold Pacific quiet hours across daylight s
     await sh.command('notification-preferences',{...preference,version:0},spring.requester);
     await sh.command('comment-add',{kind:'request',record:spring.pending.id,attempt:'synthetic-purse-6210',body:'synthetic-purse-6211',mentions:[spring.requesterId]},spring.approver);
     const springDispatch=async()=>{const r=await sh.send('/api/purse/notification-deliveries',{},sh.owner);assert.equal(r.status,200,JSON.stringify(r.value));};
-    const springMail=()=>sh.messages.filter(m=>m.subject==='Your Purse notification');
+    const springMail=()=>sh.messages.filter(m=>m.subject===`Your ${brand.name} notification`);
     await springDispatch(); assert.equal(springMail().length,0);
     await sh.setClock('2027-03-14T13:59:00Z'); await springDispatch(); assert.equal(springMail().length,0);
     await sh.setClock('2027-03-14T14:00:00Z'); await springDispatch(); assert.equal(springMail().length,1);

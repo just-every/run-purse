@@ -8,6 +8,7 @@ import {harness} from './purse-harness.mjs';
 import {reauthenticateErasure} from './erasure-flow.mjs';
 import {savedReportFixture,reportMail} from './saved-report-fixture.mjs';
 import {assertDownloads,assertNativeReport} from './saved-report-proof.mjs';
+import brand from '../src/branding.json' with { type: 'json' };
 
 test('Saved report views recompute scoped allocation rows, literal CSV and parsed XLSX with independent currency totals',async t=>{
  const f=await savedReportFixture();t.after(()=>f.close());const {h}=f;
@@ -75,7 +76,7 @@ test('Scheduled saved reports mail the current scoped CSV once per due slot and 
  const path=view=>'/api/purse/saved-reports/'+view.id;
  const input=(view,cadence,scheduleVersion=0)=>({version:view.version,scheduleVersion,cadence});
  const schedule=(view,cadence,scheduleVersion=0)=>h.send(path(view)+'/schedule',input(view,cadence,scheduleVersion),finance);
- const mail=()=>h.messages.filter(message=>message.subject==='Your Purse spend report');
+ const mail=()=>h.messages.filter(message=>message.subject===`Your ${brand.name} spend report`);
  const tick=async time=>{
   const response=await h.mf.dispatchFetch(h.origin+'/cdn-cgi/local/scheduled?time='+Date.parse(time));
   assert.equal(response.status,200,await response.text());
