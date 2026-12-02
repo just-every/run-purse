@@ -2,9 +2,9 @@
 
 ## 0.2.4 (2 Dec 2026)
 
-- rer 0.2.175: setup finishes inside an agent sandbox that refuses ps. Notification, digest and saved-report email subjects, and the exception mark on approvals, use the installation name from src/branding.json (the signed-in top bar and title already do).
+- rer 0.2.176: setup finishes inside an agent sandbox that refuses ps. Notification, digest and saved-report email subjects, and the exception mark on approvals, use the installation name from src/branding.json (the signed-in top bar and title already do).
 
-There are no migrations.
+This release adds 0051_saved_report_schedules.sql and 0052_supplier_onboarding.sql since v0.2.2.
 
 ## 0.2.3 — 2026-12-02
 

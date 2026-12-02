@@ -1,7 +1,7 @@
 {
   "version": "0.2.4",
   "previousVersion": "0.2.2",
-  "publicReleaseNotes": "rer 0.2.175: setup finishes inside an agent sandbox that refuses ps. Notification, digest and saved-report email subjects, and the exception mark on approvals, use the installation name from src/branding.json (the signed-in top bar and title already do).\n\nThere are no migrations.",
+  "publicReleaseNotes": "rer 0.2.176: setup finishes inside an agent sandbox that refuses ps. Notification, digest and saved-report email subjects, and the exception mark on approvals, use the installation name from src/branding.json (the signed-in top bar and title already do).\n\nThis release adds 0051_saved_report_schedules.sql and 0052_supplier_onboarding.sql since v0.2.2.",
   "migrations": ["0051_saved_report_schedules.sql", "0052_supplier_onboarding.sql"],
   "breaking": false,
   "agentUpdateInstructions": "Back up the installation, update to the tagged source, and rebuild. Apply the listed forward migrations. Preserve src/branding.json."
