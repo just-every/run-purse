@@ -112,7 +112,7 @@
       "executable": false
     },
     "API.md": {
-      "sha256": "bc9a27960ebc6abd81e22b781c8f36bbd1bc762fd8aa4d9fade0cc737988e6c6",
+      "sha256": "e46d6f538be35b3ccd293f15ec6dbdb2a2b04c2533a5c9c5e09560ae593ec24f",
       "executable": false
     },
     "base-copies.json": {
@@ -4448,7 +4448,7 @@
       "executable": false
     },
     "src/purse/saved-reports.ts": {
-      "sha256": "73efd620b7b9e3329db85492bf07d1f7ae01e8b2916758f2f290d9db427ddf4c",
+      "sha256": "c48644703dfa8b986b1c74135fa29089499561abd7da49114fc07d9ac504706d",
       "executable": false
     },
     "src/purse/savings-report.ts": {
@@ -6312,7 +6312,7 @@
       "executable": false
     },
     "tests/saved-reports.test.mjs": {
-      "sha256": "968e9fed7514ac4d3d0ba6522c45294fd6fba64ff71f2129c3e7ce5a69ec3214",
+      "sha256": "7c593450c9ea9cae680ab065e2e53de3b20b8c9fab3e74cea450baad1537901d",
       "executable": false
     },
     "tests/scim.test.mjs": {

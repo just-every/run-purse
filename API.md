@@ -1143,6 +1143,12 @@ Changing a saved definition or its email schedule requires a non-auditor grant.
   Unavailable filter values and unsupported fields are refused.
 - The same POST with `{id,version,name,filters}` replaces a private definition;
   `{id,version,remove:true}` removes it. A stale version returns 409.
+- `POST /api/purse/saved-reports/:id/restore` takes the reviewed backup's
+  `{version,name,filters}`. The original author needs a current non-auditor
+  report grant in the same installation. The backup version must match the
+  last saved or restored version before deletion. Restore keeps the original
+  ID, increments the version and checks the filters against current scope.
+  Email schedules require a separate action.
 - `GET /api/purse/saved-reports/:id/view` returns
   `{definition,report,schedule,mailAvailable,mailSuppressed}`, with the report freshly computed
   from current records. The final native-session and revision fence

@@ -107,6 +107,31 @@ savedReportsApi.post('/api/purse/saved-reports', async c => {
     await save(c.env.DB, a, before, state, revision);
     return c.json(definition);
 });
+savedReportsApi.post('/api/purse/saved-reports/:id/restore', async c => {
+    const { DB } = c.env;
+    const a = await actor(c.req.raw, c.env), { state, revision } = await load(DB);
+    requirePermission(state, a, 'report.read');
+    requireThat(maySaveReport(state, a), 'Read-only auditors cannot change saved reports', 403);
+    const body = await c.req.json(), id = c.req.param('id');
+    requireThat(body && typeof body === 'object' && !Array.isArray(body)
+        && Object.keys(body).every(key => ['version', 'name', 'filters'].includes(key)), 'Unsupported saved report restore field');
+    requireThat(Number.isSafeInteger(body.version) && body.version > 0
+        && body.version < Number.MAX_SAFE_INTEGER, 'Backup version required');
+    const history = all(state, 'audit').filter(row => row.record === id && row.actor === a.id);
+    requireThat(history.some(row => row.action === 'saved-report-remove'), 'Deleted saved report not found', 404);
+    requireThat(!state.has('savedReport:' + id), 'Saved report already exists', 409);
+    const definitions = history.filter(row => row.action === 'saved-report-save' || row.action === 'saved-report-restore');
+    requireThat(definitions.some(row => row.version === body.version) && definitions.every(row => row.version <= body.version),
+        'Backup version does not match the deleted view', 409);
+    requireThat(all(state, 'savedReport').filter(row => row.actor === a.id).length < 100, 'Remove an unused saved report first', 409);
+    const before = structuredClone(state);
+    const definition = { id, actor: a.id, name: text(body.name, 'View name', 100),
+        filters: filtersFor(visible(state, a).data, body.filters), version: body.version + 1 };
+    put(state, 'savedReport', id, definition);
+    audit(state, a, 'saved-report-restore', id, { version: definition.version });
+    await save(DB, a, before, state, revision);
+    return c.json(definition);
+});
 savedReportsApi.post('/api/purse/saved-reports/:id/schedule', async c => {
     const { DB } = c.env, a = await actor(c.req.raw, c.env), { state, revision } = await load(DB);
     const definition = ownDefinition(state, a, c.req.param('id'));

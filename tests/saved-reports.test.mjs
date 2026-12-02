@@ -39,6 +39,36 @@ test('Saved report views recompute scoped allocation rows, literal CSV and parse
  const changed=await h.send('/api/purse/saved-reports',{id:definition.id,version:definition.version,name:'Renamed personal view',filters:{groupBy:'department'}},f.finance);assert.equal(changed.status,200);assert.equal((await h.send('/api/purse/saved-reports',{id:definition.id,version:definition.version,remove:true},f.finance)).status,409);assert.equal((await h.send('/api/purse/saved-reports',{id:definition.id,version:changed.value.version,remove:true},f.finance)).status,200);assert.equal((await h.send(path+'/view',undefined,f.finance)).status,404);
 });
 
+test('Only the current author can recover a deleted saved view at its original ID', async t => {
+ const f = await savedReportFixture();
+ t.after(() => f.close());
+ const {h, finance} = f;
+ const path = '/api/purse/saved-reports';
+ const original = (await f.save({groupBy:'department'}, 'Yard maintenance')).value;
+ const originalPath = path + '/' + original.id;
+ const changed = (await h.send(path, {id:original.id, version:original.version, name:original.name,
+  filters:{groupBy:'project'}}, finance)).value;
+ const schedule = await h.send(originalPath+'/schedule', {version:changed.version, scheduleVersion:0, cadence:'weekly'}, finance);
+ assert.equal(schedule.status, 200);
+ assert.equal((await h.send(path, {id:original.id, version:changed.version, remove:true}, finance)).status, 200);
+ const backup = {version:changed.version, name:changed.name, filters:changed.filters};
+ const later = (await f.save({groupBy:'supplier'}, 'Next quarter')).value;
+ const restore = (body, cookie) => h.send(originalPath+'/restore', body, cookie);
+ assert.equal((await restore(backup, '')).status, 401);
+ assert.equal((await restore(backup, h.owner)).status, 404);
+ assert.equal((await restore({...backup, version:original.version}, finance)).status, 409);
+ assert.equal((await restore({...backup, filters:{groupBy:'unknown'}}, finance)).status, 400);
+ const restored = await restore(backup, finance);
+ assert.equal(restored.status, 200);
+ assert.deepEqual(restored.value, {...changed, version:changed.version+1});
+ assert.equal((await restore(backup, finance)).status, 409);
+ const originalLink = await h.send(originalPath+'/view', undefined, finance);
+ assert.deepEqual(originalLink.value.definition, restored.value);
+ assert.deepEqual(originalLink.value.schedule, {cadence:'off', version:0, nextAt:null});
+ assert.deepEqual((await h.send(path+'/'+later.id+'/view', undefined, finance)).value.definition, later);
+ assert.ok((await h.state()).data.audit.some(row => row.record===original.id && row.action==='saved-report-restore'));
+});
+
 test('Saved definitions never restore authority and refuse revoked scope, foreign members and erased identity',async t=>{
  const f=await savedReportFixture();t.after(()=>f.close());const {h,cmd}=f;
  const auditor=await h.member(reportMail(4126),['auditor']);assert.equal((await f.save({},'synthetic-purse-4127',auditor)).status,403);assert.equal((await h.send('/api/purse/saved-reports',undefined,auditor)).value.maySave,false);
