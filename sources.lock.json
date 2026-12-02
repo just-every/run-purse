@@ -6224,7 +6224,7 @@
       "executable": false
     },
     "tests/po-supplier-groups.test.mjs": {
-      "sha256": "86b80d0633c8962c8e8b12b50b2df507fc2c0d094e70c76aa93951d1e871fd26",
+      "sha256": "f7c6448f2cc28140bc27562134819904e7631ae346eb42325cbc9d6fa87de02f",
       "executable": false
     },
     "tests/private-schedule.mjs": {
