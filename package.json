@@ -1,6 +1,6 @@
 {
   "name": "@procurement/purse",
-  "version": "0.2.3",
+  "version": "0.2.4",
   "private": true,
   "license": "MIT",
   "repository": "https://github.com/just-every/run-purse",
@@ -59,7 +59,7 @@
     "@cloudflare/vite-plugin": "1.54.5",
     "@cloudflare/workers-types": "5.20260908.1",
     "@playwright/test": "1.55.1",
-    "@runeditrun/rer": "0.2.174",
+    "@runeditrun/rer": "0.2.177",
     "@types/node": "22.18.6",
     "@types/react": "19.2.18",
     "@types/react-dom": "19.2.7",
