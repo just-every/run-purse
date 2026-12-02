@@ -112,7 +112,7 @@
       "executable": false
     },
     "API.md": {
-      "sha256": "bc9a27960ebc6abd81e22b781c8f36bbd1bc762fd8aa4d9fade0cc737988e6c6",
+      "sha256": "e46d6f538be35b3ccd293f15ec6dbdb2a2b04c2533a5c9c5e09560ae593ec24f",
       "executable": false
     },
     "base-copies.json": {
@@ -1176,7 +1176,7 @@
       "executable": false
     },
     "scripts/installer/restore-saved-reports.mjs": {
-      "sha256": "5fde73900dda7d38c5ac75d0fd4d1f356d1e73e84bcec2296377720d3a807471",
+      "sha256": "8474beac5e2e37c456acca813859eacc9e9588afeaf06fd466e2877a7b5999f5",
       "executable": false
     },
     "scripts/installer/restore-scim.mjs": {
@@ -4456,7 +4456,7 @@
       "executable": false
     },
     "src/purse/saved-reports.ts": {
-      "sha256": "e4806f434b6a4a68e70b2d450410e3cd7734e8bdae600122fef54503022c6727",
+      "sha256": "81f78bf77395e66e77d17c9ae810fca70db56e18ae1f34e3b06c8e065d89c5e2",
       "executable": false
     },
     "src/purse/savings-report.ts": {
@@ -6324,7 +6324,7 @@
       "executable": false
     },
     "tests/saved-reports.test.mjs": {
-      "sha256": "c74b5a059c7303754920944bacb4f99a6d358ed053241b7b39cff21c3f8a3000",
+      "sha256": "1301b1b3b562cbdc8e8e97d22b66175a73c4eff0f665f304de79c893ef5b71e9",
       "executable": false
     },
     "tests/scim.test.mjs": {

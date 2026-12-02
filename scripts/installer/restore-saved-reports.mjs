@@ -13,6 +13,7 @@ export function validateSavedReports(all, check) {
             if (['from', 'through'].includes(key)) check(/^\d{4}-\d{2}-\d{2}$/.test(value) && Number.isFinite(Date.parse(value)) && new Date(value).toISOString().slice(0, 10) === value, 'saved_report_date');
         }
         check(!view.filters.from || !view.filters.through || view.filters.from <= view.filters.through, 'saved_report_period');
-        check(all('audit').some(event => event.action === 'saved-report-save' && event.record === view.id && event.actor === view.actor && event.version === view.version), 'saved_report_audit');
+        check(all('audit').some(event => (event.action === 'saved-report-save' || event.action === 'saved-report-restore')
+            && event.record === view.id && event.actor === view.actor && event.version === view.version), 'saved_report_audit');
     }
 }
