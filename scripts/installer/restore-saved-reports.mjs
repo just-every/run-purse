@@ -1,6 +1,6 @@
 // Portable definitions contain neither cached report data nor executable authority.
 export function validateSavedReports(all, check) {
-    const dimensions = ['department', 'project', 'location', 'supplier', 'category', 'glAccount'];
+    const dimensions = ['department', 'project', 'location', 'supplier', 'category', 'glAccount', 'entity'];
     const dimension = value => dimensions.includes(value) || /^(header|line):[^:]+:[^:]+$/.test(value);
     for (const view of all('savedReport')) {
         check(Object.keys(view).length === 5 && ['id', 'actor', 'name', 'filters', 'version'].every(key => Object.hasOwn(view, key)), 'saved_report_shape');

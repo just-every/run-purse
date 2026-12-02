@@ -1,7 +1,9 @@
 import { purchasingSearchText } from './search-text';
 import { proposedQuoteReading, quoteReadingInstructions, quoteSourceDescriptor } from './quote-reading-proposal';
-import { all, audit, get, put, requireThat, requirePermission, text, uid, type Actor, type Data, type State } from './types';
+import { all, audit, extended, get, put, quantity, requireThat, requirePermission, text, uid, type Actor, type Data, type State } from './types';
 import { requests } from './requests';
+import { repriceSplitValues } from './intake-fields';
+import { moneyInput } from './money';
 import { readQuoteSource } from './quote-reading-source';
 import { parseQuoteFields, type QuoteField } from './quote-reading-fields';
 const headers = ['currency', 'freightAmount', 'taxAmount', 'leadTime', 'validity'];
@@ -69,6 +71,10 @@ export async function quoteReading(s: State, a: Actor, op: string, b: Data): Pro
         if (mapping.requestLine) { original = request.lines.find((l: Data) => l.id === mapping.requestLine); requireThat(original && !used.has(original.id), 'Map to a unique line of this request'); used.add(original.id); }
         const next: Data = { ...(original ?? {}), description: required(line.description, 'Item description'), quantity: required(line.quantity, 'Item quantity'), unitAmount: required(line.unitAmount, 'Unit price'), unit: line.unit.value ?? original?.unit ?? text(mapping.unit, 'New line unit'), category: original?.category ?? text(mapping.category, 'New line category'), project: original?.project ?? text(mapping.project, 'New line project') };
         delete next.unitMinor; delete next.totalMinor; delete next.q;
+        if (original?.allocations?.length) {
+            const q = quantity(next.quantity);
+            next.allocations = repriceSplitValues(s, original, { q, totalMinor: extended(q, moneyInput(next, 'unitAmount', 'unitMinor', 'Unit price')) });
+        }
         if (original) revised[revised.findIndex((l: Data) => l.id === original!.id)] = next; else revised.push(next);
         coding.push({ mapping: { quoteLine: line.id, requestLine: original?.id ?? null }, original });
     }

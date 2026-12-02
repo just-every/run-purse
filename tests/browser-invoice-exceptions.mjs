@@ -3,7 +3,7 @@ import { mkdir } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { build } from 'esbuild';
 import { nativeWebContext } from './native-web-fixture.mjs';
-import { invoiceExceptionsFixture } from './invoice-exceptions-fixture.mjs';
+import { address, invoiceExceptionsFixture } from './invoice-exceptions-fixture.mjs';
 const { chromium } = await import(process.env.PURSE_PLAYWRIGHT_MODULE || '@playwright/test');
 const selector = process.argv.find(a => a.startsWith('--width='));
 const widths = selector ? [Number(selector.split('=')[1])] : [1440, 390];
@@ -11,6 +11,71 @@ const evidence = resolve(process.env.PURSE_EVIDENCE || '.cache/invoice-exception
 await mkdir(evidence, { recursive: true });
 const bundle = await build({ stdin: { contents: "import React from 'react';import{createRoot}from'react-dom/client';import{App}from'./src/ui/app';createRoot(document.getElementById('root')).render(<App/>);", resolveDir: process.cwd(), loader: 'tsx' }, bundle: true, write: false, format: 'esm', platform: 'browser', jsx: 'automatic', define: { 'process.env.NODE_ENV': '"production"' } });
 const browser = await chromium.launch({ headless: true, args: ['--no-sandbox', '--use-mock-keychain', '--password-store=basic'], ...(process.env.PURSE_CHROMIUM_EXECUTABLE_PATH ? { executablePath: process.env.PURSE_CHROMIUM_EXECUTABLE_PATH } : {}) });
+
+async function reviewPriceVariance(width) {
+    const f = await invoiceExceptionsFixture(undefined, { amountMinor: 95000, quantity: '9' }), contexts = [], errors = [];
+    const pageFor = async cookie => {
+        const context = await nativeWebContext(browser, f.h, width, bundle.outputFiles[0].text, cookie);
+        contexts.push(context);
+        const page = await context.newPage();
+        page.on('pageerror', error => errors.push(error.message));
+        return page;
+    };
+    try {
+        const second = await f.h.member(address(6230), ['ap-clerk']);
+        const owner = await pageFor(f.h.owner);
+        await owner.goto(f.h.origin + '/app?tab=Settings');
+        await owner.getByLabel('USD single-approver limit').fill('25.00');
+        await owner.getByRole('button', { name: 'Save USD limit', exact: true }).click();
+        await owner.getByText('Saved.', { exact: true }).waitFor();
+        assert.equal((await f.h.state()).data.business[0].invoiceVarianceLimits.USD.limitMinor, 2500);
+
+        const buyer = await pageFor(f.buyer);
+        await buyer.goto(f.h.origin + '/app?tab=Orders');
+        const review = page => page.getByRole('region', { name: 'Exception ' + f.invoice.reference, exact: true })
+            .getByRole('region', { name: 'Invoice price variance', exact: true });
+        const paymentTerms = buyer.getByText('Record bill terms and cash-planning approval', { exact: true });
+        await paymentTerms.click();
+        await buyer.getByLabel('Invoice date', { exact: true }).fill('2026-10-28');
+        await buyer.getByLabel('Payment term', { exact: true }).selectOption('Net 30');
+        await buyer.getByLabel('Terms evidence', { exact: true }).fill('Invoice confirms net 30 terms');
+        await buyer.getByRole('button', { name: 'Save bill terms', exact: true }).click();
+        await review(buyer).getByText('Resolve invoice discrepancies before cash-planning approval', { exact: true }).waitFor();
+        assert.equal(await review(buyer).getByRole('button').count(), 0, 'A receipt hold hides approval controls');
+        await f.h.command('receipt-correction', await f.correction(), f.receiver);
+        await buyer.reload();
+        await review(buyer).getByLabel('Price variance reason').fill('Supplier confirmed the amended price in writing');
+        await review(buyer).getByRole('button', { name: 'Record first AP approval' }).click();
+        await review(buyer).getByText('Awaiting approval from a different AP approver.').waitFor();
+        assert.equal(await review(buyer).getByRole('button', { name: 'Give second AP approval' }).count(), 0);
+
+        const reviewer = await pageFor(second);
+        await reviewer.goto(f.h.origin + '/app?tab=Orders');
+        await review(reviewer).getByLabel('Price variance reason').fill('Independently verified the amended price');
+        await review(reviewer).getByRole('button', { name: 'Give second AP approval' }).click();
+        await review(reviewer).getByText('Price variance accepted for cash planning.', { exact: true }).waitFor();
+        await review(reviewer).getByText('Price variance approval history', { exact: true }).click();
+        await review(reviewer).getByText('Supplier confirmed the amended price in writing', { exact: false }).waitFor();
+        await review(reviewer).getByText('Independently verified the amended price', { exact: false }).waitFor();
+        const bills = reviewer.getByRole('heading', { name: 'Bills due by week', exact: true }).locator('xpath=following-sibling::div[1]');
+        const bill = bills.getByRole('row').filter({ hasText: f.invoice.reference });
+        await bill.getByText('$950.00', { exact: true }).waitFor();
+        assert.equal(await bill.count(), 1);
+        await bill.getByRole('button', { name: f.order.number }).click();
+        const approvalHistory = reviewer.getByRole('link', { name: 'Price variance accepted · View approvals and reasons' });
+        const exception = reviewer.getByRole('region', { name: 'Exception ' + f.invoice.reference, exact: true });
+        assert.equal(await approvalHistory.getAttribute('href'), '#' + await exception.getAttribute('id'));
+        await approvalHistory.click();
+        assert.equal(new URL(reviewer.url()).hash, '#invoice-exception-' + f.invoice.id);
+        assert.equal(await reviewer.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
+        assert.deepEqual(errors, []);
+        console.log('Invoice price variance and cash-planning journey passed at ' + width);
+    } finally {
+        for (const context of contexts) await context.close();
+        await f.h.close();
+    }
+}
+
 try {
     for (const width of widths) {
         const f = await invoiceExceptionsFixture(), contexts = [];
@@ -80,5 +145,6 @@ try {
             assert.deepEqual(errors, []);
             console.log('Invoice exception assignment and receipt correction journey passed at ' + width);
         } finally { for (const context of contexts) await context.close(); await f.h.close(); }
+        await reviewPriceVariance(width);
     }
 } finally { await browser.close(); }

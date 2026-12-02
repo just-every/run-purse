@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { call, type D } from './shared';
+import { call, when, type D } from './shared';
 
 const fields = [
     { name: 'tin', label: 'TIN' },
@@ -50,12 +50,56 @@ export function SupplierProtected({ supplier, owner, reload }: { supplier: D; ow
             await refresh().catch(() => {}); await refreshKeys().catch(() => {});
         } finally { if (active.current) setBusy(false); }
     }
+    const change = metadata?.bankChange;
+    function submitBankReview(operation: string, confirmed: boolean, contact?: number) {
+        void perform(async () => {
+            await call(path + '/' + operation, { revision: metadata?.revision, change: change.id, confirmed, contact });
+            await refresh(); await reload();
+        });
+    }
     return <section className="panel" aria-label="Protected supplier values">
         <h3>Protected tax and bank values</h3>
         <p className="quiet">{metadata?.bankStatus ?? (error ? 'Protected values unavailable. Check installation encryption and recovery.' : 'Loading protected values…')}</p>
         {metadata && <dl>{fields.map(field => <div key={field.name}><dt>{field.label}</dt><dd>{metadata.masks[field.name] ?? 'Not recorded'}</dd></div>)}</dl>}
         {error && <p role="alert">{error}</p>}
         {notice && <p role="status">{notice}</p>}
+        {metadata?.paymentHold && <p role="status">{metadata.paymentHold}</p>}
+        {change && <section key={change.id} aria-label="Manual bank change review">
+            <h4>Manual bank change review</h4>
+            {change.at && <p>Bank details recorded {when(change.at)}.</p>}
+            <p>{change.callback
+                ? <>Callback recorded {when(change.callback.at)}{change.callback.name ? ' with ' + change.callback.name : ''}.</>
+                : 'Callback pending.'}</p>
+            <p>{change.signoff ? <>Independent sign-off recorded {when(change.signoff.at)}.</> : 'Independent sign-off pending.'}</p>
+            {!change.callback && (change.contacts.length ? <form className="record-form" onSubmit={event => {
+                event.preventDefault();
+                const input = new FormData(event.currentTarget);
+                submitBankReview('record-callback', input.has('confirmed'), Number(input.get('contact')));
+            }}>
+                <fieldset className="wide" disabled={busy}>
+                    <legend>Record callback</legend>
+                    <label className="field">Previously known contact<select name="contact" required defaultValue="">
+                        <option value="">Choose contact</option>
+                        {change.contacts.map((contact: D) => <option key={contact.index} value={contact.index}>
+                            {contact.name} · {contact.email} · {contact.phone}
+                        </option>)}
+                    </select></label>
+                    <label><input type="checkbox" name="confirmed" required/> I confirmed this exact bank change by calling this contact on a previously known number.</label>
+                    <button type="submit">Record callback</button>
+                </fieldset>
+            </form> : <p>A callback requires a contact and supplier phone number that were on file before these details were entered and are still current.</p>)}
+            {change.maySignOff && <form className="record-form" onSubmit={event => {
+                event.preventDefault();
+                submitBankReview('sign-off-bank-change', new FormData(event.currentTarget).has('confirmed'));
+            }}>
+                <fieldset className="wide" disabled={busy}>
+                    <legend>Independent bank change sign-off</legend>
+                    <label><input type="checkbox" name="confirmed" required/> I independently reviewed the callback and the exact bank change.</label>
+                    <button type="submit">Sign off bank change</button>
+                </fieldset>
+            </form>}
+            {change.callback && !change.signoff && !change.maySignOff && <p>An authorized reviewer who did not enter the bank details or record the callback must sign off.</p>}
+        </section>}
         {owner && <>
             <p className="quiet">Reveal and encryption recovery require a native email confirmation in this browser within ten minutes. Development sign-in alone does not qualify.</p>
             <button type="button" disabled={busy} onClick={() => void perform(async () => {

@@ -29,11 +29,11 @@ name and status; blocked matches cannot be selected, and private proposals are
 referred to the native owner without exposing their contacts. Guided purchase
 intake offers the same duplicate check and can select an existing active supplier.
 
-A proposal remains pending. Purchase approval can reserve its request amount,
-but conversion and issuance wait for supplier activation. Standalone proposals cannot be
-activated: onboarding and verified-bank prerequisites remain required. The existing
-guided-intake administrator activation remains available, with independent
-review and screening; it does not establish full onboarding or bank verification.
+A proposal remains pending. Purchase approval can reserve its request amount.
+Conversion and issuance wait for supplier activation. Standalone proposals and
+proposals with an onboarding invitation require vendor approval and bank
+verification. The earlier guided-intake administrator path remains available
+for proposals without an onboarding invitation.
 
 A current native owner who did not propose the supplier can reject it with a
 reason. For wholly unissued native requests, rejection returns each affected
@@ -44,3 +44,16 @@ active supplier in a revised draft, then submit for fresh purchase approval.
 Restored decisions are historical evidence. They cannot activate a supplier,
 restore a session or repeat a reservation release. Erased proposal contacts stay
 anonymous and captured reviews cannot restore them.
+
+## Invite a proposed supplier
+
+For a proposed supplier, a buyer opens **Supplier onboarding** and selects
+**Create onboarding link**. Share the link privately with the proposed contact.
+It expires after seven days or one submission. **Replace onboarding link**
+revokes the earlier link.
+
+The supplier enters business details, signs the W-9 and uploads an insurance
+certificate without a Purse account. An independent buyer or owner can
+download the signed record and original certificate from the same panel,
+verify the insurance expiry and record the review. The supplier remains
+pending until vendor approval and bank verification are complete.

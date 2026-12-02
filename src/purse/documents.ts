@@ -1,7 +1,9 @@
+import { approvalAbsenceSettings } from './approval-absence';
+import { nonPoApprovalTasks } from './payables';
 import { requireInvoiceExceptionAgentDownload } from './invoice-exception-agent';
 import { visibleEntities } from './entities';
-import { mayChooseSupplier, mayReadProposal } from './supplier-proposals';
-import { proposalView } from './supplier-review';
+import { mayChooseSupplier } from './supplier-proposals';
+import { mayViewSupplierReview, proposalView, requestSupplierReview, vendorApprovalPolicyView, visibleSupplierOnboarding } from './supplier-review';
 import { supplierTaxView } from './supplier-tax';
 import { visibleSupplierCredits } from './supplier-credits';
 import { reviewView } from './cross-team-reviews';
@@ -25,16 +27,18 @@ import { visibleInvoiceInbox } from './invoice-inbox';
 import { visibleQuoteReadings } from './quote-reading';
 import { poContent, poHtml } from './po-content';
 import { cashRequirements } from './cash-requirements';
+import { invoiceMatchSettings } from './invoice-match-policy';
 import { all, get, requireThat, roles, type Actor, type Data, type State } from './types';
 import { discrepancies } from './orders';
 import { supplierFamilies } from './supplier-merge';
 import { supplierPublicValue } from './supplier-identity';
+import { intakeDraftView } from './agents';
 import { catalogueAllows } from './catalogue-access';
 import { currentPrice } from './catalogue';
 import { supplierScorecards } from './supplier-performance';
 import { supplierDocumentStatus } from './supplier-documents';
 import { accessGrants, allowed, requirePermission, resolvedPermissions } from './access';
-import { canReadRecord, mayReadPrivateSupplier, mayReadProtectedSupplier, requireRecordRead, unrestrictedPermission } from './access-records';
+import { canReadRecord, mayReadProtectedSupplier, requireRecordRead, unrestrictedPermission } from './access-records';
 import { analyticState, peopleProjection, projectPurchaseLinks, purchasingProjection, scopeAuditRows } from './access-projection';
 import { scopedAgreementEvidence } from './access-agreement-sources';
 import { buyerZeroSubjects } from './access-zero';
@@ -52,20 +56,28 @@ function cashView(s: State, a: Actor, orderIds: Set<string>, invoiceIds: Set<str
 export function visible(s: State, a: Actor, protectedViews?: Map<string, Data>) {
     const permissions = resolvedPermissions(s, a); requireThat(permissions.length, 'No active business membership', 403);
     const { data, requestIds, orderIds, invoiceIds } = purchasingProjection(s, a);
-    data.request = data.request.map((r: Data) => ({...r, supplierReview: s.has('supplierProposal:'+r.supplier) ? ((p:Data)=>({status:p.status,at:p.review?s.get('supplierProposalReview:'+p.review)?.value.at:p.at,holder:p.status==='pending'?'Native owner review':'Review complete',reason:p.review?s.get('supplierProposalReview:'+p.review)?.value.reason:undefined}))(get(s,'supplierProposal',r.supplier)) : undefined, crossTeamReviews: reviewView(s,a,get(s,'request',r.id))}));
+    data.request = data.request.map((r: Data) => ({
+        ...r,
+        supplierReview: s.has('supplierProposal:' + r.supplier) ? requestSupplierReview(s, get(s, 'supplierProposal', r.supplier)) : undefined,
+        crossTeamReviews: reviewView(s, a, get(s, 'request', r.id)),
+    }));
     data.depositRule=a.owner?all(s,'depositRule'):[];
+    if (a.owner) data.invoiceMatchPolicy = invoiceMatchSettings(s);
     data.depositApplication=all(s,'depositApplication').filter(row=>canReadRecord(s,a,'depositApplication',row));
     data.poGenerationPolicy=a.owner?all(s,'poGenerationPolicy'):[];
     data.poGenerationEvent=all(s,'poGenerationEvent').filter(row=>requestIds.has(row.request));
-    data.poGenerationQueue=poGenerationQueue(s).filter(row=>requestIds.has(row.request)).map(row=>({...row,mayConvert:allowed(s,a,'po.convert',get(s,'request',row.request))&&allowed(s,a,'po.issue',get(s,'request',row.request))}));
+    data.poGenerationQueue = poGenerationQueue(s, a, requestIds, orderIds);
+    data.approvalAbsence = approvalAbsenceSettings(s, a);
     data.approvalEditNotice = approvalEditNotices(s, a);
     Object.assign(data, visibleTravel(s, a, requestIds));
     for (const kind of ['business', 'code']) data[kind] = all(s, kind);
     Object.assign(data, visibleAgentValue(s, a, requestIds), visibleEmailIntakes(s, a), visibleRfqs(s, a),
         visibleQuoteReadings(s, requestIds), visibleInvoiceReadings(s, a), visibleInvoiceInbox(s, a), peopleProjection(s, a, data.order));
     Object.assign(data, visibleIntakeForms(s, a));
-    data.intakeDraft = allowed(s,a,'request.create') ? all(s,'intakeDraft').filter(draft => draft.requester === a.id && draft.requesterEmail === a.email && draft.status === 'draft') : [];
-    data.supplierProposal = all(s,'supplierProposal').filter(proposal=>mayReadProposal(s,a,proposal)).map(proposal=>proposalView(s,a,proposal));
+    data.intakeDraft = allowed(s,a,'request.create') ? all(s,'intakeDraft').filter(draft => draft.requester === a.id && draft.requesterEmail === a.email && draft.status === 'draft').map(draft => intakeDraftView(s, a, draft)) : [];
+    data.supplierOnboarding = visibleSupplierOnboarding(s,a);
+    data.supplierProposal = all(s,'supplierProposal').filter(proposal=>mayViewSupplierReview(s,a,proposal)).map(proposal=>proposalView(s,a,proposal));
+    data.supplierApprovalPolicy = vendorApprovalPolicyView(s, a);
     const globalProcurement = unrestrictedPermission(s, a, 'procurement.manage');
     data.mayManageSupplierRegister = globalProcurement;
     data.periodBudgets = visibleBudgetPositions(s, a, data);
@@ -113,6 +125,8 @@ export function visible(s: State, a: Actor, protectedViews?: Map<string, Data>) 
     data.orderAdoption = a.owner ? all(s, 'orderAdoption').filter(adoption => orderIds.has(adoption.order)) : [];
     data.supplierInvoiceRules = a.owner ? all(s,'orderSend').map(event=>({order:event.order,revision:event.revision,invoiceSubmission:event.invoiceSubmission===true,invoiceApprovalRule:event.invoiceApprovalRule})) : [];
     data.supplierInvoiceSubmission=all(s,'supplierInvoiceSubmission').filter(row=>invoiceIds.has(row.invoice));
+    data.nonPoPolicy = a.owner ? all(s, 'nonPoPolicy') : [];
+    data.nonPoApprovalTasks = nonPoApprovalTasks(s, a);
     data.payable = all(s, 'payable').filter(payable => invoiceIds.has(payable.invoice) && ['cash.read', 'payable.terms', 'payable.approve']
         .some(permission => allowed(s, a, permission, get(s, 'invoice', payable.invoice))));
     data.cashExpectation = all(s, 'cashExpectation').filter(expectation => orderIds.has(expectation.order)
@@ -136,7 +150,7 @@ export function visible(s: State, a: Actor, protectedViews?: Map<string, Data>) 
         && ['procurement.manage', 'performance.read'].some(permission => allowed(s, a, permission, get(s, 'order', issue.order))));
     data.supplierTax = a.owner ? all(s,'supplier').filter(supplier => !supplier.mergedInto).map(supplier => supplierTaxView(s,a,supplier.id)) : [];
     const supplierDocumentIds = new Set<string>();
-    data.supplierDocument = all(s, 'supplierDocument').filter(document => mayReadPrivateSupplier(s, a, get(s, 'supplier', document.supplier)))
+    data.supplierDocument = all(s, 'supplierDocument').filter(document => canReadRecord(s, a, 'supplierDocument', document))
         .map(document => { supplierDocumentIds.add(document.id); return { ...document, compliance: supplierDocumentStatus(s, document) }; });
     for (const kind of ['supplierDocumentReminder', 'supplierDocumentSubmission']) data[kind] = all(s, kind).filter(record => supplierDocumentIds.has(record.document));
     data.attachment = all(s, 'attachment').filter(attachment => canReadRecord(s, a, 'attachment', attachment)).map(({ base64, ...attachment }) => attachment);
@@ -156,7 +170,7 @@ export function visible(s: State, a: Actor, protectedViews?: Map<string, Data>) 
     data.buyerRoleLimit = all(s, 'buyerRoleLimit').filter(limit => allowed(s, a, 'access.manage', limit));
     data.buyerZeroSubjects = buyerZeroSubjects(s, a);
     data.mayZeroBuyerRoleLimits = unrestrictedPermission(s, a, 'access.manage');
-    return { actor: { id: a.id, email: a.email, roles: roles(s, a), mayReadAssignedAgreement:data.agreement.some((r:Data)=>r.termsOnly), mayReviewRecurring:data.recurringScenario.length>0||data.recurringDiscoveryNotice.length>0, permissions, grants: accessGrants(s, a), dev: a.dev }, data };
+    return { actor: { id: a.id, email: a.email, roles: roles(s, a), mayApproveNonPo: data.nonPoApprovalTasks.length > 0, mayReadAssignedAgreement:data.agreement.some((r:Data)=>r.termsOnly), mayReviewRecurring:data.recurringScenario.length>0||data.recurringDiscoveryNotice.length>0, mayReviewSupplier: data.supplierProposal.some((p: Data) => p.assignedReviewer), permissions, grants: accessGrants(s, a), dev: a.dev }, data };
 }
 
 export function recordScope(s: State, a: Actor, kind: string, record: Data) { requireRecordRead(s, a, kind, record); }
@@ -164,7 +178,7 @@ export function download(s: State, a: Actor, kind: string, id: string) {
     const record = get(s, kind, id); recordScope(s, a, kind, record);
     if (kind === 'attachment') requireThat(!record.erasure, 'Original removed by personal-data erasure; financial lineage retained', 410);
     if (kind === 'attachment') return new Response(Uint8Array.from(atob(record.base64), char => char.charCodeAt(0)), { headers: {
-        'content-type': 'application/octet-stream', 'content-disposition': `attachment; filename="${record.name.replace(/[^a-zA-Z0-9._-]/g, '_')}"` } });
+        'content-type': 'application/octet-stream', 'cache-control': 'no-store', 'content-disposition': `attachment; filename="${record.name.replace(/[^a-zA-Z0-9._-]/g, '_')}"` } });
     if (kind === 'agentRun') {
         if (record.agent === 'AGENT-004') requireInvoiceExceptionAgentDownload(s, a, record);
         const projected = projectProtectedContext('agentRun', record);
@@ -185,10 +199,11 @@ export function accounting(s: State, a: Actor) {
     requirePermission(s, a, 'invoice.read');
     const cell = (value: unknown) => '"' + String(value).replace(/"/g, '""').replace(/^[=+@-]/, "' $&") + '"';
     const byAllocation = new Map(discrepancies(s).map(discrepancy => [JSON.stringify([discrepancy.invoiceId, discrepancy.lineId]), discrepancy]));
-    const rows = [['invoice', 'po', 'line', 'currency', 'quantity', 'amount_minor', 'price_mismatch', 'quantity_mismatch', 'receipt_shortfall', 'invoice_kind', 'gross_minor', 'deposit_applied_minor', 'net_minor', 'prepaid_posting'],
+    const rows = [['invoice', 'po', 'line', 'currency', 'quantity', 'amount_minor', 'price_mismatch', 'quantity_mismatch', 'receipt_shortfall', 'invoice_kind', 'gross_minor', 'deposit_applied_minor', 'net_minor', 'prepaid_posting', 'use_tax_accrual', 'use_tax_jurisdiction', 'use_tax_reason'],
         ...all(s, 'invoice').filter(invoice => allowed(s, a, 'invoice.read', invoice)).flatMap(invoice => invoice.allocations.map((line: Data) => {
-            const order = get(s, 'order', invoice.order), discrepancy = byAllocation.get(JSON.stringify([invoice.id, line.line]))!;
-            return [invoice.reference, order.number, line.line, invoice.currency, line.quantity, line.amountMinor, discrepancy?.priceMismatch ?? false, discrepancy?.quantityMismatch ?? false, discrepancy?.receiptShortfall ?? false, invoice.depositKind ?? 'goods', invoice.grossMinor ?? invoice.totalMinor, invoice.depositAppliedMinor ?? 0, invoice.totalMinor, invoice.depositKind ? 'Unmapped; unpostable' : ''];
+            const order = invoice.nonPo ? null : get(s, 'order', invoice.order), discrepancy = byAllocation.get(JSON.stringify([invoice.id, line.line]))!;
+            const review = invoice.useTaxReviews?.find((item: Data) => item.line === line.line && item.accrue);
+            return [invoice.reference, order?.number ?? '', line.line, invoice.currency, line.quantity, line.amountMinor, discrepancy?.priceMismatch ?? false, discrepancy?.quantityMismatch ?? false, discrepancy?.receiptShortfall ?? false, invoice.nonPo ? 'non-PO' : invoice.depositKind ?? 'goods', invoice.grossMinor ?? invoice.totalMinor, invoice.depositAppliedMinor ?? 0, invoice.totalMinor, invoice.depositKind ? 'Unmapped; unpostable' : '', Boolean(review), review?.jurisdiction ?? '', review?.reason ?? ''];
         }))];
     return new Response(rows.map(row => row.map(cell).join(',')).join('\r\n'), { headers: {
         'content-type': 'text/csv', 'content-disposition': 'attachment; filename="purse-accounting.csv"' } });

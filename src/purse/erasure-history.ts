@@ -4,6 +4,12 @@ import { unverifiedHistory } from './erasure-history-text.mjs';
 import { requireThat, type Actor, type Data } from './types';
 
 export { unverifiedHistory };
+
+// The in-memory purchasing state also includes native operator projections.
+export async function isEmptyForRestore(db: D1Database): Promise<boolean> {
+ return !(await db.prepare('SELECT 1 AS x FROM p_records LIMIT 1').first());
+}
+
 /** How this installation's erasure history was established, read from the installation-local restore report. */
 export async function erasureHistory(db: D1Database): Promise<Data> {
  const row = await db.prepare("SELECT * FROM p_restore_history WHERE id='main'").first<Data>();
@@ -16,7 +22,7 @@ export async function erasureHistory(db: D1Database): Promise<Data> {
  * Only an empty installation takes it: it is the restore's hold, not a setting for a business with history. */
 export async function acknowledgeHistory(env: Bindings, a: Actor, body: Data) {
  requireThat(body.acknowledgment === unverifiedHistory, 'Acknowledge the exact sentence: ' + unverifiedHistory);
- requireThat(!(await env.DB.prepare('SELECT 1 AS x FROM p_records LIMIT 1').first()), 'Only an empty installation awaiting restore takes this acknowledgment', 409);
+ requireThat(await isEmptyForRestore(env.DB), 'Only an empty installation awaiting restore takes this acknowledgment', 409);
  requireThat(!(await env.DB.prepare("SELECT 1 AS x FROM p_restore_history WHERE restored_at IS NOT NULL").first()), 'This installation was already restored', 409);
  await protectedProof(env, a, Date.now() - 600000);
  await env.DB.prepare("INSERT INTO p_restore_history(id,acknowledged_by,acknowledged_at,acknowledgment) VALUES('main',?,?,?) ON CONFLICT(id) DO UPDATE SET acknowledged_by=excluded.acknowledged_by,acknowledged_at=excluded.acknowledged_at,acknowledgment=excluded.acknowledgment").bind(a.email, new Date().toISOString(), unverifiedHistory).run();

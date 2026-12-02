@@ -31,6 +31,7 @@ export const preparationActions = ['submit', 'decision', 'convert', 'issue', 're
 export const executablePreparationAction = action => preparationActions.includes(action) || action === 'value-confirm' || action === 'late-order-record' || action === 'quote-agent-review' || action === 'coding-agent-review';
 export const unavailableProtectedTarget = (kind, record) => kind === 'proposedAction'
     && !executablePreparationAction(record.action)
+    && !(record.action === 'intake-assist' && record.status === 'executed')
     && !(record.action === 'unavailable' && record.protectedContextCleanup?.status === 'cleaned');
 export function hasUnsafeProtectedContext(kind, record) {
     return ['agentRun', 'proposedAction'].includes(kind)

@@ -24,8 +24,24 @@ try {for(const width of [1440,390]) {
   await f.command('pay',{vendorId:sync.externalVendorId,billId:sync.externalId,amount:'250.00'});
   const returned=page.waitForResponse(r=>r.url().endsWith('/pantry/refresh'));await row.getByRole('button',{name:'Refresh payment status',exact:true}).click();assert.equal((await returned).status(),200);await row.getByRole('cell').filter({hasText:/^paid/}).waitFor();assert.equal(await row.getByRole('link',{name:'Open Pantry bill',exact:true}).getAttribute('href'),sync.url);await snap('paid');
   const data=(await f.h.state()).data;assert.equal(data.cashRequirements.bills.length,0);assert.equal(data.invoice.find(i=>i.id===f.invoice.id).pantry.paymentStatus,'paid');assert.equal((await f.command('snapshot')).bills.length,1);
+  const report=panel.getByRole('region',{name:'Month-end bill tie-out',exact:true});
+  await report.getByLabel('Period start',{exact:true}).fill('2026-10-01');await report.getByLabel('Period end',{exact:true}).fill('2026-10-31');
+  const runReport=async()=>{const response=page.waitForResponse(r=>r.url().includes('/pantry/tie-out?'));await report.getByRole('button',{name:'Run tie-out',exact:true}).click();assert.equal((await response).status(),200);};
+  await runReport();await report.getByRole('status').filter({hasText:'1 approved bill · 0 differences'}).waitFor();await snap('tie-out-matching');
+  await f.approveBill('FIELD-841','2026-10-23',12000);await f.command('changePostedBillAmount',{billId:sync.externalId,amountMinor:25500});
+  await runReport();await report.getByRole('status').filter({hasText:'2 approved bills · 2 differences'}).waitFor();
+  const amount=report.getByRole('row').filter({hasText:'FIELD-840'}),missing=report.getByRole('row').filter({hasText:'FIELD-841'});
+  await amount.getByRole('cell').filter({hasText:/^Bill amount differs$/}).waitFor();await amount.getByRole('cell').filter({hasText:/^\$255\.00$/}).waitFor();
+  await missing.getByRole('cell').filter({hasText:/^Missing posted bill$/}).waitFor();await snap('tie-out-differences');
+  await f.command('changePostedBillDate',{billId:sync.externalId,date:'2026-11-01'});
+  await runReport();
+  const dateDifference=amount.getByRole('cell').filter({hasText:'Bill falls in a different period'});
+  await dateDifference.getByText('Purse date Fri Oct 23, 2026').waitFor();
+  await dateDifference.getByText('Pantry date Sun Nov 1, 2026').waitFor();
+  await snap('tie-out-date-difference');
   const revoked=page.waitForResponse(r=>r.url().endsWith('/connection/revoke'));await panel.getByRole('button',{name:'Revoke Pantry connection',exact:true}).click();assert.equal((await revoked).status(),200);await panel.getByText(/Revoked/).waitFor();assert.equal(await row.getByRole('button',{name:'Refresh payment status',exact:true}).isDisabled(),true);await snap('revoked');
+  assert.equal(await report.count(),0,'Revoking the connection clears the report');
   const deleted=page.waitForResponse(r=>r.url().endsWith('/connection/delete'));await panel.getByRole('button',{name:'Delete Pantry credential',exact:true}).click();assert.equal((await deleted).status(),200);await panel.getByRole('button',{name:'Connect Pantry',exact:true}).waitFor();await snap('deleted');assert.deepEqual(errors,[]);
-  console.log('SYNC-004 real Pantry Settings/post/payment-return web passed at '+width+'; Pantry '+f.ready.head);
+  console.log('SYNC-004 and SYNC-005 real Pantry Settings, posting, payment return and tie-out passed at '+width+'; Pantry '+f.ready.head);
  }finally{await context?.close();await f.close();}
 }}finally{await browser.close();}

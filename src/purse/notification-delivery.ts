@@ -6,6 +6,7 @@ import { notificationView } from './notifications';
 import { notificationDue, notificationId, notificationPreference, notificationQuietAt } from './notification-preferences';
 import { load } from './store';
 import { all, roles, uid, type Actor, type Data } from './types';
+import branding from '../branding';
 
 /** One durable claim per source notification. Interrupted or uncertain sends are never automatically repeated. */
 export async function runNotificationDeliveries(env: Bindings, now = Date.now()) {
@@ -45,7 +46,10 @@ export async function runNotificationDeliveries(env: Bindings, now = Date.now())
         try { await env.DB.batch(statements); } catch (error) { if (/CHECK constraint|UNIQUE constraint/.test(String(error))) continue; throw error; }
         // Recheck source authorization and preference after claiming, immediately before any external effect.
         const {state:fresh,revision:freshRevision} = await load(env.DB);
-        const currentItems = eligible.filter(n => notificationView(fresh,a,n).canRead);
+        const currentItems = eligible.filter(n => {
+            const v = notificationView(fresh, a, n);
+            return v.canRead && !v.dismissed && (!['approval-needed','approver-nudge','receipt-needed'].includes(n.type) || v.actionable);
+        });
         const valid = roles(fresh,a).length && notificationPreference(fresh,a).version === p.version;
         const fence = await env.DB.prepare("SELECT 1 AS ok WHERE (SELECT revision FROM p_meta WHERE id=1)=? AND EXISTS(SELECT 1 FROM oa_operators WHERE id=? AND version=? AND status='active')").bind(freshRevision,a.id,a.version).first();
         let status = 'suppressed', code = 'source-unavailable', provider: string|null=null, providerMessageId: string|null=null;
@@ -67,7 +71,7 @@ export async function runNotificationDeliveries(env: Bindings, now = Date.now())
                             return ['Review this exact approval and confirm your decision after signing in: ' + url.href];
                         });
                         const result = await sender.send({deliveryId:'notification:'+batch,from:sender.from,to:[live.email],
-                            subject:p.cadence==='daily' ? 'Your Purse daily digest' : 'Your Purse notification',
+                            subject:p.cadence==='daily' ? `Your ${branding.name} daily digest` : `Your ${branding.name} notification`,
                             text:[`${currentItems.length} purchasing notification${currentItems.length===1?'':'s'} available. Sign in to see current authorized details: ${new URL('/app',env.AUTH_ORIGIN).href}`,...links].join('\n\n'),
                             html:'',headers:{}});
                         status=result.status==='development'?'suppressed':['accepted','uncertain','rejected','rate_limited'].includes(result.status)?result.status:'unavailable';

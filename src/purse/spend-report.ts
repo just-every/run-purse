@@ -1,3 +1,4 @@
+import { sourceLineRemaining, sourceOrderFace } from './order-sources';
 import { hasSupplierGroups, supplierLineExposure, supplierLineRemaining } from './po-supplier-groups';
 import { budgetCoding, budgetScopeMatches, selectBudgetPolicy } from './budget-dimensions';
 import { budgetApportion } from './budget-allocations';
@@ -47,25 +48,32 @@ export function spendReport(data: Data, filters: Data = {}) {
         if (b.amount <= 0) continue;
         const request = requestById.get(b.request);
         if (!request || request.imported) continue;
-        const candidates = data.order.filter((o: Data) => o.request === b.request && (o.issuedAt || o.adoption) && ['issued', 'adopted', 'amendment-pending', 'closed'].includes(o.status)).sort((a: Data, b: Data) => b.revision - a.revision);
-        const latest=candidates[0],orders:Data[]=latest?.supplierGroup?candidates.filter((o:Data)=>o.supplierGroup?.key===latest.supplierGroup.key):latest?[latest]:[];
+        const candidates = data.order.flatMap((order: Data) => {
+            if (!order.sourceRequests) return order.request === b.request ? [order] : [];
+            const source = order.sourceRequests.find((source: Data)=>source.request === b.request);
+            return source ? [sourceOrderFace(order, request, source)] : [];
+        }).filter((o: Data) => (o.issuedAt || o.adoption) && ['issued', 'adopted', 'amendment-pending', 'closed'].includes(o.status)).sort((a: Data, b: Data) => b.revision - a.revision);
+        const latest=candidates[0],orders:Data[]=latest?.sourceRequests?candidates:latest?.supplierGroup?candidates.filter((o:Data)=>o.supplierGroup?.key===latest.supplierGroup.key):latest?[latest]:[];
         if(orders.some((order:Data)=>order.poDetails?.deposit)) continue;
         let available=b.amount;
         for(const order of orders) {
             if(order.currency!==b.currency||order.policy!==b.policy)continue;
-            const amount=Math.min(available,outstanding(order));available-=amount;
+            const amount=Math.min(available,order.sourceRequests ? order.lines.reduce((sum:number,line:Data)=>
+                sum+sourceLineRemaining(line,order.positions.find((position:Data)=>position.line===line.id)?.outstanding ?? 0,line.sourceBudgetMinor),0) : outstanding(order));available-=amount;
             if(!amount)continue;
             const revision=data.revision.find((r:Data)=>r.request===request.id&&r.revision===order.revision)||request;
             const eligible=order.poDetails?.blanket?order.lines:order.lines.filter((line:Data)=>order.positions.find((position:Data)=>position.line===line.id)?.outstanding>0);
-            const weights=order.poDetails?.blanket?eligible:eligible.map((line:Data)=>({...line,totalMinor:order.supplierGroup?supplierLineRemaining(order,line,order.positions.find((position:Data)=>position.line===line.id)?.outstanding??0):Number((BigInt(Math.max(0,order.positions.find((position:Data)=>position.line===line.id)?.outstanding??0))*BigInt(line.unitMinor)+500n)/1000n)}));
+            const weights=order.poDetails?.blanket?eligible:eligible.map((line:Data)=>({...line,totalMinor:order.sourceRequests?sourceLineRemaining(line,order.positions.find((position:Data)=>position.line===line.id)?.outstanding??0,line.sourceBudgetMinor):order.supplierGroup?supplierLineRemaining(order,line,order.positions.find((position:Data)=>position.line===line.id)?.outstanding??0):Number((BigInt(Math.max(0,order.positions.find((position:Data)=>position.line===line.id)?.outstanding??0))*BigInt(line.unitMinor)+500n)/1000n)}));
             const values=distribute(amount,weights);
             eligible.forEach((line:Data,index:number)=>{if(values[index])rows.push({...source({...revision,...order},line),kind:'committed',amountMinor:values[index],policy:b.policy,currency:b.currency,date:order.needDate,order:order.id,number:order.number});});
         }
         if(available) {
             const exposure=hasSupplierGroups(request)?supplierLineExposure(request):undefined;
-            const weights=exposure?request.lines.map((line:Data,index:number)=>({...line,totalMinor:exposure[index]})):request.lines;
+            const allocated = new Set(orders.filter(order=>order.sourceRequests).flatMap(order=>order.lines.map((line:Data)=>line.sourceLine)));
+            const unissued = request.lines.filter((line:Data)=>!allocated.has(line.id));
+            const weights=exposure?unissued.map((line:Data,index:number)=>({...line,totalMinor:exposure[index]})):unissued;
             const values=distribute(available,weights);
-            request.lines.forEach((line:Data,index:number)=>{if(values[index])rows.push({...source({...request,supplier:line.supplier??request.supplier,supplierSnapshot:line.supplierSnapshot??request.supplierSnapshot},line),kind:'reserved',amountMinor:values[index],policy:b.policy,currency:b.currency,date:request.needDate,order:null,number:null});});
+            unissued.forEach((line:Data,index:number)=>{if(values[index])rows.push({...source({...request,supplier:line.supplier??request.supplier,supplierSnapshot:line.supplierSnapshot??request.supplierSnapshot},line),kind:'reserved',amountMinor:values[index],policy:b.policy,currency:b.currency,date:request.needDate,order:null,number:null});});
         }
     }
     for(const order of data.order.filter((order:Data)=>order.poDetails?.deposit && order.issuedAt && !order.amendedBy && ['issued','amendment-pending'].includes(order.status))) {
@@ -75,13 +83,18 @@ export function spendReport(data: Data, filters: Data = {}) {
     }
     for (const invoice of data.invoice) {
         if (invoice.depositKind && !invoice.paymentApproval) continue;
-        const order = orderById.get(invoice.order), request = order && requestById.get(order.request);
-        if (!order || !request || order.imported && !order.adoption) continue;
-        const revision = data.revision.find((r: Data) => r.request === request.id && r.revision === order.revision) || request;
+        const order = orderById.get(invoice.order);
+        if (!order || order.imported && !order.adoption) continue;
         for (const allocation of invoice.allocations) {
             const line = order.lines.find((l: Data) => l.id === allocation.line);
-            if (line) rows.push({ ...source({...revision,...order}, {...line,...(invoice.intakeForm?{customFields:allocation.customFields}:{})}), kind: 'actual', amountMinor: allocation.amountMinor - (invoice.depositAppliedMinor ? distribute(invoice.depositAppliedMinor, invoice.allocations.map((a: Data) => ({ totalMinor: a.amountMinor })))[invoice.allocations.indexOf(allocation)] : 0), date: (invoice.imported ? invoice.invoiceDate || invoice.at?.slice(0, 10) || order.adoptedAt?.slice(0, 10) : invoice.at.slice(0, 10)), sourceBasis: invoice.depositKind ? (invoice.depositKind === 'deposit' ? 'Approved native prepaid obligation; not settlement' : 'Gross final goods bill less once-only deposit application') : invoice.imported ? 'Imported invoice evidence; source approval is historical' : 'Recorded invoice evidence',
-                currency: invoice.currency, policy: order.policy, order: order.id, number: order.number, invoice: invoice.id, reference: invoice.reference,
+            if (!line) continue;
+            const request = requestById.get(line.sourceRequest ?? order.request);
+            if (!request) continue;
+            const binding = order.sourceRequests?.find((source: Data) => source.request === request.id);
+            const face = binding ? sourceOrderFace(order, request, binding) : order;
+            const revision = data.revision.find((r: Data) => r.request === request.id && r.revision === face.revision) || request;
+            rows.push({ ...source({...revision,...face}, {...line,...(invoice.intakeForm?{customFields:allocation.customFields}:{})}), kind: 'actual', amountMinor: allocation.amountMinor - (invoice.depositAppliedMinor ? distribute(invoice.depositAppliedMinor, invoice.allocations.map((a: Data) => ({ totalMinor: a.amountMinor })))[invoice.allocations.indexOf(allocation)] : 0), date: (invoice.imported ? invoice.invoiceDate || invoice.at?.slice(0, 10) || order.adoptedAt?.slice(0, 10) : invoice.at.slice(0, 10)), sourceBasis: invoice.depositKind ? (invoice.depositKind === 'deposit' ? 'Approved native prepaid obligation; not settlement' : 'Gross final goods bill less once-only deposit application') : invoice.imported ? 'Imported invoice evidence; source approval is historical' : 'Recorded invoice evidence',
+                currency: invoice.currency, policy: face.policy, order: order.id, number: order.number, invoice: invoice.id, reference: invoice.reference,
                 exception: data.discrepancies.some((d: Data) => d.invoiceId === invoice.id && (d.priceMismatch || d.quantityMismatch || d.receiptShortfall || d.closedBalance)) });
         }
     }
@@ -101,7 +114,9 @@ export function spendReport(data: Data, filters: Data = {}) {
             sourceBasis: 'Approved Coaster trip expense report; original retained', order: null, number: null });
     }
     const allocated = rows.flatMap(row => {
-        const terms = row.order ? orderById.get(row.order) : data.revision.find((revision: Data) => revision.request === row.request && revision.revision === row.revision) ?? requestById.get(row.request);
+        const document = row.order ? orderById.get(row.order) : undefined;
+        const binding = document?.sourceRequests?.find((source: Data) => source.request === row.request);
+        const terms = binding ? sourceOrderFace(document!, requestById.get(row.request)!, binding) : document ?? data.revision.find((revision: Data) => revision.request === row.request && revision.revision === row.revision) ?? requestById.get(row.request);
         const line = terms?.lines.find((line: Data) => line.id === row.line);
         const codes = line?.allocations?.length ? line.allocations : [budgetCoding(terms,line ?? {})];
         const amounts = budgetApportion(row.amountMinor, codes.map((allocation: Data) => allocation.amountMinor ?? line?.totalMinor ?? 1));

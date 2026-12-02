@@ -21,7 +21,7 @@ export async function restoredImports(db, jobs) {
                 if (item.kind !== 'row' || item.table !== 'ik_jobs') continue;
                 remaining--;
                 const row = item.row, job = wanted.get(row.id);
-                if (job && row.principal_id === job.principalId && row.mapping_version === job.mappingVersion && row.fingerprint === job.fingerprint && row.destination === 'main' && row.namespace === 'procurify') {
+                if (job && row.principal_id === job.principalId && row.mapping_version === job.mappingVersion && row.fingerprint === job.fingerprint && row.destination === 'main' && row.namespace === job.namespace) {
                     found.set(job.id, { ...restore, part: receipt.idx, sha256: receipt.sha256 });
                     wanted.delete(job.id);
                 }

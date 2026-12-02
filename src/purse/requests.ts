@@ -1,3 +1,4 @@
+import { ordersForRequest } from './order-sources';
 import { createHash } from 'node:crypto';
 import { depositTerm, requireDepositAmendment } from './deposit-terms';
 import { bindRequestEntity, requireEntityPurchase } from './entities';
@@ -9,6 +10,7 @@ import { normalizePurchaseCharges } from './purchase-charges';
 import { eventBudgetPortion, requestBudgetShares } from './budget-allocations';
 import { budgetRoom } from './budget-position';
 import { startChain, chainDecision } from './approval-chain';
+import { stepAuthority } from './approval-chain-authority';
 import { operationalOrder } from './adoption-position';
 import { applyIntakeFields, splitValues, intakeDefaults } from './intake-fields';
 import { requestSupplier } from './supplier-proposals';
@@ -26,17 +28,17 @@ import { all, audit, can, get, put, requireThat, requirePermission, text, minor,
 import { supplier, currency } from './admin';
 import { approvalAmount as approvalOf, coveringPolicies } from './policy-match';
 export function lines(s: State, input: unknown, a: Actor) { requireThat(Array.isArray(input) && input.length > 0 && input.length <= 100, 'Provide 1–100 lines'); return input.map((x: Data) => { const item = x.catalogue ? get(s, 'catalogue', x.catalogue) : undefined; if (item)
-    { requireCatalogueAccess(s, a, item); requireThat(item.approved, 'Catalogue item is not approved'); requireThat(currentPrice(item), 'Catalogue price is outside its validity dates', 409); } const unitMinor = moneyInput(x, 'unitAmount', 'unitMinor', 'Unit price', { fallback: item?.unitMinor }), q = quantity(x.quantity); return { ...(x.glAccount ? {glAccount:text(x.glAccount,'Line GL account',200)} : {}), id: x.id ?? uid(), description: text(x.description ?? item?.description, 'Line description'), quantity: x.quantity, q, unitMinor, totalMinor: extended(q, unitMinor), category: text(x.category ?? item?.category, 'Category'), project: text(x.project || item?.project, 'Project'), catalogue: item?.id ?? null, partNumber: item?.partNumber ?? x.partNumber ?? '', unit: item?.unit ?? x.unit ?? 'each', shipTo: optionalPoText(x.shipTo, 'Line ship to'), lineTaxMinor: Object.hasOwn(x, 'lineTaxAmount') || Object.hasOwn(x, 'lineTaxMinor') ? moneyInput(x, 'lineTaxAmount', 'lineTaxMinor', 'Line tax', { optional: true }) : null, requiredAttachments: item?.requiredAttachments ?? x.requiredAttachments ?? [], allocations: splitValues(s, x.allocations, extended(q, unitMinor)), ...(x.service != null ? { service: serviceTerms(x.service, extended(q, unitMinor)) } : {}) }; }); }
+    { requireCatalogueAccess(s, a, item); requireThat(item.approved, 'Catalogue item is not approved'); requireThat(currentPrice(item), 'Catalogue price is outside its validity dates', 409); } const unitMinor = moneyInput(x, 'unitAmount', 'unitMinor', 'Unit price', { fallback: item?.unitMinor }), q = quantity(x.quantity), totalMinor = extended(q, unitMinor); return { ...(x.glAccount ? {glAccount:text(x.glAccount,'Line GL account',200)} : {}), id: x.id ?? uid(), description: text(x.description ?? item?.description, 'Line description'), quantity: x.quantity, q, unitMinor, totalMinor, category: text(x.category ?? item?.category, 'Category'), project: text(x.project || item?.project, 'Project'), catalogue: item?.id ?? null, partNumber: item?.partNumber ?? x.partNumber ?? '', unit: item?.unit ?? x.unit ?? 'each', shipTo: optionalPoText(x.shipTo, 'Line ship to'), lineTaxMinor: Object.hasOwn(x, 'lineTaxAmount') || Object.hasOwn(x, 'lineTaxMinor') ? moneyInput(x, 'lineTaxAmount', 'lineTaxMinor', 'Line tax', { optional: true }) : null, requiredAttachments: item?.requiredAttachments ?? x.requiredAttachments ?? [], allocations: splitValues(s, x.allocations, { totalMinor, q }), ...(x.service != null ? { service: serviceTerms(x.service, totalMinor) } : {}) }; }); }
 export function requestTotal(r: Data) { const total = r.lines.reduce((n: number, l: Data) => n + l.totalMinor, 0) + r.freightMinor + r.taxMinor + (r.otherChargesMinor ?? 0); return minor(total, 'Request total'); }
 export function policies(s: State, r: Data) { return coveringPolicies(all(s, 'policy'), r); }
 export const reserved = (s: State, policy: string) => all(s, 'commitment').reduce((n, e) => n + eventBudgetPortion(e, policy), 0);
 export function reservationAvailable(s: State, r: Data, amountMinor: number) { const p = policies(s, r).find(p => p.id === r.policy); return Boolean(p && ((!p.budgetPeriod && p.overBudget==='owner' && r.budgetOwnerReview && r.totalMinor===s.get('request:'+r.id)?.value.totalMinor && all(s,'decision').some(decision=>decision.request===r.id&&decision.revision===r.revision&&(!r.approvalRoute||decision.approvalAttempt===r.approvalAttempt)&&decision.decision==='approved'&&decision.email===p.budgetOwner&&decision.policyVersion===s.get('policy:'+p.id)?.revision)) || (budgetRoom(s,r,p,amountMinor) ?? reserved(s,p.id)+all(s,'travelExpense').filter(expense=>expense.policy===p.id&&expense.currency===p.currency).reduce((sum,expense)=>sum+expense.totalMinor,0)+amountMinor<=p.budgetMinor))); }
-export function ledger(s: State, a: Actor, r: Data, amountMinor: number, kind: string, budgetFace: Data = r) { requireThat(amountMinor <= 0 || reservationAvailable(s, r, amountMinor), 'Current policy or budget does not authorize replenishment; renew approval', 409); const balance=all(s,'commitment').filter(e=>e.currency===r.currency).reduce((n,e)=>n+e.amountMinor,0);requireThat(Number.isSafeInteger(balance+amountMinor),'Commitment exceeds supported integer range',409);const id = uid(); put(s, 'commitment', id, { request: r.id, revision: r.revision, ...(r.entity ? {entity:r.entity} : {}), policy: r.policy, currency: r.currency, amountMinor, budgetAllocations: conversionBudgetShares(s,r,budgetFace,amountMinor,kind), kind, actor: a.id, at: new Date().toISOString() }); }
-/** A grouped buyer revision can move remainder cents between budgets even
- * when its aggregate reservation is unchanged. Preserve the exact delta. */
+export function ledger(s: State, a: Actor, r: Data, amountMinor: number, kind: string, budgetFace: Data = r, shares?: Data[]) { requireThat(amountMinor <= 0 || reservationAvailable(s, r, amountMinor), 'Current policy or budget does not authorize replenishment; renew approval', 409); const balance=all(s,'commitment').filter(e=>e.currency===r.currency).reduce((n,e)=>n+e.amountMinor,0);requireThat(Number.isSafeInteger(balance+amountMinor),'Commitment exceeds supported integer range',409);const id = uid(); put(s, 'commitment', id, { request: r.id, revision: r.revision, ...(r.entity ? {entity:r.entity} : {}), policy: r.policy, currency: r.currency, amountMinor, budgetAllocations: shares ?? conversionBudgetShares(s,r,budgetFace,amountMinor,kind), kind, actor: a.id, at: new Date().toISOString() }); }
+/** A buyer revision can move shares between budgets even when its aggregate
+ * reservation is unchanged. Preserve the exact delta. */
 function conversionBudgetShares(s: State,r: Data,budgetFace: Data,amount: number,kind: string) {
     const groupedOrders=all(s,'order').filter(order=>order.request===r.id&&order.supplierGroup&&order.issuedAt);
-    if(hasSupplierGroups(r)&&kind==='buyer-conversion-reservation' || budgetFace.supplierGroup&&groupedOrders.length) {
+    if(!r.amends&&kind==='buyer-conversion-reservation' || budgetFace.supplierGroup&&groupedOrders.length) {
         const events=all(s,'commitment').filter(event=>event.request===r.id&&event.currency===r.currency);
         const balance=events.reduce((sum,event)=>sum+event.amountMinor,0);
         let target:Data[];
@@ -55,7 +57,7 @@ function conversionBudgetShares(s: State,r: Data,budgetFace: Data,amount: number
     }
     return requestBudgetShares(s,budgetFace,Math.abs(amount)).map(share=>({...share,amountMinor:amount<0?-share.amountMinor:share.amountMinor}));
 }
-export function authorizedApproval(s: State, a: Actor, r: Data) {
+export function authorizedApproval(s: State, a: Actor, r: Data, now = Date.now()) {
     requirePermission(s, a, 'request.approve', r);
     requireThat(a.id !== r.requester && a.email !== r.requesterEmail, 'Self approval is prohibited', 403);
     const p = get(s, 'policy', r.policy);
@@ -65,9 +67,10 @@ export function authorizedApproval(s: State, a: Actor, r: Data) {
         requireThat(scimAssignmentAllows(s, a, r), 'The current approval transfer does not authorize you', 403);
         return { p, delegated: undefined, assignment };
     }
-    const delegated = all(s, 'delegation').find(d => d.policy === p.id && d.from === p.approver && d.delegate === a.email && d.active && Date.parse(d.expires) > Date.now());
-    requireThat(a.email === p.approver || delegated, 'You do not hold authority for this policy', 403);
-    return { p, delegated, assignment: undefined };
+    const proof = stepAuthority(s, a, r, { email: p.approver }, now);
+    requireThat(proof, 'You do not hold authority for this policy', 403);
+    const delegated = proof.delegation ? get(s, 'delegation', proof.delegation) : undefined;
+    return { p, delegated, assignment: undefined, outOfOffice: proof.outOfOffice };
 }
 /** Resolve the UI's supplied-quotation authority before retaining agent input. */
 export function quoteRequest(s: State, a: Actor, b: Data, completed = false) {
@@ -125,7 +128,7 @@ export function requests(s: State, a: Actor, op: string, b: Data): Data | undefi
         (r as Data).poDetails.deposit = depositTerm((b.poDetails ?? old?.poDetails)?.deposit, r);
         if (old) requireDepositAmendment(s, old, r);
         requireEntityPurchase(s, r);
-    requireThat(!all(s,'order').some(order=>order.request===id&&order.supplierGroup),'Existing supplier groups require a separate supported disposition; grouped amendments are unavailable',409);
+    requireThat(!ordersForRequest(s,id).some(order=>order.supplierGroup||order.sourceRequests),'Orders with grouped or combined sources require a separate amendment disposition',409);
         const issued = all(s, 'order').find(o => o.request === id && (o.status === 'issued' || o.status === 'adopted' || o.status === 'amendment-pending'));
         if (issued) {
             if (old?.adoption) { requireThat(r.currency === issued.currency, 'Use the reviewed replacement-remainder disposition to change an adopted currency', 409); requireThat(r.supplier === issued.supplier, 'Use the reviewed replacement-remainder disposition to change an adopted supplier', 409); }
@@ -199,7 +202,8 @@ export function requests(s: State, a: Actor, op: string, b: Data): Data | undefi
         requireThat(r.status === 'pending' && !r.imported, 'Request is not pending native authority', 409);
         if(b.decision === 'approved') requireReviews(s,r);
         const chained=chainDecision(s,a,r,b); if(chained) return chained;
-        const { p, delegated, assignment } = authorizedApproval(s, a, r);
+        const now = Date.now();
+        const { p, delegated, assignment, outOfOffice } = authorizedApproval(s, a, r, now);
         const decision = b.decision;
         requireThat(['approved', 'rejected', 'returned'].includes(decision), 'Choose approve, reject or return');
         const reason = text(b.reason, 'Decision reason');
@@ -212,9 +216,9 @@ export function requests(s: State, a: Actor, op: string, b: Data): Data | undefi
                 ledger(s, a, r, delta, r.amends ? 'amendment-reservation' : 'reservation');
         }
         const id = uid();
-        put(s, 'decision', id, { request: r.id, revision: r.revision, decision, reason, actor: a.id, email: a.email, owner: a.owner, operatorVersion:a.version, at: new Date().toISOString(), policy: p.id, policyVersion:s.get('policy:'+p.id)!.revision, policySnapshot:structuredClone(p), delegation: delegated?.id ?? null, ...(assignment ? {scimTransfer: assignment.id} : {}) });
+        put(s, 'decision', id, { request: r.id, revision: r.revision, decision, reason, actor: a.id, email: a.email, owner: a.owner, operatorVersion:a.version, at: new Date(now).toISOString(), policy: p.id, policyVersion:s.get('policy:'+p.id)!.revision, policySnapshot:structuredClone(p), delegation: delegated?.id ?? null, ...(assignment ? {scimTransfer: assignment.id} : {}), ...(outOfOffice ? {outOfOffice} : {}) });
         put(s, 'request', r.id, { ...r, status: decision });
-        audit(s, a, op, r.id, { revision: r.revision, decision, reason, decisionId: id });
+        audit(s, a, op, r.id, { revision: r.revision, decision, reason, decisionId: id, ...(outOfOffice ? {outOfOffice} : {}) });
         return get(s, 'request', r.id);
     }
     if (op === 'quote') {

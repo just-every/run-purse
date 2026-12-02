@@ -2,7 +2,7 @@ import { retainRfqOriginals, RFQ_BODY_BYTES } from './rfq-originals';
 import { rfqQuotation } from './rfq-quotes';
 import { themeFrame } from '../base/theme-frame';
 import { fontHead } from '../base/font-head';
-import branding from '../branding.json';
+import branding, { themePath } from '../branding';
 import type { Bindings } from '../auth.server';
 import { load } from './store';
 import { normalizeRfqResponse } from './rfq-pricing';
@@ -11,7 +11,7 @@ import { rfqResponses } from './rfq';
 import { Fault, get, requireThat, text, uid, type Data } from './types';
 const escape = (value: unknown) => String(value).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
 async function page(body: string, status = 200) {
-    const frame = await themeFrame({ href: '/rer-theme.css', productName: branding.name, accentColor: branding.primaryColor });
+    const frame = await themeFrame({ href: themePath, productName: branding.name, accentColor: branding.primaryColor });
     return new Response(`<!doctype html><html lang="en"${frame.htmlClass}><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Supplier quotation</title>${fontHead}${frame.head}</head><body><main>${frame.brand}${body}</main></body></html>`, { status, headers: {
         'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'referrer-policy': 'strict-origin', 'x-content-type-options': 'nosniff', 'x-robots-tag': 'noindex, nofollow',
         'content-security-policy': `default-src 'none'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'; ${frame.policy}`,

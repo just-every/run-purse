@@ -39,9 +39,18 @@ export function validateApprovalChains(all,get,check,same) {
    check(all('audit').some(event=>event.action==='approver-edit'&&event.record===(request.request??request.id)&&event.revision===request.revision&&event.actor===edit.actor&&same(event.differences,edit.differences)&&same(event.carried,edit.carried)&&same(event.renewed,edit.renewed)),'approver_edit_audit');
   }
  }
+ for(const decision of all('decision').filter(decision=>decision.outOfOffice)) {
+  const request=get('revision',decision.request+':'+decision.revision),proof=decision.outOfOffice;
+  const step=decision.chainStep ? request.approvalRoute?.find(step=>step.id===decision.chainStep) : {email:decision.policySnapshot?.approver};
+  check(step&&!step.emails&&!step.parallelGroup&&typeof proof.from==='string'&&proof.from===step.email&&decision.email!==proof.from
+    &&decision.email!==request.requesterEmail&&decision.actor!==request.requester&&Number.isSafeInteger(proof.version)&&proof.version>0
+    &&['delegate','manager'].includes(proof.mode)&&!decision.delegation&&!decision.scimTransfer
+    &&Date.parse(proof.startsAt)<=Date.parse(decision.at)&&Date.parse(decision.at)<Date.parse(proof.endsAt),'absence_decision');
+  if(decision.carriedFrom)check(same(proof,get('decision',decision.carriedFrom).outOfOffice),'carried_absence_decision');
+ }
  for(const decision of all('decision'))if(decision.chainStep) {
   const request=get('revision',decision.request+':'+decision.revision),step=request.approvalRoute?.find(step=>step.id===decision.chainStep);
-  check(step&&(step.email===decision.email||step.emails?.includes(decision.email)&&decision.authorityEmail===decision.email||decision.delegation||decision.scimTransfer)&&decision.actor!==request.requester&&decision.email!==request.requesterEmail&&decision.policyVersion===request.approvalPolicyVersion,'chain_decision');
+  check(step&&(step.email===decision.email||step.emails?.includes(decision.email)&&decision.authorityEmail===decision.email||decision.delegation||decision.scimTransfer||decision.outOfOffice)&&decision.actor!==request.requester&&decision.email!==request.requesterEmail&&decision.policyVersion===request.approvalPolicyVersion,'chain_decision');
   if(decision.policySnapshot?.internationalTravelReviewer!==undefined){
    const risk=request.approvalRoute?.find(step=>step.id==='international-travel-risk'),international=request.purchaseType==='travel'&&request.travel?.destinations?.some(destination=>destination.country!=='US');
    check(international?risk?.email===decision.policySnapshot.internationalTravelReviewer:!risk,'international_travel_policy_snapshot');

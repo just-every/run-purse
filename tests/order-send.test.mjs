@@ -98,10 +98,10 @@ test('Real supplier-link expiry and explicit withdrawal fence read, original and
     assert.ok(!JSON.stringify(rows).includes(link.pathname.split('/').at(-1)),'Bearer token never enters portable domain rows');
 });
 
-async function initialOrderFixture(h) {
+async function initialOrderFixture(h, allocations) {
     const base = await orderSendFixture(h);
     // Two UTC days ago is overdue in the business calendar even just after UTC midnight.
-    const request = await h.command('request', { ...base.request, id: undefined, revision: undefined, title: 'synthetic-purse-2830', needDate: day(-2), lines: base.request.lines.map(line => ({ ...line, id: undefined })) }, base.requester);
+    const request = await h.command('request', { ...base.request, id: undefined, revision: undefined, title: 'synthetic-purse-2830', needDate: day(-2), lines: base.request.lines.map(line => ({ ...line, id: undefined, allocations })) }, base.requester);
     await h.command('submit', { id: request.id, revision: 1 }, base.requester);
     await h.command('decision', { id: request.id, revision: 1, decision: 'approved', reason: 'synthetic-purse-2831' }, base.approver);
     const order = await h.command('convert', { id: request.id, revision: 1, issue: true }, base.buyer);
@@ -112,7 +112,10 @@ const initialLink = h => new URL(initialMessage(h).text.match(/http:\/\/[^\s]+\/
 const respond = (h, link, input = {}) => fetch(link, { method: 'POST', headers: { origin: h.origin, 'content-type': 'application/json' }, body: JSON.stringify({ revision: 1, version: 0, decision: 'accept', promisedDate: day(21), name: 'synthetic-purse-2834', consent: true, ...input }) });
 
 test('Initial supplier responses retain exact frozen PO and promises, and only buyer adoption creates an unapproved amendment', async t => {
-    const h = await harness(); t.after(() => h.close()); const f = await initialOrderFixture(h);
+    const h = await harness(); t.after(() => h.close());
+    const allocations = [{location:'Austin',amountMinor:12000},{location:'Denver',amountMinor:8000}]
+        .map(share=>({...share,method:'amount',costCentre:'Operations',project:'General'}));
+    const f = await initialOrderFixture(h, allocations);
     assert.equal(initialMessage(h), undefined, 'Native issuance requires a separate exact buyer/contact send consent');
     const original = (await h.state()).data.revision.find(row => row.request === f.request.id && row.revision === 1);
     const sent = await f.send(); assert.equal(sent.status, 200, JSON.stringify(sent.value)); assert.equal(sent.value.mode, 'initial'); assert.equal(sent.value.status, 'accepted');
@@ -142,6 +145,7 @@ test('Initial supplier responses retain exact frozen PO and promises, and only b
     assert.equal((await h.send('/api/purse/order-send/' + f.order.id + '/adopt-response', adopt, f.requester)).status, 403);
     assert.equal((await h.send('/api/purse/order-send/' + f.order.id + '/adopt-response', { ...adopt, response: seen.value.event.response.id }, f.buyer)).status, 409);
     const adopted = await h.send('/api/purse/order-send/' + f.order.id + '/adopt-response', adopt, f.buyer); assert.equal(adopted.status, 200, JSON.stringify(adopted.value)); assert.equal(adopted.value.draft.status, 'draft'); assert.equal(adopted.value.draft.amends, f.order.id); assert.equal(adopted.value.draft.lines[0].unitMinor, 11225); assert.equal(adopted.value.draft.needDate, day(35));
+    assert.deepEqual(adopted.value.draft.lines[0].allocations.map(share=>[share.location,share.amountMinor]),[['Austin',21047],['Denver',14031]]);
     assert.equal((await h.send('/api/purse/command/convert', { id: f.request.id, revision: 2, issue: true }, f.buyer)).status, 409, 'Supplier proposal grants no approval');
     assert.equal((await publicGet(h, link)).status, 410); assert.equal((await respond(h, link, { version: 2 })).status, 410);
     assert.equal(h.messages.filter(message => message.subject.startsWith('Purchase order:')).length, 1, 'Adoption sends nothing');

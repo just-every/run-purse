@@ -2,28 +2,40 @@ import { planD1Import, createD1ImportJob, applyD1ImportBatches, resumeD1Import, 
 import { supplierPublicValue } from './supplier-identity';
 import { targets } from './import-target';
 import { historicalReport } from './procurify-lines';
+import { coupaNamespace, coupaSupplierConflicts, coupaSupplierFormat, coupaSupplierSource } from './coupa-supplier-import';
 import { mappedSource } from './import-mapping';
+import { reviewVendorSources, vendorOriginalOnly } from './procurify-vendors';
 import { authority } from './store';
 import { ensureSearchStorage } from './search-storage';
-import { claimImport, importAuthorization } from './import-custody';
+import { claimImport, importAuthorization, findImportJob } from './import-custody';
 import { can, requireThat, type Actor, type State, type Data } from './types';
 export async function imports(db: D1Database, s: State, a: Actor, op: string, b: Data) {
     can(s, a, 'owner');
     // Import-kit writes bypass store.save, including restored-batch reversal.
     if (['commit', 'resume', 'undo'].includes(op)) await ensureSearchStorage(db);
-    const context = (version: string): D1ImportContext => ({ destination: 'main', reversalPolicy:'preserve-conflicts', namespace: 'procurify', mappingVersion: version, storage: { database: db as any, targets }, authorization: { principalId: a.id, predicate: () => authority(a, true) }, batchSize: 20, maxBatches: 2 });
+    const context = (version: string, namespace = 'procurify'): D1ImportContext => ({ destination: 'main', reversalPolicy:'preserve-conflicts', namespace, mappingVersion: version, storage: { database: db as any, targets }, authorization: { principalId: a.id, predicate: () => authority(a, true) }, batchSize: 20, maxBatches: 2 });
     if (op === 'preview' || op === 'commit') {
-        const { source, mapping, report } = mappedSource(s, b), ctx = context(mapping.version), plan = await planD1Import(source, mapping, ctx);
+        const coupa = b.format === coupaSupplierFormat;
+        const { source, mapping, report } = coupa ? coupaSupplierSource(s, b) : mappedSource(s, b);
+        const vendorReview = b.format === 'procurify-vendors' ? await reviewVendorSources(db, s, source, mapping) : null;
+        const ctx = context(mapping.version, coupa ? coupaNamespace : 'procurify');
+        const plan = await planD1Import(source, vendorReview?.mapping ?? mapping, ctx);
+        if (coupa) report.unresolved.push(...await coupaSupplierConflicts(db, plan));
+        const reviewReport = vendorReview
+            ? { ...report, vendor: { previouslyImported: vendorReview.previouslyImported, originalOnly: vendorOriginalOnly } }
+            : report;
         if (op === 'preview')
-            return { plan: { ...plan, entries: plan.entries.map(entry => ({ ...entry, effects: entry.effects.map(effect => ({ ...effect, value: effect.targetKind === 'supplier' ? supplierPublicValue(effect.value as Data) : effect.value })) })) }, report };
-        requireThat(report.unresolved.length === 0 && plan.counts.rejected === 0, 'Resolve import errors first', 409);
+            return { plan: { ...plan, entries: plan.entries.map(entry => ({ ...entry, effects: entry.effects.map(effect => ({ ...effect, value: effect.targetKind === 'supplier' ? supplierPublicValue(effect.value as Data) : effect.value })) })) }, report: reviewReport };
+        requireThat(report.unresolved.length === 0 && plan.counts.rejected === 0,
+            coupa && report.unresolved.length ? report.unresolved[0] : 'Resolve import errors first', 409);
         requireThat(b.fingerprint === plan.fingerprint, 'Preview changed; review these exact bytes and mapping again', 409);
         const job = await createD1ImportJob(plan, { ...ctx, reviewedFingerprint: b.fingerprint, operationKey: b.operationKey || b.fingerprint });
-        return { job: await applyD1ImportBatches(job.id, ctx), report };
+        return { job: await applyD1ImportBatches(job.id, ctx), report: reviewReport };
     }
     requireThat(typeof b.id === 'string' && typeof b.mappingVersion === 'string', 'Job and mapping version required');
     if (op === 'claim') return claimImport(db, a, b);
-    const ctx = { ...context(b.mappingVersion), authorization: await importAuthorization(db, a, b.id) };
+    const storedJob = await findImportJob(db, b);
+    const ctx = { ...context(b.mappingVersion, storedJob?.namespace), authorization: await importAuthorization(db, a, b.id) };
     if (op === 'resume')
         return resumeD1Import(b.id, ctx);
     if (op === 'undo')
@@ -32,7 +44,14 @@ export async function imports(db: D1Database, s: State, a: Actor, op: string, b:
         const job = await readD1ImportJob(b.id, ctx), originals = await readD1ImportOriginals(b.id, ctx), undo = await readD1ImportUndoReport(b.id, ctx);
         const { results } = await db.prepare('SELECT target_kind,target_id FROM ik_provenance WHERE job_id=? AND reversed=0').bind(b.id).all<{ target_kind: string; target_id: string }>();
         const values = results.map(row => s.get(row.target_kind + ':' + row.target_id)?.value).filter((value): value is Data => !!value);
-        return { job, originals, undo, report: historicalReport(values) };
+        const report = historicalReport(values);
+        return { job, originals, undo, report: job.namespace === coupaNamespace ? {
+            ...report,
+            coupaOriginals: {
+                id: job.id, mappingVersion: job.mappingVersion,
+                files: originals.map(({ key, name, original }) => ({ key, name, status: original.status })),
+            },
+        } : report };
     }
     throw new Error('Unknown import action');
 }

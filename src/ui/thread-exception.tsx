@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { money, type D } from './shared';
 import { AskReply } from './thread-card';
 import { channelOf, firstName, holdsAuthority, personName, type Exception } from './thread-model';
+import branding from '../branding';
 
 /** The policy budget drawn to one linear scale: on order (solid), approved without a PO (outline) and
  * pending (pale tangelo) laid end to end, with the cerise end mark at the budget that pending crosses. */
@@ -48,7 +49,7 @@ export function ThreadException({ e, data, actor, mutate }: { e: Exception; data
             <ul className="exception-asks">{e.requests.map(r => <li key={r.id}><strong>{channelOf(r)}</strong> · {personName(data, r.requesterEmail)} · {short(r)} · {money(r.totalMinor, currency)}</li>)}</ul>
             <BudgetBar e={e} currency={currency}/>
         </div>
-        <div className="purse-says"><img src="/brand/mark-32.svg" alt="Purse" width="28" height="28"/><p>Approving {e.requests.length === 2 ? 'both' : 'all ' + e.requests.length} puts {p.name} {money(e.overMinor, currency)} over its {money(p.budgetMinor, currency)}, and Purse would refuse the last approval. {fitsText ? `Approve ${fitsText} and it ends ${money(e.underIfFitsMinor, currency)} under; ` : ''}{e.rest.map(who).join(' and ')} would need a budget change or a return.</p></div>
+        <div className="purse-says"><img src="/brand/mark-32.svg" alt={branding.name} width="28" height="28"/><p>Approving {e.requests.length === 2 ? 'both' : 'all ' + e.requests.length} puts {p.name} {money(e.overMinor, currency)} over its {money(p.budgetMinor, currency)}, and Purse would refuse the last approval. {fitsText ? `Approve ${fitsText} and it ends ${money(e.underIfFitsMinor, currency)} under; ` : ''}{e.rest.map(who).join(' and ')} would need a budget change or a return.</p></div>
         <div className="exception-verbs">
             <p className="exception-for"><strong>{approver}</strong> · {p.name} approver</p>
             {can && <div className="verbs">

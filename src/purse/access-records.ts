@@ -51,6 +51,7 @@ export function canReadRecord(s: State, a: Actor, kind: string, record: Data, vi
     if (kind === 'supplierProposal' || kind === 'supplierProposalReview') return a.owner || kind === 'supplierProposal' && record.requester === a.id && record.requesterEmail === a.email && allowed(s,a,'request.create');
     if (kind === 'supplierTaxReview') return a.owner;
     if (kind === 'supplier') return true;
+    if ((kind === 'supplierDocument' || kind === 'attachment') && record.onboardingEvidence) return unrestrictedPermission(s, a, 'procurement.manage');
     if (kind === 'supplierDocument') return mayReadPrivateSupplier(s, a, get(s, 'supplier', record.supplier));
     if (['agreement', 'agreementReading', 'agreementReadingEvent'].includes(kind)) {
         if (unrestrictedPermission(s, a, 'procurement.manage')) return true;
@@ -80,6 +81,7 @@ export function canReadRecord(s: State, a: Actor, kind: string, record: Data, vi
     if (kind === 'agentRun') {
         if (record.agent === 'AGENT-004') return invoiceExceptionAgentVisible(s,a,record);
         if (record.agent === 'AGENT-008') return codingAgentRunVisible(s,a,record);
+        if (record.agent === 'AGENT-001') return a.owner;
         if (a.owner) return true;
         if (record.agent === 'AGENT-011' && !allowed(s,a,'report.read')) return false;
         if (record.workflow === 'value-realization') {

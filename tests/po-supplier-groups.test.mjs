@@ -12,6 +12,34 @@ import {termsPdf} from './po-documents-fixtures.mjs';
 import {reauthenticateErasure} from './erasure-flow.mjs';
 import {pdfContent} from './pdf-content.mjs';
 
+test('Accepted price variances cover their own supplier PO once, including the full freight share', async t => {
+ const h = await harness(); t.after(() => h.close());
+ const f = await supplierGroupsFixture(h), {cmd, buyer} = f;
+ const request = await f.create();
+ const {supplierOrders: [covered, outstanding]} = await f.convert(request, {
+  conversionEdits: f.edits(request, {charges: [{kind: 'freight', description: 'Supplied freight', amountMinor: 1}]}),
+  issue: true,
+ });
+ assert.equal(covered.totalMinor, 60001);
+ assert.equal(outstanding.totalMinor, 40000);
+ await cmd('receipt', {order: covered.id, line: covered.lines[0].id, event: 'receive', quantity: '1', reason: 'First supplier delivered', ownerOverride: true});
+ await cmd('invoice-variance-limit', {currency: 'USD', version: 0, limitMinor: 1000});
+ const bills = [];
+ for (const [quantity, amountMinor, reference] of [['0.333', 19800, 'March dispatch'], ['0.333', 19700, 'April dispatch'], ['0.334', 19600, 'May dispatch']]) {
+  const bill = await cmd('invoice', {order: covered.id, reference, source: 'Supplier invoice', allocations: [{line: covered.lines[0].id, quantity, amountMinor}]}, buyer);
+  await cmd('payable-terms', {invoice: bill.id, version: 0, invoiceDate: '2026-10-31', term: 'Net 30', reason: 'Reviewed supplier terms'}, buyer);
+  const response = await h.send('/api/purse/invoice-exceptions', undefined, buyer);
+  assert.equal(response.status, 200);
+  const {version, contextVersion, stage} = response.value.queue.find(item => item.id === bill.id).priceVariance;
+  await cmd('accept-invoice-price-variance', {id: bill.id, version, contextVersion, stage, reason: 'Confirmed supplier discount'}, buyer);
+  bills.push([bill.id, amountMinor]);
+ }
+ const cash = (await h.state()).data.cashRequirements;
+ assert.deepEqual(cash.bills.map(bill => [bill.invoice, bill.amountMinor]).sort(), bills.sort());
+ assert.deepEqual(cash.commitments.map(row => [row.order, row.amountMinor]), [[outstanding.id, outstanding.totalMinor]]);
+ assert.equal(cash.weeks.reduce((sum, week) => sum + week.totalMinor, 0), 99100);
+});
+
 test('Native supplier groups reconcile source lines, frozen originals, separate invoice balances, budget sources and restored history',async t=>{
  const h=await harness();t.after(()=>h.close());const f=await supplierGroupsFixture(h),{cmd,buyer}=f;
  const terms=await termsPdf('synthetic-purse-8140 original terms'),certificate=await termsPdf('synthetic-purse-8141 Colorado certificate');

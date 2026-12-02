@@ -1,3 +1,4 @@
+import { sameOrderLineage } from './order-sources';
 import { linePosition } from './orders';
 import { adoptionDeposits, currentOperationalOrder } from './adoption-position';
 import { releaseInvoiceRisk } from './blanket-releases';
@@ -53,12 +54,12 @@ export function documentMetadata(input: unknown): Data {
 }
 
 /** Detection only: reads state, returns safe evidence, and grants no authority. */
-export function invoiceRisk(s: State, order: Data, candidate: Data, input: Data): Data {
+export function invoiceRisk(s: State, order: Data | null, candidate: Data, input: Data): Data {
     const missingHistoricalDate = candidate.imported && input.historicalDateMissing === true;
     const invoiceDate = missingHistoricalDate ? null : date(input.invoiceDate === undefined ? new Date().toISOString().slice(0, 10) : input.invoiceDate, 'Invoice date');
-    const flags: Data[] = releaseInvoiceRisk(s, order, candidate);
+    const flags: Data[] = order ? releaseInvoiceRisk(s, order, candidate) : [];
     if (missingHistoricalDate) flags.push({ code: 'source-date-missing', reason: 'Imported invoice date is not recorded; confirm the private original before new cash-planning approval' });
-    const validity=order.poDetails?.blanket;
+    const validity=order?.poDetails?.blanket;
     if(validity && invoiceDate && (invoiceDate<validity.validFrom || invoiceDate>validity.validThrough)) flags.push({code:'blanket-validity',reason:'Invoice date falls outside the approved blanket PO inclusive validity period'});
     const result: Data = { invoiceDate, invoiceDateSource: missingHistoricalDate ? 'not-recorded' : input.invoiceDate === undefined ? 'default-current-utc' : 'supplied', flags };
     const invoices = all(s, 'invoice').filter(i => i.id !== candidate.id);
@@ -67,7 +68,7 @@ export function invoiceRisk(s: State, order: Data, candidate: Data, input: Data)
         const previousDate = previous.invoiceDate ?? s.get('payable:' + previous.id)?.value.invoiceDate ?? previous.at?.slice(0, 10);
         if (previous.reference !== candidate.reference && previous.currency === candidate.currency &&
             (previous.grossMinor ?? previous.totalMinor) === (candidate.grossMinor ?? candidate.totalMinor) && previousDate === invoiceDate &&
-            canonicalSupplier(s, get(s, 'order', previous.order).supplier) === supplierId) {
+            canonicalSupplier(s, previous.supplier ?? get(s, 'order', previous.order).supplier) === supplierId) {
             flags.push({ code: 'near-duplicate', reason: 'Same supplier, currency, amount and invoice date with a different reference', relatedInvoice: previous.id });
         }
     }
@@ -103,10 +104,12 @@ export function invoiceRisk(s: State, order: Data, candidate: Data, input: Data)
         if (!matched) flags.push({ code: 'remit-details-changed', reason: 'Remit details changed: payee/postal address differs from the supplier record or has no recorded baseline; verification is not established' });
     }
 
-    result.sender = { supplied: input.senderEmail !== undefined, authentication: 'unverified', baseline: 'immutable-po-contacts', comparison: 'not-supplied' };
+    const senderBaseline = order ? 'immutable-po-contacts' : 'supplier-register-contacts';
+    result.sender = { supplied: input.senderEmail !== undefined, authentication: 'unverified', baseline: senderBaseline, comparison: 'not-supplied' };
+    const senderBasisLabel = order ? 'immutable PO contacts' : 'supplier register contacts';
     if (input.senderEmail !== undefined) {
         const sender = senderAddress(input.senderEmail);
-        const domains = (order.supplierSnapshot?.contacts ?? []).flatMap((contact: Data) => {
+        const domains = ((order ? order.supplierSnapshot?.contacts : supplier.contacts) ?? []).flatMap((contact: Data) => {
             // Historical contacts were not email-validated. Invalid historical
             // values cannot establish a sender-domain baseline.
             try { return [senderAddress(contact.email).domain]; } catch { return []; }
@@ -116,14 +119,16 @@ export function invoiceRisk(s: State, order: Data, candidate: Data, input: Data)
             result.sender.comparison = domains.length ? 'mismatched' : 'baseline-missing';
             const relation = senderDomainRelation(domains, sender.domain);
             flags.push({ code: 'sender-domain', reason: domains.length ?
-                'Unverified sender has a ' + relation + ' from the immutable PO contacts; sender authentication is not established' :
-                'Unverified sender cannot be compared because the immutable PO has no valid contact domain; sender authentication is not established' });
+                'Unverified sender has a ' + relation + ' from the ' + senderBasisLabel + '; sender authentication is not established' :
+                'Unverified sender cannot be compared because the ' + senderBasisLabel + ' has no valid contact domain; sender authentication is not established' });
         }
     }
 
+    if (!order) return result;
+
     // Amendments replace the issued face value, while earlier invoice evidence
     // continues to consume the same request's balance. Currencies stay separate.
-    const orders = all(s, 'order').filter(o => o.request === order.request && o.currency === candidate.currency && (order.supplierGroup ? o.supplierGroup?.key === order.supplierGroup.key && o.supplier === order.supplier : !o.supplierGroup));
+    const orders = all(s, 'order').filter(o => sameOrderLineage(order, o) && o.currency === candidate.currency && (order.supplierGroup ? o.supplierGroup?.key === order.supplierGroup.key && o.supplier === order.supplier : !o.supplierGroup));
     const orderIds = new Set(orders.map(o => o.id));
     const currentIssued = orders.filter(o => currentOperationalOrder(s, o));
     const faceMinor = currentIssued.length ? Math.max(...currentIssued.map(o => { if (!o.cancelledByApproval) return o.totalMinor; const base = o.lines.reduce((sum: number,line: Data)=>sum+line.totalMinor,0); const active = o.lines.reduce((sum: number,line: Data)=>sum+Number((BigInt(Math.max(0,line.q-linePosition(s,o.id,line).cancelled))*BigInt(line.unitMinor)+500n)/1000n),0); return base ? Number((BigInt(o.totalMinor)*BigInt(active)+BigInt(base)/2n)/BigInt(base)) : 0; })) : null;
@@ -133,10 +138,10 @@ export function invoiceRisk(s: State, order: Data, candidate: Data, input: Data)
         if (candidate.totalMinor !== order.poDetails?.deposit?.amountMinor || previous + candidate.totalMinor > order.poDetails.deposit.amountMinor) flags.push({code:'deposit-balance',reason:'Deposit invoice exceeds or differs from the exact unbilled deposit term'});
     }
     const billedMinor = deposits.amountMinor + invoices.filter(i => orderIds.has(i.order) && i.currency === candidate.currency).reduce((n, i) => n + i.totalMinor, 0);
-    result.balance = { basis: 'current-issued-po-face-across-request-amendments', currency: candidate.currency, faceMinor, billedMinor, candidateMinor: candidate.totalMinor,
+    result.balance = { basis: order.sourceRequests ? 'current-issued-po-face' : 'current-issued-po-face-across-request-amendments', currency: candidate.currency, faceMinor, billedMinor, candidateMinor: candidate.totalMinor,
         remainingMinor: faceMinor === null ? null : Math.max(0, faceMinor - billedMinor), depositAccounting: order.poDetails?.deposit ? 'native-once-only-deposit-obligation' : deposits.sources.length ? 'imported-prepaid-balance-and-once-only-credit' : 'not-implemented', unappliedDepositMinor: order.poDetails?.deposit ? Math.max(0,invoices.filter(invoice=>invoice.order===order.id&&invoice.depositKind==='deposit'&&invoice.paymentApproval).reduce((n,invoice)=>n+invoice.totalMinor,0)-all(s,'depositApplication').filter(row=>row.order===order.id).reduce((n,row)=>n+row.amountMinor,0)) : deposits.unappliedMinor };
     if (faceMinor !== null && billedMinor + candidate.totalMinor > faceMinor) {
-        flags.push({ code: 'po-balance', reason: 'Invoice plus prior invoice evidence exceeds the current issued PO face total across request amendments' });
+        flags.push({ code: 'po-balance', reason: order.sourceRequests ? 'Invoice plus prior invoice evidence exceeds the issued PO total' : 'Invoice plus prior invoice evidence exceeds the current issued PO face total across request amendments' });
     }
     return result;
 }

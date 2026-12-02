@@ -9,6 +9,7 @@ import { validatePurchasingArchive } from '../scripts/installer/restore-validati
 import { harness } from './purse-harness.mjs';
 import { reauthenticateErasure } from './erasure-flow.mjs';
 import { entitiesFixture, entityAddress } from './entities-fixture.mjs';
+import brand from '../src/branding.json' with { type: 'json' };
 
 async function refused(f,op,input,cookie,status) {
     const before=await f.rows(),result=await f.h.send('/api/purse/command/'+op,input,cookie);
@@ -27,12 +28,22 @@ test('Native entity purchasing reconciles two independent budgets and frozen PDF
     const requests=[await f.submit(first,60000),await f.submit(second,40000)];
     const queue=(await h.state(f.approver)).data.request.filter(request=>request.mayApprove);assert.deepEqual(new Set(queue.map(request=>request.id)),new Set(requests.map(request=>request.id)));
     for(const request of requests)await f.approve(request);
+    const selection = request => ({ request:request.id, revision:request.revision, lines:[request.lines[0].id] });
+    await refused(f, 'po-generation-combine', { selections: requests.map(selection) }, f.buyer, 409);
+    await h.command('agent-policy',{agent:'AGENT-001',purchaseType:'*',version:0,enabled:true,cadenceDays:1,maxChases:1,reason:'Enable main entity drafting'});
+    const assisted=await h.command('intake-assist',{description:'Equipment',quantity:'1'},f.requester);
+    assert.deepEqual(assisted.draft.assistance.sources,[],'Additional-entity purchase history stays outside main entity drafting');
+    await f.grant(entityAddress(7401),'requester',[first.id]);
+    await refused(f,'intake-assist',{description:'Equipment',quantity:'1'},f.requester,403);
+    await h.command('member',{email:entityAddress(7401),name:entityAddress(7401),roles:['requester'],active:true});
     await refused(f,'prepare',{workflow:'negotiation',draft:'Review this equipment purchase',references:[{kind:'request',id:requests[0].id}]},h.owner,409);
     const referencedFile=await h.command('attachment',{kind:'request',record:requests[0].id,name:'synthetic-purse-7461.txt',mediaType:'text/plain',base64:Buffer.from('synthetic-purse-7461').toString('base64')});
     await refused(f,'prepare',{workflow:'negotiation',draft:'Review linked evidence',references:[{kind:'attachment',id:referencedFile.id}]},h.owner,409);
     const reservation=(await h.state()).data.commitment;
     for(const [index,amount]of [[0,60000],[1,40000]])assert.equal(reservation.filter(event=>event.policy===f.policies[index].id).reduce((sum,event)=>sum+event.amountMinor,0),amount);
     await refused(f,'request',{...f.requestInput(first,60000),lines:[{...f.requestInput(first,60000).lines[0],entity:second.id}]},f.requester,409);
+    const mainInput=f.requestInput({id:'main',legalName:'Main business'},60000);
+    await refused(f,'request',{...mainInput,lines:[{...mainInput.lines[0],allocations:[{method:'equal',costCentre:'Operations',project:'Equipment',entityId:second.id}]}]},h.owner,409);
     await refused(f,'amend',{...f.requestInput(second,60000),id:requests[0].id,revision:1,reason:'Cannot transfer'},f.requester,409);
     await refused(f,'request',{...f.requestInput(first,60000),lines:[{...f.requestInput(first,60000).lines[0],supplier:'synthetic-purse-7460'}]},f.requester,409);
     await refused(f,'request',{...f.requestInput(first,60000),policy:f.policies[1].id},f.requester,409);
@@ -91,6 +102,13 @@ test('Native entity purchasing reconciles two independent budgets and frozen PDF
     await h.command('member',{email:entityAddress(7402),name:'Main and entity approver',roles:['approver'],active:true});await f.approve(main);
     const mainOrder=await h.command('convert',{id:main.id,revision:1});assert.match(mainOrder.number,/^PO-/);assert.equal(mainOrder.policy,mainPolicy.id);
     await h.command('issue',{id:mainOrder.id,revision:1,reason:'Unchanged main purchasing'});
+    const sameEntity = [await f.submit(first, 4000), await f.submit(first, 6000)];
+    for (const source of sameEntity) await f.approve(source);
+    const combined = await h.command('po-generation-combine', { selections: sameEntity.map(selection) }, f.buyer);
+    assert.equal(combined.entity, first.id);
+    assert.equal(combined.number, first.prefix + '-000002');
+    assert.equal(combined.totalMinor, 10000);
+    assert.deepEqual(combined.lines.map(line => line.sourceRequest), sameEntity.map(source => source.id));
     const captured={id:requests[0].id,revision:1},buyerId=(await h.state(f.buyer)).actor.id;
     await h.db.prepare('UPDATE oa_sessions SET revoked_at=? WHERE operator_id=?').bind(Date.now(),buyerId).run();
     const stateBefore=await f.rows();assert.equal((await h.send('/api/purse/command/convert',captured,f.buyer)).status,401);assert.deepEqual(await f.rows(),stateBefore);
@@ -99,15 +117,38 @@ test('Native entity purchasing reconciles two independent budgets and frozen PDF
 const entitiesIds=f=>f.entities.map(entity=>entity.id);
 
 test('Entity history continues through real archives and erasure without restoring identities or accepting stale entity authority',async t=>{
-    const f=await entitiesFixture();t.after(()=>f.h.close());const {h,entities:[entity]}=f;
+    const f=await entitiesFixture();t.after(()=>f.h.close());const {h,entities:[entity,otherEntity]}=f;
     const request=await f.submit(entity,60000);await f.approve(request);
     const order=await h.command('convert',{id:request.id,revision:1},f.buyer);
+    const otherRequest=await f.submit(otherEntity,40000);
+    await f.grant(entityAddress(7403),'buyer',[entity.id]);
+    const denied=await h.send('/api/purse/saved-reports',{name:'Other legal entity',filters:{entity:otherEntity.id}},f.buyer);
+    assert.equal(denied.status,403);
+    const report=await h.send('/api/purse/saved-reports',{name:'Own legal entity',filters:{entity:entity.id,groupBy:'entity'}},f.buyer);
+    assert.equal(report.status,200);
+    const path='/api/purse/saved-reports/'+report.value.id;
+    const schedule=await h.send(path+'/schedule',{version:report.value.version,scheduleVersion:0,cadence:'weekly'},f.buyer);
+    assert.equal(schedule.status,200);
+    const csv=await h.send(path+'/csv',undefined,f.buyer);
+    assert.equal(csv.status,200);
+    assert.ok(csv.value.includes(request.id));
+    assert.ok(!csv.value.includes(otherRequest.id));
+    const tick=await h.mf.dispatchFetch(h.origin+'/cdn-cgi/local/scheduled?time='+Date.parse(schedule.value.nextAt));
+    assert.equal(tick.status,200,await tick.text());
+    const deliveries=h.messages.filter(message=>message.subject===`Your ${brand.name} spend report`);
+    assert.equal(deliveries.length,1);
+    assert.deepEqual(deliveries[0].to,[entityAddress(7403)]);
+    assert.equal(Buffer.from(deliveries[0].attachments[0].content,'base64').toString(),csv.value);
     const saved=join(h.dir,'synthetic-purse-7440.rer');await exportArchive(await createPortability({db:h.db,buckets:{ORIGINALS:h.originals},policy:portability}),saved,[]);
     const copy=await harness({empty:true});t.after(()=>copy.close());await importArchive(await createPortability({db:copy.db,buckets:{ORIGINALS:copy.originals},policy:portability}),saved,[]);
+    const restoredReport=await copy.db.prepare("SELECT value FROM p_records WHERE business='main' AND kind='savedReport' AND id=?").bind(report.value.id).first();
+    assert.deepEqual(JSON.parse(restoredReport.value),report.value);
+    assert.equal((await copy.db.prepare('SELECT count(*) n FROM p_saved_report_schedules').first()).n,0);
     assert.equal((await copy.send('/api/purse/state',undefined,f.buyer)).status,401);
     const boot=await copy.send('/auth/bootstrap',{token:'synthetic-local-test-bootstrap-token-0123456789',displayName:'Restored owner'});assert.equal(boot.status,303);copy.owner=boot.cookie;
     const history=(await copy.send('/api/purse/state',undefined,boot.cookie)).value.data;assert.equal(history.entity.find(row=>row.id===entity.id).version,1);assert.equal(history.order.find(row=>row.id===order.id).documentProfile.legalName,entity.legalName);
     assert.equal((await copy.send('/api/purse/command/issue',{id:order.id,revision:1,reason:'Restored identities cannot authorize issuance'},copy.owner)).status,409);
+    await f.grant(entityAddress(7403),'buyer',entitiesIds(f));
     await h.command('entity',{...f.input(7410),id:entity.id,version:1,active:false});
     await refused(f,'issue',{id:order.id,revision:1,reason:'Inactive entity'},f.buyer,409);
     await h.command('entity',{...f.input(7410),id:entity.id,version:2,active:true});

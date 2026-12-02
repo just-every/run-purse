@@ -55,7 +55,7 @@ import { validateSupplierDocuments } from './restore-supplier-documents.mjs';
 import { validateAccess } from './restore-access.mjs';
 import { validateScim } from './restore-scim.mjs';
 
-const kinds = new Set(['entity','importField','notificationRequestHead','notificationNudgePolicy','notificationMailEvent','notificationPreference','notificationUrgency','notificationDelivery','notification','shipmentReference','depositRule','depositApplication','supplierProposalReview','supplierTaxReview','supplierRma','supplierCredit','supplierCreditApplication','invoiceException','crossTeamReview','savedReport','budgetAssignment','budgetAlert','comment','commentNotice','codingExample','codingReview','invoiceCoding','erasureRetention','poGenerationPolicy','poGenerationEvent','supplierInvoiceSubmission','quoteAgentConsent','quoteAgentReview','orderSupplierResponse','orderThreadMessage','lateOrderNotice','agentPolicy','recurringScenario','recurringScenarioConsent','recurringScenarioDraft','recurringNoticeSend','agreementDisposition','recurringDiscoveryNotice','pantryConfig','pantrySync','orderSend','orderAcknowledgment','travelReleaseRule','travelReleasePolicy','travelRelease','travelExpense','intakeForm','intakeDraft','supplierProposal','orderAdoption','deposit','budget','blanketRelease','recurringSeries','recurringEvent','erasureReceipt','scimUser','scimApprovalTransfer','accessRole','buyerRoleLimit','invoiceEvidenceKey','invoiceEvidenceMigration','invoiceInboxConfig','apInvoiceEmail','valuePolicy','valueSeatImport','valueConfirmation','valueCheckin','agreementReading','agreementReadingEvent','agreementAward','agreement','agreementInvoice','agreementReminder','business','member','supplier','supplierMatchingKey','supplierMerge','catalogue','catalogueBundle','catalogueGrant','policy','delegation','code','request','revision','decision','quote','order','receipt','invoice','attachment','commitment','agentRun','proposedAction','audit','stockroom','orderClosure','supplierOrderEvidence','supplierIssue','supplierDocument','supplierDocumentReminder','supplierDocumentSubmission','orderChasePolicy','orderChaseEvent','payable','cashExpectation','poProfile','quoteAward','receiptRule','receiptPromptEvent','quoteReading','quoteReadingEvent','invoiceSource','invoiceReading','invoiceReadingEvent','rfq','rfqResponse','rfqMailEvent','emailIntake','emailIntakeConfig','emailIntakeMailEvent']);
+const kinds = new Set(['entity','importField','notificationRequestHead','notificationNudgePolicy','notificationMailEvent','notificationPreference','notificationUrgency','notificationDelivery','notification','shipmentReference','depositRule','depositApplication','supplierProposalReview','supplierApprovalPolicy','supplierTaxReview','supplierRma','supplierCredit','supplierCreditApplication','invoiceException','crossTeamReview','savedReport','budgetAssignment','budgetAlert','comment','commentNotice','codingExample','codingReview','invoiceCoding','erasureRetention','poGenerationPolicy','poGenerationEvent','supplierInvoiceSubmission','quoteAgentConsent','quoteAgentReview','orderSupplierResponse','orderThreadMessage','lateOrderNotice','agentPolicy','recurringScenario','recurringScenarioConsent','recurringScenarioDraft','recurringNoticeSend','agreementDisposition','recurringDiscoveryNotice','pantryConfig','pantrySync','orderSend','orderAcknowledgment','travelReleaseRule','travelReleasePolicy','travelRelease','travelExpense','intakeForm','intakeDraft','supplierProposal','orderAdoption','deposit','budget','blanketRelease','recurringSeries','recurringEvent','erasureReceipt','scimUser','scimApprovalTransfer','accessRole','buyerRoleLimit','invoiceEvidenceKey','invoiceEvidenceMigration','invoiceInboxConfig','apInvoiceEmail','valuePolicy','valueSeatImport','valueConfirmation','valueCheckin','agreementReading','agreementReadingEvent','agreementAward','agreement','agreementInvoice','agreementReminder','business','member','supplier','supplierMatchingKey','supplierMerge','catalogue','catalogueBundle','catalogueGrant','policy','delegation','code','request','revision','decision','quote','order','receipt','invoice','attachment','commitment','agentRun','proposedAction','audit','stockroom','orderClosure','supplierOrderEvidence','supplierIssue','supplierDocument','supplierDocumentReminder','supplierDocumentSubmission','orderChasePolicy','orderChaseEvent','payable','cashExpectation','poProfile','quoteAward','receiptRule','receiptPromptEvent','quoteReading','quoteReadingEvent','invoiceSource','invoiceReading','invoiceReadingEvent','rfq','rfqResponse','rfqMailEvent','emailIntake','emailIntakeConfig','emailIntakeMailEvent','invoiceMatchPolicy','approvalAbsence','nonPoPolicy']);
 export const check = (value, code) => { if (!value) throw new PortabilityError('purse_' + code, 409); };
 export const same = (a, b) => canonicalJson(a) === canonicalJson(b);
 export const integer = n => Number.isSafeInteger(n) && n >= 0;
@@ -107,6 +107,12 @@ export function validatePurchasingArchive(rows) {
  validateSavedReports(all,check);
  validateComments(all,get,check,same);
  validateNotifications(all,get,check);
+ for (const window of all('approvalAbsence')) {
+  check(Number.isSafeInteger(window.version) && window.version > 0 && typeof window.enabled === 'boolean', 'approval_absence');
+  if (window.enabled) check(typeof window.delegate === 'string' && typeof window.delegateId === 'string' && window.delegateId !== window.id
+    && Number.isSafeInteger(window.delegateVersion) && typeof window.timezone === 'string' && typeof window.start === 'string' && typeof window.end === 'string'
+    && Date.parse(window.startsAt) < Date.parse(window.endsAt), 'approval_absence_window');
+ }
  validateInvoiceExceptions(all,get,check,same);
  validateCrossTeamReviews(all,get,check,same);
  for (const assignment of all('budgetAssignment')) {
@@ -160,6 +166,28 @@ export function validatePurchasingArchive(rows) {
  for (const merge of all('supplierMerge')) { check(get('supplier',merge.source).mergedInto === merge.target,'supplier_merge_link');get('supplier',merge.target);check(typeof merge.reason === 'string' && merge.reason.trim() && typeof merge.actor === 'string' && Number.isFinite(Date.parse(merge.at)),'supplier_merge'); }
  for (const matchingKey of all('supplierMatchingKey')) check(matchingKey.id === 'main' && (/^[a-f0-9]{64}$/.test(matchingKey.secret) || matchingKey.secret === null && matchingKey.notRestored === true), 'supplier_matching_key');
  for (const supplier of all('supplier')) if (supplier.matching && Object.keys(supplier.matching).length) { get('supplierMatchingKey','main'); check(Object.entries(supplier.matching).every(([k,v]) => ['tin','bank'].includes(k) && typeof v === 'string' && /^[a-f0-9]{64}$/.test(v)), 'supplier_matching'); }
+ for (const supplier of all('supplier')) {
+  const change = supplier.bankChange;
+  if (change === undefined) continue;
+  check(change && /^[0-9a-f-]{36}$/.test(change.id) && Array.isArray(change.knownContacts)
+    && change.knownContacts.every(hash => typeof hash === 'string' && /^[0-9a-f]{64}$/.test(hash)), 'supplier_bank_change');
+  const events = all('audit').filter(event => event.record === supplier.id && event.change === change.id);
+  const hasEvent = (action, actor, contact) => typeof actor === 'string'
+    && events.some(event => event.action === action && event.actor === actor && event.contact === contact);
+  check(hasEvent('protected-store', change.submittedBy) && (change.at === undefined || Number.isFinite(Date.parse(change.at))), 'supplier_bank_submission');
+  if (change.callback !== undefined) {
+   const callback = change.callback;
+   check(callback && Number.isFinite(Date.parse(callback.at)) && Number.isSafeInteger(callback.contact)
+     && callback.contact >= 0 && callback.contact < change.knownContacts.length
+     && hasEvent('supplier-bank-callback', callback.actor, callback.contact), 'supplier_bank_callback');
+  }
+  if (change.signoff !== undefined) {
+   const signoff = change.signoff;
+   check(signoff && change.callback && Date.parse(signoff.at) >= Date.parse(change.callback.at)
+     && signoff.actor !== change.submittedBy && signoff.actor !== change.callback.actor
+     && hasEvent('supplier-bank-signoff', signoff.actor), 'supplier_bank_signoff');
+  }
+ }
  for (const grant of all('catalogueGrant')) check(get('member',grant.email).email === grant.email && grant.id === grant.email, 'catalogue_grant');
  for (const record of [...all('catalogue'),...all('catalogueBundle')]) if (record.access) for (const field of ['departments','locations','entities','roles']) check(Array.isArray(record.access[field]) && record.access[field].every(v => typeof v === 'string'), 'catalogue_access');
  for (const bundle of all('catalogueBundle')) {
@@ -176,8 +204,13 @@ export function validatePurchasingArchive(rows) {
   let bytes; try { bytes = atob(a.base64); } catch { check(false,'attachment_bytes'); }
   check((bytes.length === a.size || erasedOriginal(all,a)) && a.size <= 1000000,'attachment_size');
  }
- for (const r of all('agentRun')) for (const ref of r.references) get(ref.kind,ref.id);
- for (const p of all('proposedAction')) { get('agentRun',p.run); for (const ref of p.references) get(ref.kind,ref.id); }
+ // Drafting citations are historical. A reviewed import undo can remove a cited purchase.
+ for (const r of all('agentRun')) if (r.agent !== 'AGENT-001') for (const ref of r.references) get(ref.kind,ref.id);
+ for (const p of all('proposedAction')) {
+  const run=get('agentRun',p.run);
+  if (run.agent !== 'AGENT-001') for (const ref of p.references) get(ref.kind,ref.id);
+  else check(run.proposals?.[0]?.id===p.id,'intake_drafting_proposal_link');
+ }
  for (const stock of all('stockroom')) {
   get('catalogue',stock.catalogue);
   if (stock.request) get('request',stock.request);

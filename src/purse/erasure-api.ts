@@ -9,7 +9,7 @@ import { planErasure } from './erasure-plan';
 import { erasureCoverage } from './erasure-coverage';
 import { retentionStatus } from './erasure-retention';
 import { readyDoor, retentionDoor } from './erasure-retention-api';
-import { acknowledgeHistory, erasureHistory } from './erasure-history';
+import { acknowledgeHistory, erasureHistory, isEmptyForRestore } from './erasure-history';
 import { executeErasure, finishErasure, erasureRetention } from './erasure-execute';
 import { erasureRefusal } from './erasure-refusal';
 import { all, requireThat, uid, type Actor } from './types';
@@ -19,8 +19,10 @@ erasureApi.get('/api/purse/erasure',async c=>{
  const env=runtimeBindings(c.env);let a:Actor|undefined;
  try {
   a=await actor(c.req.raw,env);requireThat(a.owner,'Current native owner required',403);
-  const {state,revision}=await load(env.DB);await readFence(env.DB,a,revision);
-  return c.json({revision,choices:erasureChoices(state),receipts:all(state,'erasureReceipt'),retained:erasureRetention,retention:await retentionStatus(env,state),history:await erasureHistory(env.DB),empty:state.size===0});
+  const {state,revision}=await load(env.DB);
+  const empty=await isEmptyForRestore(env.DB);
+  await readFence(env.DB,a,revision);
+  return c.json({revision,choices:erasureChoices(state),receipts:all(state,'erasureReceipt'),retained:erasureRetention,retention:await retentionStatus(env,state),history:await erasureHistory(env.DB),empty});
  }catch(error) {return erasureRefusal(env,'read',error,a);}
 });
 erasureApi.post('/api/purse/erasure/:operation',async c=>{

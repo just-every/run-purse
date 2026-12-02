@@ -22,6 +22,7 @@ import { Orders } from './orders';
 import { Stockroom } from './stockroom';
 import { Preparation } from './preparation';
 import { Imports } from './imports';
+import { CoupaSupplierImport } from './coupa-supplier-import';
 import { TopBar, workspaceTabs } from './top-bar';
 export function App() { useSeparators(); return new URLSearchParams(window.location.search).has('approvalEmail') ? <ApprovalEmail/> : new URLSearchParams(window.location.search).has('search') ? <SearchWorkspace/> : <PurchasingApp/>; }
 function firstTab() { const query = new URLSearchParams(window.location.search); return query.has('valueRequest') ? 'Value' : query.has('agreement') ? 'Agreements' : query.has('receipt') ? 'Orders' : query.has('intake') ? 'Requests' : query.get('tab') || 'Requests'; }
@@ -29,7 +30,7 @@ function PurchasingApp() {
     const [state, setState] = useState<D>(), [error, setError] = useState(''), [tab, setTab] = useState(firstTab), [notice, setNotice] = useState(''), [performance, setPerformance] = useState(false), [accrual,setAccrual] = useState(false);
     async function reload() { setState(await call('state')); }
     useEffect(() => { reload().catch(e => setError(e.message)); }, []);
-    async function mutate(op: string, b: D) { const result = await call('command/' + op, b); if (op !== 'request-again-preview') setNotice('Saved.'); await reload(); return result; }
+    async function mutate(op: string, b: D) { const result = await call('command/' + op, b); if (op === 'intake-assist' && result.question) return result; if (op !== 'request-again-preview') setNotice('Saved.'); await reload(); return result; }
     if (!state)
         return <div className="app"><TopBar/><main className="workspace">{error ? <p role="alert">{error} · <a href="/signin">Sign in</a></p> : <p className="lead">Opening purchasing workspace…</p>}</main></div>;
     const { data, actor } = state;
@@ -52,6 +53,7 @@ function PurchasingApp() {
             {current === 'Settings' && <><Settings data={data} actor={actor} mutate={mutate} reload={reload}/>{actor.roles.includes('owner') && <section className="panel"><h3>Invite saved member</h3><Form label="Send invitation" onSubmit={async b => { await call('invite', b); setNotice('Invitation sent.'); }}><Field label="Member email" name="email" type="email"/></Form><p className="quiet">Invite an active saved member to sign in.{actor.dev && <> Dev personas also require saved purchasing roles.</>}</p></section>}</>}
             {current === 'Authority' && <Authority data={data} actor={actor} mutate={mutate}/>}
             {current === 'Preparation' && <Preparation data={data} actor={actor} mutate={mutate}/>}
+            {current === 'Imports' && <CoupaSupplierImport reload={reload}/>}
             {current === 'Imports' && <Imports reload={reload} jobs={data.importJobs ?? []}/>}
             {current === 'Audit' && <AuditLog actor={actor}/>}
         </main>

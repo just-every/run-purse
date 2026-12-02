@@ -1,8 +1,8 @@
 import {createHash} from 'node:crypto';
 import {harness} from './purse-harness.mjs';
 export const reportMail = number => 'synthetic-purse-' + number + String.fromCharCode(64) + 'example.test';
-export async function savedReportFixture() {
- const h=await harness({protectedKey:createHash('sha256').update('synthetic-purse-4123').digest('hex')}),cmd=h.command;
+export async function savedReportFixture(options={}) {
+ const h=await harness({protectedKey:createHash('sha256').update('synthetic-purse-4123').digest('hex'),...options}),cmd=h.command;
  try {
   await cmd('business',{name:'synthetic-purse-4100',currencies:['USD','CAD'],locations:['Denver'],costCentres:['Operations','Research'],projects:['Network']});
   const finance=await h.member(reportMail(4101),['finance-viewer']),requester=await h.member(reportMail(4102),['requester']),approver=await h.member(reportMail(4103),['approver']);

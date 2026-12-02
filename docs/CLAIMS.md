@@ -1,6 +1,6 @@
 # Purse clause status
 
-Generated from `CONTRACT.md` by `node scripts/contract-docs.mjs write <clause IDs>`. Current candidate counts: 54 done, 51 partial, 22 missing; 127 total.
+Generated from `CONTRACT.md` by `node scripts/contract-docs.mjs write <clause IDs>`. Current candidate counts: 54 done, 57 partial, 16 missing; 127 total.
 
 | Clause | Title | Status |
 | --- | --- | --- |
@@ -33,9 +33,9 @@ Generated from `CONTRACT.md` by `node scripts/contract-docs.mjs write <clause ID
 | `INTAKE-007` | Integration purchase-request tokens | done |
 | `INTAKE-008` | Read-only PO-data integration tokens | done |
 | `MOBILE-001` | Responsive web requesting, approval and receiving | done |
-| `MOBILE-002` | Native iOS and Android apps | missing |
-| `SUPPLIER-001` | Self-service supplier onboarding | missing |
-| `SUPPLIER-002` | Bank-detail change controls | missing |
+| `MOBILE-002` | Native iOS and Android apps | partial |
+| `SUPPLIER-001` | Self-service supplier onboarding | partial |
+| `SUPPLIER-002` | Bank-detail change controls | partial |
 | `SUPPLIER-003` | Duplicate supplier detection | done |
 | `SUPPLIER-004` | Document expiry, compliance refresh and renewal reminders | done |
 | `SUPPLIER-005` | Supplier performance and issues | done |
@@ -77,7 +77,7 @@ Generated from `CONTRACT.md` by `node scripts/contract-docs.mjs write <clause ID
 | `INVOICE-003` | Duplicate and fraud checks | done |
 | `MATCH-001` | Automatic two- and three-way matching with tolerances | partial |
 | `MATCH-002` | Exception queue and resolution | partial |
-| `INVOICE-004` | Non-PO invoices and invoice approval | missing |
+| `INVOICE-004` | Non-PO invoices and invoice approval | partial |
 | `INVOICE-005` | Supplier invoice submission from the PO (PO flip) | done |
 | `AP-001` | BILL handoff | missing |
 | `AP-002` | Ledger and ACH payment handoff | missing |
@@ -88,7 +88,7 @@ Generated from `CONTRACT.md` by `node scripts/contract-docs.mjs write <clause ID
 | `SYNC-002` | Xero | missing |
 | `SYNC-003` | NetSuite | missing |
 | `SYNC-004` | Pantry | partial |
-| `SYNC-005` | Sync status, errors and tie-out | missing |
+| `SYNC-005` | Sync status, errors and tie-out | partial |
 | `SYNC-006` | Sage Intacct | missing |
 | `SYNC-007` | Microsoft Dynamics 365 Business Central | missing |
 | `SYNC-008` | QuickBooks Desktop | missing |
@@ -101,7 +101,7 @@ Generated from `CONTRACT.md` by `node scripts/contract-docs.mjs write <clause ID
 | `API-001` | Public API, webhooks and automation | partial |
 | `SEARCH-001` | Search across purchasing records | done |
 | `IMPORT-001` | Procurify migration | partial |
-| `IMPORT-002` | Coupa, Precoro and spreadsheet migration | missing |
+| `IMPORT-002` | Coupa, Precoro and spreadsheet migration | partial |
 | `IMPORT-003` | Adopting open POs without re-sending | done |
 | `IMPORT-004` | Existing ledger records keep their ledger identity | missing |
 | `AUDIT-001` | Audit log and approval evidence | done |

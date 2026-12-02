@@ -1,3 +1,4 @@
+import { approvalAbsenceCommand } from './approval-absence';
 import { approvalEmailView, approvalEmailDecision } from './approval-email';
 import { invoiceExceptionAgent } from './invoice-exception-agent';
 import { entities, entityCommandGuard } from './entities';
@@ -48,7 +49,7 @@ import { recurringOrders } from './recurring-orders';
 import { blanketReleases } from './blanket-releases';
 import { scimApi, scimSettingsApi } from './scim';
 import { authorizeAccessCommand } from './access-commands';
-import { requirePermission } from './access';
+import { allowed, requirePermission } from './access';
 import { mayReadProtectedSupplier, unrestrictedPermission } from './access-records';
 import { protectedArchiveApi } from './protected-archive';
 import { protectedKeysApi } from './protected-keys';
@@ -86,7 +87,7 @@ import { poDocument } from './po-document';
 import { poProfiles } from './po-profiles';
 import { spendReport } from './spend-report';
 import { auditLog, auditCsv } from './audit-log';
-import { payables } from './payables';
+import { approveMatchedPayables, payables } from './payables';
 import { administration } from './admin';
 import { catalogueGrants } from './catalogue-access';
 import { catalogue } from './catalogue';
@@ -95,6 +96,7 @@ import { supplierMerge } from './supplier-merge';
 import { suppliers } from './suppliers';
 import type { ScreeningList } from './screening';
 import { supplierDocuments } from './supplier-documents';
+import { supplierOnboardingApi } from './supplier-onboarding';
 import { supplierRefresh } from './supplier-refresh';
 import { runSupplierReminders } from './supplier-reminders';
 import { supplierPerformance } from './supplier-performance';
@@ -116,13 +118,26 @@ api.get('/health', c => c.json({ status: 'ok', ...deploymentHealth(c.env) }));
 api.use('/api/purse/*', async (c, next) => { c.header('cache-control', 'no-store'); c.header('x-content-type-options', 'nosniff'); await next(); });
 api.use('/api/purse/*', integrationRefusals);
 api.onError((e, c) => c.json({ error: e.message }, e instanceof Fault ? e.status as 400 : 400));
-export async function command(s: State, a: Actor, op: string, b: Data, env?: Bindings, screeningList?: ScreeningList): Promise<Data> { travelGuard(s,op,b); authorizeAccessCommand(s,a,op,b); entityCommandGuard(s,op,b); if (op === 'execute-action') {
+export async function command(s: State, a: Actor, op: string, b: Data, env?: Bindings, screeningList?: ScreeningList): Promise<Data> {
+    if (op === 'intake-assist') return (await guidedIntake(s, a, op, b, env))!;
+    travelGuard(s,op,b); authorizeAccessCommand(s,a,op,b); entityCommandGuard(s,op,b);
+    if (op === 'intake-route') return (await guidedIntake(s, a, op, b, env))!;
+    if (op === 'execute-action') {
     const p = actionInput(s, a, b);
     const result = await command(s, a, p.action, p.action==='value-confirm'?{...p.input,usefulness:b.usefulness,notes:b.notes}:p.input, env);
     put(s, 'proposedAction', p.id, { ...get(s,'proposedAction',p.id), status: 'executed', executedBy: a.id, at: new Date().toISOString() });
     audit(s, a, op, p.id);
     return result;
-} const result = budgetDisposition(s,a,op,b) ?? entities(s,a,op,b) ?? await invoiceExceptionAgent(s,a,op,b,env) ?? notificationPreferences(s,a,op,b) ?? notifications(s,a,op,b) ?? depositCommands(s,a,op,b) ?? supplierReview(s,a,op,b) ?? supplierTax(s,a,op,b) ?? supplierCredits(s,a,op,b) ?? await invoiceExceptions(s,a,op,b,env) ?? reviews(s,a,op,b) ?? catalogueImport(s,a,op,b,env) ?? budgetImport(s,a,op,b,env) ?? await comments(s,a,op,b,env) ?? await supplierInvoiceApproval(s,a,op,b,env) ?? await codingAgent(s,a,op,b) ?? spendQuestion(s,a,op,b) ?? poGeneration(s,a,op,b) ?? agentGovernance(s,a,op,b) ?? await quoteAgent(s,a,op,b,env) ?? lateOrderResolution(s,a,op,b) ?? await recurringOpportunities(s,a,op,b) ?? await recurringScenarios(s,a,op,b) ?? await agreementDisposition(s,a,op,b,env) ?? travelCommands(s,a,op,b) ?? await travelExpenses(s,a,op,b) ?? approverEdits(s,a,op,b) ?? intakeForms(s,a,op,b) ?? await guidedIntake(s,a,op,b,env) ?? adoptOrder(s,a,op,b) ?? adoptionAmendments(s,a,op,b) ?? recurringOrders(s,a,op,b) ?? blanketReleases(s,a,op,b) ?? await requestAgain(s,a,op,b) ?? await agentValue(s,a,op,b) ?? await agreementReading(s,a,op,b) ?? agreementAwards(s,a,op,b) ?? await agreements(s, a, op, b,env) ?? await emailIntake(s, a, op, b, env) ?? await invoiceInbox(s, a, op, b, env) ?? rfq(s, a, op, b) ?? await invoiceReading(s, a, op, b) ?? await quoteReading(s, a, op, b) ?? receiptRouting(s, a, op, b) ?? invoiceReview(s, a, op, b) ?? quoteAwards(s, a, op, b) ?? await poProfiles(s, a, op, b) ?? payables(s, a, op, b) ?? orderChasing(s, a, op, b) ?? supplierDocuments(s, a, op, b) ?? await suppliers(s, a, op, b, screeningList) ?? supplierMerge(s, a, op, b) ?? supplierPerformance(s, a, op, b) ?? catalogueGrants(s, a, op, b) ?? catalogue(s, a, op, b) ?? administration(s, a, op, b) ?? catalogueRequests(s, a, op, b) ?? requests(s, a, op, b) ?? orders(s, a, op, b) ?? orderClosure(s, a, op, b) ?? stockroom(s, a, op, b) ?? preparation(s, a, op, b); requireThat(result, 'Unknown action', 404); if (env && ['invoice-reading-confirm', 'invoice-risk-review', 'receipt', 'supplier-invoice-rule'].includes(op)) await approveMatchedSupplierInvoices(env,s,a); if (!['budget-import-commit','catalogue-import-commit'].includes(op) || (result as Data).changes > 0) evaluateBudgetAlerts(s,a); if (env && ['invoice-reading-confirm','invoice-risk-review','invoice-dispute','receipt','deposit-rule','deposit-evaluate'].includes(op)) await approveNativeDeposits(env,s,a); if(op==='deposit-evaluate') requireThat(get(s,'invoice',b.invoice).paymentApproval,'Deposit or application is already consumed or outside the exact term',409); synchronizeInvoiceExceptions(s, new Date().toISOString()); return result; }
+} const result: Data | undefined = budgetDisposition(s,a,op,b) ?? entities(s,a,op,b) ?? await invoiceExceptionAgent(s,a,op,b,env) ?? approvalAbsenceCommand(s,a,op,b) ?? notificationPreferences(s,a,op,b) ?? notifications(s,a,op,b) ?? depositCommands(s,a,op,b) ?? await supplierReview(s,a,op,b,env?.DB,screeningList) ?? supplierTax(s,a,op,b) ?? supplierCredits(s,a,op,b) ?? await invoiceExceptions(s,a,op,b,env) ?? reviews(s,a,op,b) ?? catalogueImport(s,a,op,b,env) ?? budgetImport(s,a,op,b,env) ?? await comments(s,a,op,b,env) ?? await supplierInvoiceApproval(s,a,op,b,env) ?? await codingAgent(s,a,op,b) ?? spendQuestion(s,a,op,b) ?? poGeneration(s,a,op,b) ?? agentGovernance(s,a,op,b) ?? await quoteAgent(s,a,op,b,env) ?? lateOrderResolution(s,a,op,b) ?? await recurringOpportunities(s,a,op,b) ?? await recurringScenarios(s,a,op,b) ?? await agreementDisposition(s,a,op,b,env) ?? travelCommands(s,a,op,b) ?? await travelExpenses(s,a,op,b) ?? approverEdits(s,a,op,b) ?? intakeForms(s,a,op,b) ?? await guidedIntake(s,a,op,b,env) ?? adoptOrder(s,a,op,b) ?? adoptionAmendments(s,a,op,b) ?? recurringOrders(s,a,op,b) ?? blanketReleases(s,a,op,b) ?? await requestAgain(s,a,op,b) ?? await agentValue(s,a,op,b) ?? await agreementReading(s,a,op,b) ?? agreementAwards(s,a,op,b) ?? await agreements(s, a, op, b,env) ?? await emailIntake(s, a, op, b, env) ?? await invoiceInbox(s, a, op, b, env) ?? rfq(s, a, op, b) ?? await invoiceReading(s, a, op, b, env) ?? await quoteReading(s, a, op, b) ?? receiptRouting(s, a, op, b) ?? invoiceReview(s, a, op, b) ?? quoteAwards(s, a, op, b) ?? await poProfiles(s, a, op, b) ?? await payables(s, a, op, b, env) ?? orderChasing(s, a, op, b) ?? supplierDocuments(s, a, op, b) ?? await suppliers(s, a, op, b, screeningList) ?? supplierMerge(s, a, op, b) ?? supplierPerformance(s, a, op, b) ?? catalogueGrants(s, a, op, b) ?? catalogue(s, a, op, b) ?? administration(s, a, op, b) ?? catalogueRequests(s, a, op, b) ?? requests(s, a, op, b) ?? orders(s, a, op, b) ?? orderClosure(s, a, op, b) ?? stockroom(s, a, op, b) ?? preparation(s, a, op, b);
+    requireThat(result, 'Unknown action', 404);
+    approveMatchedPayables(s, a, op, result);
+    if (env && ['invoice-reading-confirm', 'invoice-risk-review', 'receipt', 'supplier-invoice-rule'].includes(op)) await approveMatchedSupplierInvoices(env,s,a);
+    if (!['budget-import-commit','catalogue-import-commit'].includes(op) || result.changes > 0) evaluateBudgetAlerts(s,a);
+    if (env && ['invoice-reading-confirm','invoice-risk-review','invoice-dispute','receipt','deposit-rule','deposit-evaluate'].includes(op)) await approveNativeDeposits(env,s,a);
+    if (op === 'deposit-evaluate') requireThat(get(s,'invoice',b.invoice).paymentApproval,'Deposit or application is already consumed or outside the exact term',409);
+    synchronizeInvoiceExceptions(s, new Date().toISOString());
+    return result;
+}
 api.route('/',notificationMailApi);
 api.route('/',accrualApi);
 api.route('/',savedReportsApi);
@@ -147,6 +162,7 @@ api.route('/',supplierProtectedApi);
 api.route('/',protectedKeysApi);
 api.route('/',protectedArchiveApi);
 api.route('/',invoiceEvidenceApi);
+api.route('/',supplierOnboardingApi);
 api.all('/api/purse/supplier-refresh/:token', c => supplierRefresh(c.req.raw, runtimeBindings(c.env), c.req.param('token')));
 api.post('/api/purse/catalogue-import/preview', async c => { const a = await actor(c.req.raw,c.env), {state,revision} = await load(c.env.DB); requireThat(Number(c.req.header('content-length') ?? 0) <= 1600000,'Request too large',413); const result = previewCatalogueImport(state,a,await c.req.json(),runtimeBindings(c.env)); await readFence(c.env.DB,a,revision); return c.json(result); });
 api.post('/api/purse/budget-import/columns', async c => { const a = await actor(c.req.raw,c.env), {state,revision} = await load(c.env.DB); requireThat(Number(c.req.header('content-length') ?? 0) <= 1600000,'Request too large',413); const result = budgetImportColumns(state,a,await c.req.json()); await readFence(c.env.DB,a,revision); return c.json(result); });
@@ -171,7 +187,7 @@ api.post('/api/purse/notification-deliveries', async c => { const a=await actor(
 api.get('/api/purse/notifications', async c => { const a = await actor(c.req.raw,c.env), {state,revision} = await load(c.env.DB); const items = notificationList(state,a); await readFence(c.env.DB,a,revision); return c.json({items}); });
 api.get('/api/purse/state', async (c) => { const a = await actor(c.req.raw, c.env), { state, revision } = await load(c.env.DB); const capabilities=roles(state,a); requireThat(capabilities.length,'No active business membership',403); const masks = await protectedSupplierState(runtimeBindings(c.env),a,all(state,'supplier').filter(supplier=>mayReadProtectedSupplier(state,a,supplier)),state); const result = visible(state, a, masks); const businessName = await purseBusinessSettings(runtimeBindings(c.env)).resolve('display_name', result.data.business[0]?.name); if(result.data.business[0] && typeof businessName === 'string') result.data.business[0] = {...result.data.business[0],name:businessName};if(a.owner) result.data.importJobs = await importJobs(c.env.DB, a); await readFence(c.env.DB, a, revision); return c.json(result); });
 api.get('/api/purse/spend-report', async c => { const a = await actor(c.req.raw, c.env), { state, revision } = await load(c.env.DB); requirePermission(state,a,'report.read'); const result = spendReport(visible(state, a).data, c.req.query()); await readFence(c.env.DB, a, revision); return c.json(result); });
-api.post('/api/purse/command/:op', async (c) => { const a = await actor(c.req.raw, c.env), { state, revision } = await load(c.env.DB), before = structuredClone(state); const length = Number(c.req.header('content-length') ?? 0); requireThat(length <= (c.req.param('op') === 'po-profile' ? 4100000 : 1600000), 'Request too large', 413); const body = await c.req.json(); let result; try { result = await command(state, a, c.req.param('op'), body, runtimeBindings(c.env)); } catch (error) { if (error instanceof ErasureAgentFault) return erasureRefusal(runtimeBindings(c.env), 'agent-proposal', error, a); if (error instanceof ProtectedInputFault) { const refusal = structuredClone(before); audit(refusal, a, 'protected-input-refused', 'preparation', { operation: ['prepare','edit-preparation','propose-action','execute-action'].includes(c.req.param('op')) ? c.req.param('op') : 'command', reason: 'structured-protected-field' }); await save(c.env.DB, a, before, refusal, revision); } throw error; } if (['budget-import-commit','catalogue-import-commit'].includes(c.req.param('op')) && result.changes === 0) await readFence(c.env.DB,a,revision); else await save(c.env.DB, a, before, state, revision); if([...state.values()].some(r=>r.kind==='notification'&&!before.has('notification:'+r.id))) await runNotificationDeliveries(runtimeBindings(c.env)).catch(()=>{}); if(c.req.param('op').startsWith('email-intake-'))await sendEmailIntakeLinks(runtimeBindings(c.env)); return c.json(projectCommandResult(state, a, result)); });
+api.post('/api/purse/command/:op', async (c) => { const a = await actor(c.req.raw, c.env), { state, revision } = await load(c.env.DB), before = structuredClone(state); const length = Number(c.req.header('content-length') ?? 0); requireThat(length <= (c.req.param('op') === 'po-profile' ? 4100000 : 1600000), 'Request too large', 413); const body = await c.req.json(); let result; try { result = await command(state, a, c.req.param('op'), body, runtimeBindings(c.env)); } catch (error) { if (error instanceof ErasureAgentFault) return erasureRefusal(runtimeBindings(c.env), 'agent-proposal', error, a); if (error instanceof ProtectedInputFault) { const refusal = structuredClone(before); audit(refusal, a, 'protected-input-refused', 'preparation', { operation: ['prepare','edit-preparation','propose-action','execute-action','intake-assist'].includes(c.req.param('op')) ? c.req.param('op') : 'command', reason: 'structured-protected-field' }); await save(c.env.DB, a, before, refusal, revision); } throw error; } if (c.req.param('op') === 'intake-route' || (c.req.param('op') === 'intake-assist' && result.question) || (['budget-import-commit','catalogue-import-commit'].includes(c.req.param('op')) && result.changes === 0)) await readFence(c.env.DB,a,revision); else await save(c.env.DB, a, before, state, revision); if([...state.values()].some(r=>r.kind==='notification'&&!before.has('notification:'+r.id))) await runNotificationDeliveries(runtimeBindings(c.env)).catch(()=>{}); if(c.req.param('op').startsWith('email-intake-'))await sendEmailIntakeLinks(runtimeBindings(c.env)); return c.json(projectCommandResult(state, a, result)); });
 api.post('/api/purse/supplier-reminders', async c => { const a = await actor(c.req.raw, c.env), { state, revision } = await load(c.env.DB); requireThat(unrestrictedPermission(state,a,'procurement.manage'),'Unrestricted procurement permission required',403); await readFence(c.env.DB, a, revision); return c.json(await runSupplierReminders(c.env)); });
 api.post('/api/purse/supplier-document-refresh', async c => { const a = await actor(c.req.raw, c.env), {state,revision}=await load(c.env.DB); requireThat(unrestrictedPermission(state,a,'procurement.manage'),'Unrestricted procurement permission required',403); await readFence(c.env.DB,a,revision); const body = await c.req.json(); return c.json(await runSupplierReminders(runtimeBindings(c.env), Date.now(), { document: body.id, actor: a })); });
 api.post('/api/purse/order-chases', async c => { const a = await actor(c.req.raw, c.env), { state, revision } = await load(c.env.DB); requireThat(unrestrictedPermission(state,a,'procurement.manage'),'Unrestricted procurement permission required',403); await readFence(c.env.DB, a, revision); return c.json(await runOrderChases(runtimeBindings(c.env))); });
@@ -184,6 +200,18 @@ api.get('/api/purse/accounting', async (c) => { const a = await actor(c.req.raw,
 api.get('/api/purse/audit', async c => { const a = await actor(c.req.raw, c.env), { state, revision } = await load(c.env.DB); const events = auditLog(state, a, c.req.query()); await readFence(c.env.DB, a, revision); return c.json({ events }); });
 api.get('/api/purse/audit.csv', async c => { const a = await actor(c.req.raw, c.env), { state, revision } = await load(c.env.DB); const response = auditCsv(auditLog(state, a, c.req.query(),'audit.export')); await readFence(c.env.DB, a, revision); return response; });
 
-api.get('/api/purse/performance-report', async c => { const a = await actor(c.req.raw, c.env), { state, revision } = await load(c.env.DB); requirePermission(state,a,'performance.read'); const data = visible(state, a).data; const result = { ...performanceMetrics(data), savings: savingsReport(data) }; await readFence(c.env.DB, a, revision); return c.json(result); });
+api.get('/api/purse/performance-report', async c => {
+    const a = await actor(c.req.raw, c.env), { state, revision } = await load(c.env.DB);
+    requirePermission(state, a, 'performance.read');
+    const data = visible(state, a).data;
+    data.invoice = data.invoice.flatMap((invoice: Data) => {
+        if (!invoice.nonPo) return [invoice];
+        if (!allowed(state, a, 'performance.read', invoice)) return [];
+        return [{ ...invoice, cashApprovedAt: state.get('payable:' + invoice.id)?.value.approvedAt ?? null }];
+    });
+    const result = { ...performanceMetrics(data), savings: savingsReport(data) };
+    await readFence(c.env.DB, a, revision);
+    return c.json(result);
+});
 
 api.post('/api/purse/receipt-prompts', async c => { const a=await actor(c.req.raw,c.env), {state,revision}=await load(c.env.DB); requireThat(unrestrictedPermission(state,a,'procurement.manage'),'Unrestricted procurement permission required',403); await readFence(c.env.DB,a,revision); return c.json(await runReceiptPrompts(runtimeBindings(c.env))); });

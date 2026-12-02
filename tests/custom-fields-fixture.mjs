@@ -3,10 +3,11 @@ import {PDFDocument,StandardFonts} from 'pdf-lib';
 export const fieldMail=n=>'synthetic-purse-'+n+String.fromCharCode(64)+'example.test';
 export async function customFieldsFixture(h) {
  const cmd=h.command;
- await cmd('business',{name:'synthetic-purse-6200',currencies:['USD','CAD'],locations:['Austin','Denver'],costCentres:['Operations'],projects:['General']});
+ await cmd('business',{name:'synthetic-purse-6200',currencies:['USD','CAD'],locations:['Austin','Denver'],costCentres:['Operations','Research'],projects:['General']});
  const requester=await h.member(fieldMail(6201),['requester']),approver=await h.member(fieldMail(6202),['approver']),buyer=await h.member(fieldMail(6203),['buyer']),finance=await h.member(fieldMail(6204),['finance-viewer']);
  await cmd('member',{email:fieldMail(6204),name:'Native report reader',active:true,grants:[{role:'finance-viewer',scope:{locations:['Austin']}}]});
  const supplier=await cmd('supplier',{name:'synthetic-purse-6205',status:'preferred',reason:'Reviewed native supplier'});
+ const catalogue=await cmd('catalogue',{description:'synthetic-purse-6212',supplier:supplier.id,currency:'USD',unitMinor:5000,category:'goods',project:'General',approved:true});
  for(const currency of ['USD','CAD'])await cmd('policy',{name:'synthetic-purse-6206-'+currency,currency,category:'*',project:'*',approver:fieldMail(6202),limitMinor:1000000,budgetMinor:10000000});
  const config={name:'Native event purchase',purchaseType:'goods',consent:true,headerFields:[{id:'event',label:'Event',type:'text',required:true},{id:'attendees',label:'Attendees',type:'number',required:true},{id:'event_date',label:'Event date',type:'date',required:true},{id:'funded',label:'Grant funded',type:'boolean',required:true}],lineFields:[{id:'grant',label:'Grant',type:'choice',options:['synthetic-purse-6207','synthetic-purse-6208','synthetic-purse-6209'],inactiveOptions:['synthetic-purse-6209'],required:true}],defaults:{category:'goods',project:'General',location:'Austin',costCentre:'Operations',currency:'USD'}};
  const form=await cmd('intake-form',config);
@@ -22,5 +23,5 @@ export async function customFieldsFixture(h) {
  async function source(order,reference) {const document=await invoiceDocument(order,reference),source=await cmd('invoice-source',{order:order.id,document},buyer),reading=await cmd('invoice-extract',{source:source.id},buyer);assert.equal(reading.status,'review',reading.reason);return {document,source,reading};}
  async function bill(order,reference) {const proof=await source(order,reference),confirm={id:proof.reading.id,version:1,reviewed:true,reason:'Compared exact private original and source lines',lines:[{id:proof.reading.lines[0].id,orderLine:order.lines[0].id}]};const done=await cmd('invoice-reading-confirm',confirm,buyer);return {...proof,confirm,invoice:(await h.state()).data.invoice.find(row=>row.id===done.invoice)};}
  const report=async(filters={},cookie=finance)=>{const result=await h.send('/api/purse/spend-report?'+new URLSearchParams(filters),undefined,cookie);assert.equal(result.status,200,JSON.stringify(result.value));return result.value;};
- return {h,cmd,requester,approver,buyer,finance,supplier,config,form,draft,approve,issue,receive,source,bill,invoiceDocument,report};
+ return {h,cmd,requester,approver,buyer,finance,supplier,catalogue,config,form,draft,approve,issue,receive,source,bill,invoiceDocument,report};
 }

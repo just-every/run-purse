@@ -8,6 +8,7 @@ import {harness} from './purse-harness.mjs';
 import {reauthenticateErasure} from './erasure-flow.mjs';
 import {savedReportFixture,reportMail} from './saved-report-fixture.mjs';
 import {assertDownloads,assertNativeReport} from './saved-report-proof.mjs';
+import brand from '../src/branding.json' with { type: 'json' };
 
 test('Saved report views recompute scoped allocation rows, literal CSV and parsed XLSX with independent currency totals',async t=>{
  const f=await savedReportFixture();t.after(()=>f.close());const {h}=f;
@@ -44,6 +45,7 @@ test('Saved definitions never restore authority and refuse revoked scope, foreig
  const auditor=await h.member(reportMail(4126),['auditor']);assert.equal((await f.save({},'synthetic-purse-4127',auditor)).status,403);assert.equal((await h.send('/api/purse/saved-reports',undefined,auditor)).value.maySave,false);
  const broad=(await f.save({groupBy:'department'})).value,scoped=(await f.save({department:'Operations'})).value;
  const path=id=>'/api/purse/saved-reports/'+id;
+ assert.equal((await h.send(path(broad.id)+'/schedule',{version:broad.version,scheduleVersion:0,cadence:'weekly'},f.finance)).status,200);
  await cmd('member',{email:reportMail(4101),name:'Changed current scope',active:true,grants:[{role:'finance-viewer',scope:{departments:['Research']}}]});
  for(const format of ['view','csv','xlsx'])assert.equal((await h.send(path(scoped.id)+'/'+format,undefined,f.finance)).status,403);
  const narrowed=await h.send(path(broad.id)+'/view',undefined,f.finance);assert.equal(narrowed.status,200);assert.deepEqual(narrowed.value.report.rows.map(row=>[row.request,row.amountMinor]),[[f.hidden.id,7000]]);assert.deepEqual((await h.send('/api/purse/saved-reports',undefined,f.finance)).value.definitions.map(row=>row.id),[broad.id]);
@@ -52,6 +54,7 @@ test('Saved definitions never restore authority and refuse revoked scope, foreig
  const archive=join(h.dir,'synthetic-purse-4122.rer'),service=await createPortability({db:h.db,buckets:{ORIGINALS:h.originals},policy:portability});await exportArchive(service,archive,[]);
  const restored=await harness();t.after(()=>restored.close());const target=await createPortability({db:restored.db,buckets:{ORIGINALS:restored.originals},policy:portability});await importArchive(target,archive,[]);
  assert.equal((await restored.db.prepare("SELECT count(*) n FROM p_records WHERE kind='savedReport'").first()).n,2);
+ assert.equal((await restored.db.prepare("SELECT count(*) n FROM p_saved_report_schedules").first()).n,0);
  assert.equal((await restored.send(path(broad.id)+'/view',undefined,f.finance)).status,401,'Old native session never travels with definitions');
  const replacement=await restored.member(reportMail(4101),['receiver']);for(const format of ['view','csv','xlsx'])assert.equal((await restored.send(path(broad.id)+'/'+format,undefined,replacement)).status,403);
  // A new current grant cannot adopt a different native person's private definition.
@@ -61,4 +64,128 @@ test('Saved definitions never restore authority and refuse revoked scope, foreig
  const erased=await h.send('/api/purse/erasure/execute',{...p.subject,revision:p.revision,review:p.review,fingerprint:p.fingerprint,consent:true},h.owner);assert.equal(erased.status,200,JSON.stringify(erased.value));
  assert.equal((await h.send(path(broad.id)+'/view',undefined,f.finance)).status,401);
  const definitions=(await h.db.prepare("SELECT value FROM p_records WHERE kind='savedReport'").all()).results;assert.ok(!JSON.stringify(definitions).includes(reportMail(4101)));assert.ok(definitions.every(row=>JSON.parse(row.value).actor.startsWith('erased-')));
+ assert.equal((await h.db.prepare("SELECT count(*) n FROM p_saved_report_schedules").first()).n,0,'Erasure removes the local schedule');
+});
+
+test('Scheduled saved reports mail the current scoped CSV once per due slot and suppress revoked access',async t=>{
+ const f=await savedReportFixture({worker:'tests/accrual-worker.ts',clock:'2026-11-27T16:00:00Z'});t.after(()=>f.close());
+ const {h,finance}=f;
+ const weekly=(await f.save({department:'Operations',groupBy:'glAccount'},'Weekly operations')).value;
+ const monthly=(await f.save({groupBy:'department'},'Monthly spend')).value;
+ const removed=(await f.save({},'Removed view')).value, disabled=(await f.save({},'Disabled view')).value;
+ const path=view=>'/api/purse/saved-reports/'+view.id;
+ const input=(view,cadence,scheduleVersion=0)=>({version:view.version,scheduleVersion,cadence});
+ const schedule=(view,cadence,scheduleVersion=0)=>h.send(path(view)+'/schedule',input(view,cadence,scheduleVersion),finance);
+ const mail=()=>h.messages.filter(message=>message.subject===`Your ${brand.name} spend report`);
+ const tick=async time=>{
+  const response=await h.mf.dispatchFetch(h.origin+'/cdn-cgi/local/scheduled?time='+Date.parse(time));
+  assert.equal(response.status,200,await response.text());
+ };
+ const csv=async view=>{
+  const response=await h.mf.dispatchFetch(h.origin+path(view)+'/csv',{headers:{cookie:finance}});
+  assert.equal(response.status,200);
+  return Buffer.from(await response.arrayBuffer());
+ };
+ const assertAttachment=(message,expected)=>{
+  assert.deepEqual(message.to,[reportMail(4101)]);
+  assert.equal(message.attachments.length,1);
+  const [attachment]=message.attachments;
+  assert.equal(attachment.filename,'purse-report.csv');
+  assert.equal(attachment.content_type,'text/csv');
+  assert.deepEqual(Buffer.from(attachment.content,'base64'),expected);
+ };
+ const weeklyInput=input(weekly,'weekly');
+ assert.equal((await h.send(path(weekly)+'/schedule',weeklyInput)).status,401);
+ assert.equal((await h.send(path(weekly)+'/schedule',weeklyInput,h.owner)).status,403);
+ const crossOrigin=await h.mf.dispatchFetch(h.origin+path(weekly)+'/schedule',{method:'POST',headers:{cookie:finance,origin:'https://example.invalid','content-type':'application/json'},body:JSON.stringify(weeklyInput)});
+ assert.equal(crossOrigin.status,403);
+ assert.equal((await h.send(path(weekly)+'/schedule',{...weeklyInput,to:reportMail(4102)},finance)).status,400);
+ assert.equal((await schedule(weekly,'daily')).status,400);
+ const weeklySchedule=await schedule(weekly,'weekly');
+ assert.equal(weeklySchedule.status,200);
+ assert.deepEqual(weeklySchedule.value,{cadence:'weekly',version:1,nextAt:'2026-11-30T09:00:00.000Z'});
+ assert.equal((await schedule(weekly,'off')).status,409);
+ const monthlySchedule=await schedule(monthly,'monthly');
+ assert.equal(monthlySchedule.status,200);
+ assert.equal(monthlySchedule.value.nextAt,'2026-12-01T09:00:00.000Z');
+ assert.equal((await schedule(removed,'weekly')).status,200);
+ assert.equal((await h.send('/api/purse/saved-reports',{id:removed.id,version:removed.version,remove:true},finance)).status,200);
+ assert.equal((await schedule(disabled,'weekly')).status,200);
+ assert.deepEqual((await schedule(disabled,'off',1)).value,{cadence:'off',version:2,nextAt:null});
+
+ const before=await csv(weekly);
+ await f.submit({...f.draft,title:'Purchased after scheduling — café'});
+ const expectedWeekly=await csv(weekly);
+ assert.notDeepEqual(expectedWeekly,before);
+ assert.match(expectedWeekly.toString(),/Purchased after scheduling — café/);
+ assert.ok(!expectedWeekly.includes(f.hidden.id));
+ await tick('2026-11-30T08:00:00Z');assert.equal(mail().length,0);
+ await Promise.all([tick('2026-11-30T09:00:00Z'),tick('2026-11-30T09:00:00Z')]);
+ await tick('2026-11-30T10:00:00Z');assert.equal(mail().length,1);
+ assertAttachment(mail()[0],expectedWeekly);
+ assert.equal((await h.send(path(weekly)+'/view',undefined,finance)).value.schedule.nextAt,'2026-12-07T09:00:00.000Z');
+
+ await f.cmd('member',{email:reportMail(4101),name:'Narrower report scope',active:true,grants:[{role:'finance-viewer',scope:{departments:['Research']}}]});
+ const expectedMonthly=await csv(monthly);
+ assert.ok(expectedMonthly.includes(f.hidden.id));assert.ok(!expectedMonthly.includes(f.request.id));
+ await tick('2026-12-01T09:00:00Z');assert.equal(mail().length,2);
+ assertAttachment(mail()[1],expectedMonthly);
+ assert.equal((await h.send(path(monthly)+'/view',undefined,finance)).value.schedule.nextAt,'2027-01-01T09:00:00.000Z');
+ assert.equal((await h.send(path(weekly)+'/view',undefined,finance)).status,403);
+ await tick('2026-12-07T09:00:00Z');assert.equal(mail().length,2,'An unavailable filter suppresses its entire delivery');
+ await tick('2027-01-01T09:00:00Z');assert.equal(mail().length,3);
+ assertAttachment(mail()[2],expectedMonthly);
+
+ await f.cmd('member',{email:reportMail(4101),name:'Revoked report access',active:true,roles:['receiver']});
+ assert.equal((await h.send(path(monthly)+'/csv',undefined,finance)).status,403);
+ await tick('2027-02-01T09:00:00Z');assert.equal(mail().length,3,'Revoked report permission suppresses delivery');
+});
+
+test('Saved report scheduling checks mail configuration and sends a CSV through SendGrid', async t => {
+ const messages = [];
+ const f = await savedReportFixture({
+  worker: 'tests/accrual-worker.ts',
+  clock: '2026-11-27T16:00:00Z',
+  mailRequest: async request => {
+   if (request.url !== 'https://api.sendgrid.com/v3/mail/send') return;
+   messages.push(await request.json());
+   return new Response(null, { status: 202 });
+  },
+ });
+ t.after(() => f.close());
+ const { h, finance } = f;
+ const { value: definition } = await f.save({ groupBy: 'entity' }, '<Research & Operations>');
+ const path = '/api/purse/saved-reports/' + definition.id;
+ const view = async () => (await h.send(path + '/view', undefined, finance)).value;
+ const schedule = () => h.send(path + '/schedule', { version: definition.version, scheduleVersion: 0, cadence: 'weekly' }, finance);
+ await h.configureMail({ MAIL_PROVIDER: 'cloudflare', MAIL_ACCOUNT_ID: '' });
+ assert.equal((await view()).mailAvailable, false);
+ assert.equal((await schedule()).status, 409);
+ await h.configureMail({ MAIL_PROVIDER: 'development' });
+ assert.equal((await view()).mailSuppressed, true);
+ await h.configureMail({ MAIL_PROVIDER: 'sendgrid', MAIL_API_KEY: '' });
+ assert.equal((await view()).mailAvailable, false);
+ assert.equal((await schedule()).status, 409);
+ await h.configureMail({ MAIL_API_KEY: 'synthetic-sendgrid-test' });
+ assert.equal((await view()).mailAvailable, true);
+ assert.equal((await view()).mailSuppressed, false);
+ const result = await schedule();
+ assert.equal(result.status, 200);
+ const csv = await h.mf.dispatchFetch(h.origin + path + '/csv', { headers: { cookie: finance } });
+ assert.equal(csv.status, 200);
+ const due = Date.parse(result.value.nextAt);
+ for (const time of [due, due + 3_600_000]) {
+  const response = await h.mf.dispatchFetch(h.origin + '/cdn-cgi/local/scheduled?time=' + time);
+  assert.equal(response.status, 200, await response.text());
+ }
+ assert.equal(messages.length, 1);
+ const [message] = messages;
+ assert.deepEqual(message.personalizations, [{ to: [{ email: reportMail(4101) }] }]);
+ assert.deepEqual(message.content.map(part => part.type), ['text/plain', 'text/html']);
+ assert.match(message.content[1].value, /&lt;Research &amp; Operations&gt;/);
+ assert.equal(message.attachments.length, 1);
+ const [attachment] = message.attachments;
+ assert.equal(attachment.filename, 'purse-report.csv');
+ assert.equal(attachment.type, 'text/csv');
+ assert.deepEqual(Buffer.from(attachment.content, 'base64'), Buffer.from(await csv.arrayBuffer()));
 });

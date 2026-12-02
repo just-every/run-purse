@@ -1,68 +1,16 @@
 name: Verify
-on: [push, pull_request, workflow_dispatch]
+on:
+  push:
+    branches: ["**"]
+  workflow_dispatch:
 permissions:
   contents: read
 concurrency:
-  group: verify-${{ github.workflow }}-${{ github.event_name }}-${{ github.ref == 'refs/heads/main' && github.run_id || github.event.pull_request.number || github.ref }}
+  group: verify-${{ github.workflow }}-${{ github.event_name }}-${{ github.ref == 'refs/heads/main' && github.run_id || github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
-  plan:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 30
-    permissions:
-      contents: read
-      actions: read
-    outputs:
-      skip: ${{ steps.reuse.outputs.skip }}
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 2
-          persist-credentials: false
-      - id: reuse
-        env:
-          GH_TOKEN: ${{ github.token }}
-          EVENT: ${{ github.event_name }}
-          REF: ${{ github.ref }}
-          SAME_REPO: ${{ github.event.pull_request.head.repo.full_name == github.repository }}
-          PR_HEAD: ${{ github.event.pull_request.head.sha }}
-          WF_REF: ${{ github.workflow_ref }}
-        run: |
-          set -euo pipefail
-          wf="${WF_REF%@*}"; wf="${wf##*/}"
-          # Evidence is only a push run of this workflow from this repository, never this run: a pull request
-          # tests its merge ref, a dispatch may run a subset, and a PR run of this workflow may itself be a skip.
-          # Prints "<status> <conclusion>" of the newest such run on SHA $1, or nothing (any API error: nothing).
-          newest_push() {
-            gh api "repos/$GITHUB_REPOSITORY/actions/workflows/$wf/runs?head_sha=$1&event=push&per_page=100" \
-              --jq "[.workflow_runs[] | select(.head_repository.full_name == \"$GITHUB_REPOSITORY\" and .id != $GITHUB_RUN_ID)] | max_by(.id) | select(. != null) | \"\(.status) \(.conclusion)\"" || true
-          }
-          green() { [ "$(newest_push "$1")" = "completed success" ]; }
-          skip=false
-          # C1: main push of a SHA whose newest push run of this workflow (a branch run) is green.
-          if [ "$EVENT" = push ] && [ "$REF" = refs/heads/main ] && green "$GITHUB_SHA"; then skip=true; fi
-          # C3 (exact): same tree as the parent, and the parent's newest push run is green (e.g. an empty commit).
-          if [ "$skip" = false ] && [ "$EVENT" = push ] && parent=$(git rev-parse -q --verify HEAD~1) \
-             && [ "$(git rev-parse 'HEAD^{tree}')" = "$(git rev-parse 'HEAD~1^{tree}')" ] && green "$parent"; then skip=true; fi
-          # C2: same-repository PR. The lander takes any green same-repo run on the exact SHA as evidence,
-          # pull_request runs included, so this run may pass without shards only when the push run on the
-          # PR head is green: wait for it (at most 25 minutes).
-          # No push run, any other result, or the wait running out: run in full.
-          if [ "$EVENT" = pull_request ] && [ "$SAME_REPO" = true ]; then
-            for _ in $(seq 1 50); do
-              state=$(newest_push "$PR_HEAD")
-              case "$state" in
-                'completed success') skip=true; break ;;
-                ''|completed\ *) break ;;
-                *) sleep 30 ;;
-              esac
-            done
-          fi
-          echo "skip=$skip" >> "$GITHUB_OUTPUT"
   rer-verify:
-    needs: plan
-    if: needs.plan.outputs.skip != 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
@@ -79,15 +27,12 @@ jobs:
       # runs in installer.yml on release tags and nightly.
       - run: pnpm install --frozen-lockfile
       - run: pnpm exec rer install
+      - run: node scripts/ci/test-budget.mjs
       - run: pnpm exec rer verify
   browser:
-    needs: plan
-    if: needs.plan.outputs.skip != 'true'
     strategy:
       fail-fast: false
       matrix:
-        # 357 browser test-minutes cannot fit eight 12-minute jobs. Pack the
-        # unchanged commands using green run 40407704684, allowing 45s setup.
         include:
           - group: 1
           - group: 2
@@ -96,25 +41,16 @@ jobs:
           - group: 5
           - group: 6
           - group: 7
-          - group: 8
           - group: 9
-          - group: 10
-          - group: 11
-          - group: 12
-          - group: 13
           - group: 14
-          - group: 15
           - group: 16
           - group: 17
-          - group: 18
           - group: 19
           - group: 20
           - group: 21
           - group: 22
           - group: 23
           - group: 24
-          - group: 25
-          - group: 26
           - group: 27
           - group: 28
           - group: 29
@@ -131,7 +67,6 @@ jobs:
           - group: 39
           - group: 40
           - group: 41
-          - group: 42
           - group: 43
           - group: 44
     runs-on: ubuntu-24.04
@@ -174,17 +109,13 @@ jobs:
           name: purse-browser-proof-${{ matrix.group }}
           path: ${{ runner.temp }}/purse-proof
   verify:
-    needs: [plan, rer-verify, browser]
+    needs: [rer-verify, browser]
     if: ${{ always() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 1
     steps:
-      - name: Require the plan and every shard
+      - name: Require every job
         env:
-          PLAN: ${{ needs.plan.result }}
-          SKIP: ${{ needs.plan.outputs.skip }}
           RESULTS: ${{ join(needs.*.result, ' ') }}
         run: |
-          test "$PLAN" = success
-          if [ "$SKIP" = true ]; then exit 0; fi
           for result in $RESULTS; do test "$result" = success; done

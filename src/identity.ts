@@ -1,5 +1,5 @@
 import type { EditionIdentity } from './base/identity'
-import branding from './branding.json'
+import branding, { themePath } from './branding'
 
 export const identity: EditionIdentity = {
   product: 'Purse',
@@ -9,7 +9,7 @@ export const identity: EditionIdentity = {
   signInPath: '/signin',
   runSite: 'https://run-purse.com',
   installedHome: 'lobby',
-  theme: '/rer-theme.css',
+  theme: themePath,
   mark: '/brand/mark.svg',
   band: '/brand/band.svg',
   fonts: '/fonts/fonts.css',

@@ -30,6 +30,7 @@ export function lateOrderResolution(s: State,a: Actor,op: string,b: Data): Data 
     rejectProtectedInput(b);
     const order=get(s,'order',text(b.order,'PO',200)),request=get(s,'request',order.request);
     requirePermission(s,a,'procurement.manage',order);requirePermission(s,a,'procurement.manage',request);
+    requireThat(!order.sourceRequests, 'Combined orders require a multi-source late-order review', 409);
     requireThat(order.status === 'issued' && !order.imported && !order.amendedBy && order.issuedAt && order.revision === b.revision
         && request.revision === order.revision && request.status === 'approved','Use the current issued native approved PO',409);
     const controls=requireAgentPolicies(s,'AGENT-003',purchaseTypes(order));

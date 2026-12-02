@@ -1,9 +1,52 @@
 import { Form, Field, Table, Details, amountText, money, options, type D } from './shared';
 type Props={data:D;actor:D;mutate:(op:string,input:D)=>Promise<any>};
 export function PoGeneration({data,mutate}:Props) {
-    const queue=data.poGenerationQueue??[];
-    return <section aria-label="Procure"><h3>Procure</h3><p>Approved purchases awaiting internal PO generation or buyer review. Sending uses an explicit buyer action or a current owner standing rule for one supplier and purchase type.</p>
-        <Table heads={['Request','Amount','Generation','Action']} figures={['Amount']}>{queue.map((row:D)=><tr key={row.id}><td>{row.title} · revision {row.revision}</td><td>{money(row.totalMinor,row.currency)}</td><td>{row.status} · {row.reason}</td><td>{row.order ? <a href={'/app?receipt='+encodeURIComponent(row.order)}>Open purchase order</a> : row.entity ? <a href={'/app?tab=Requests&request='+encodeURIComponent(row.request)}>Review request</a> : row.mayConvert && <Form label={'Review and issue '+row.title} initial={{id:row.request,revision:row.revision}} onSubmit={b=>mutate('po-generation-review',b)}><p>Issue this approved revision internally after the current purchasing checks. Send separately in Orders.</p></Form>}</td></tr>)}</Table>
+    const queue: D[] = data.poGenerationQueue ?? [];
+    const groups = new Map<string, D[]>();
+    for (const row of queue.filter(row => row.selectable?.length)) {
+        const group = groups.get(row.combineKey) ?? [];
+        groups.set(row.combineKey, [...group, row]);
+    }
+    return <section aria-label="Procure">
+        <h3>Procure</h3>
+        <p>Approved purchases awaiting internal PO generation or buyer review. Supplier sending uses a separate buyer action or an owner’s standing rule.</p>
+        {[...groups].filter(([, rows]) => rows.length >= 2).map(([key, rows]) => {
+            const first = rows[0];
+            const supplier = data.supplier?.find((supplier: D) => supplier.id === first.supplier);
+            const entity = data.entity?.find((entity: D) => entity.id === first.entity);
+            const fieldName = (row: D, line: D) => JSON.stringify([row.request, line.id]);
+            return <Details key={key} label={`Combine approved lines · ${supplier?.name ?? 'Supplier'} · ${entity?.legalName ?? data.business?.[0]?.name} · ${first.currency} · ${first.terms}`}>
+                <Form label="Issue combined purchase order" onSubmit={async input => {
+                    const selections = rows.map(row => ({
+                        request: row.request, revision: row.revision,
+                        lines: row.selectable.filter((line: D) => input[fieldName(row, line)] === 'on').map((line: D) => line.id),
+                    })).filter(row => row.lines.length);
+                    if (selections.length < 2) throw new Error('Select lines from at least two requests.');
+                    await mutate('po-generation-combine', { selections });
+                }}>
+                    {rows.map(row => <fieldset key={row.id} className="field field-wide">
+                        <legend>{row.title} · revision {row.revision}</legend>
+                        {row.selectable.map((line: D) => <label key={line.id}>
+                            <input type="checkbox" name={fieldName(row, line)}/> {line.description} × {line.quantity} · {money(line.totalMinor,row.currency)}
+                        </label>)}
+                    </fieldset>)}
+                </Form>
+            </Details>;
+        })}
+        <Table heads={['Request','Amount','Generation','Action']} figures={['Amount']}>{queue.map(row =>
+            <tr key={row.id}>
+                <td>{row.title} · revision {row.revision}</td>
+                <td>{money(row.totalMinor,row.currency)}</td>
+                <td>{row.status} · {row.reason}{row.order && row.available > 0 && <p>{row.available} unallocated line(s)</p>}</td>
+                <td>
+                    {row.order && <a href={'/app?receipt='+encodeURIComponent(row.order)}>Open purchase order</a>}
+                    {row.entity && row.available > 0
+                        ? <a href={'/app?tab=Requests&request='+encodeURIComponent(row.request)}>Review request</a>
+                        : row.mayConvert && row.available > 0 && <Form label={row.order ? 'Issue remaining lines for '+row.title : 'Review and issue '+row.title} initial={{id:row.request,revision:row.revision}} onSubmit={b=>mutate('po-generation-review',b)}>
+                            <p>Issue the available approved lines internally.</p>
+                        </Form>}
+                </td>
+            </tr>)}</Table>
     </section>;
 }
 function PolicyForm({policy,data,mutate}:{policy?:D;data:D;mutate:Props['mutate']}) {

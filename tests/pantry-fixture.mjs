@@ -18,14 +18,18 @@ export async function pantryFixture() {
  const requester=await h.member('synthetic-purse-840@example.test',['requester']),approver=await h.member('synthetic-purse-841@example.test',['approver']);
  const supplier=await cmd('supplier',{name:'Canyon Safety Equipment',status:'preferred',reason:'Reviewed field supplier'});
  await cmd('policy',{name:'Field safety',currency:'USD',category:'Safety',project:'Safety',approver:'synthetic-purse-841@example.test',limitMinor:100000,budgetMinor:1000000});
- const r=await cmd('request',{title:'Field harness replenishment',supplier:supplier.id,currency:'USD',needDate:'2026-12-01',location:'Denver',costCentre:'Operations',terms:'Net 30',lines:[{description:'Fall-arrest harness',quantity:'2',unitMinor:12500,category:'Safety',project:'Safety'}]},requester);
- await cmd('submit',{id:r.id,revision:1},requester);await cmd('decision',{id:r.id,revision:1,decision:'approved',reason:'Reviewed field requirement'},approver);
- const order=await cmd('convert',{id:r.id,revision:1});await cmd('issue',{id:order.id,revision:1,reason:'Issued in existing channel'});
- await cmd('receipt',{order:order.id,line:order.lines[0].id,quantity:'2',event:'receive',reason:'Denver stores receiving'});
- const invoice=await cmd('invoice',{order:order.id,reference:'FIELD-840',source:'Supplier invoice',allocations:[{line:order.lines[0].id,quantity:'2',amountMinor:25000}]});
- const terms=await cmd('payable-terms',{invoice:invoice.id,version:0,invoiceDate:'2026-10-23',term:'2/10 Net 30',reason:'Confirmed supplier terms'});
- const payable=await cmd('approve-payable',{invoice:invoice.id,version:terms.version,reason:'Reviewed for cash planning'});
+ const approveBill=async (reference,invoiceDate='2026-10-23',unitMinor=12500)=>{
+  const r=await cmd('request',{title:'Field harness replenishment',supplier:supplier.id,currency:'USD',needDate:'2026-12-01',location:'Denver',costCentre:'Operations',terms:'Net 30',lines:[{description:'Fall-arrest harness',quantity:'2',unitMinor,category:'Safety',project:'Safety'}]},requester);
+  await cmd('submit',{id:r.id,revision:1},requester);await cmd('decision',{id:r.id,revision:1,decision:'approved',reason:'Reviewed field requirement'},approver);
+  const order=await cmd('convert',{id:r.id,revision:1});await cmd('issue',{id:order.id,revision:1,reason:'Issued in existing channel'});
+  await cmd('receipt',{order:order.id,line:order.lines[0].id,quantity:'2',event:'receive',reason:'Denver stores receiving'});
+  const invoice=await cmd('invoice',{order:order.id,reference,source:'Supplier invoice',allocations:[{line:order.lines[0].id,quantity:'2',amountMinor:unitMinor*2}]});
+  const terms=await cmd('payable-terms',{invoice:invoice.id,version:0,invoiceDate,term:'2/10 Net 30',reason:'Confirmed supplier terms'});
+  const payable=await cmd('approve-payable',{invoice:invoice.id,version:terms.version,reason:'Reviewed for cash planning'});
+  return {order,invoice,payable,input:{invoice:invoice.id,payableVersion:payable.version,accountId:ready.accountId}};
+ };
+ const bill=await approveBill('FIELD-840');
  const call=async(path,body,cookie=h.owner,status=200)=>{const r=await h.send('/api/purse/pantry'+path,body,cookie);assert.equal(r.status,status,JSON.stringify(r.value));return r.value;};
- return {h,ready,command,requester,approver,supplier,order,invoice,payable,call,input:{invoice:invoice.id,payableVersion:payable.version,accountId:ready.accountId},async close(){await h.close();child.send({action:'close'});await new Promise(resolve=>child.once('exit',resolve));}};
+ return {h,ready,command,requester,approver,supplier,...bill,call,approveBill,async close(){await h.close();child.send({action:'close'});await new Promise(resolve=>child.once('exit',resolve));}};
  } catch(error){await h.close();if(child.connected){child.send({action:'close'});await new Promise(resolve=>child.once('exit',resolve));}throw error;}
 }

@@ -8,6 +8,7 @@ import { validatePurchasingArchive } from '../scripts/installer/restore-validati
 import { harness } from './purse-harness.mjs';
 import { reauthenticateErasure } from './erasure-flow.mjs';
 import { approvalEmailFixture, email, preference, rows, refuseUnchanged } from './approval-email-fixture.mjs';
+import brand from '../src/branding.json' with { type: 'json' };
 const decision = verb => ({decision:verb,confirm:true,reason:'synthetic-purse-6840 exact source review'});
 
 test('Native email approval confirms all decisions through current sessions and the ordinary audited budget command exactly once', async t => {
@@ -64,7 +65,7 @@ test('Native email approval confirms all decisions through current sessions and 
     const chain = await f.create(), first = await f.link(chain);
     assert.equal((await h.send(first.path,decision('approved'),f.approver)).value.status,'pending');
     const notice = (await h.send('/api/purse/notifications',undefined,f.other)).value.items.find(n=>n.record===chain.id&&n.actionable);
-    const message = h.messages.findLast(m=>m.subject==='Your Purse notification'&&m.to.includes(email(6803)));
+    const message = h.messages.findLast(m=>m.subject===`Your ${brand.name} notification`&&m.to.includes(email(6803)));
     const url = new URL(message.text.match(/http:\/\/\S+approvalEmail=\S+/)[0]);
     assert.equal(url.searchParams.get('approvalEmail'),notice.id);
     const next = '/api/purse/approval-email/'+notice.id+'/'+url.searchParams.get('source');
@@ -105,12 +106,12 @@ test('Email locators refuse stale sources, changed authority and restored or era
     await refuseUnchanged(h,assignedLink.path,decision('approved'),f.other,403);
     const delegation = (await h.state()).data.delegation[0]; await h.command('revoke-delegation',{id:delegation.id},f.approver);
     // A self-request produces no recipient link even when the policy names that approver.
-    const mailCount = h.messages.filter(m=>m.subject==='Your Purse notification').length;
+    const mailCount = h.messages.filter(m=>m.subject===`Your ${brand.name} notification`).length;
     await h.command('member',{email:email(6802),name:'synthetic-purse-6854',roles:['requester','approver'],active:true});
     const self = await f.create({},f.approver);
     await h.command('decision',{id:self.id,revision:1,...decision('approved')},f.approver,403);
     assert.ok(!(await h.send('/api/purse/notifications',undefined,f.approver)).value.items.some(n=>n.record===self.id));
-    assert.equal(h.messages.filter(m=>m.subject==='Your Purse notification').length,mailCount);
+    assert.equal(h.messages.filter(m=>m.subject===`Your ${brand.name} notification`).length,mailCount);
     const completed = await f.create(), completedLink = await f.link(completed);
     assert.equal((await h.send(completedLink.path,decision('approved'),f.approver)).status,200);
     const originalDecision = (await h.state()).data.decision.find(d=>d.request===completed.id);

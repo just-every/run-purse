@@ -1,5 +1,6 @@
+import { sameOrderLineage } from './order-sources';
 import { projectApprovalEdit } from './approval-edit-view';
-import { auditEventAllowed } from './access-audit';
+import { auditEventAllowed, projectAuditSource } from './access-audit';
 import { allowed, requirePermission } from './access';
 import { all, can, date, get, type Actor, type Data, type State } from './types';
 function context(s: State, event: Data, a:Actor,permission:string) {
@@ -14,7 +15,7 @@ function context(s: State, event: Data, a:Actor,permission:string) {
         const policyVisible=decision&&['request','revision','decision','commitment'].flatMap(kind=>all(s,kind)).filter(record=>record.policy===decision.policy).every(record=>allowed(s,a,permission,record));
         if (decision) detail.approval = { decision: decision.id, policy: decision.policy, policyVersion: decision.policyVersion, policySnapshot: policyVisible?decision.policySnapshot ?? null:null, snapshotBasis: !policyVisible?'Whole-policy snapshot outside your audit scope':decision.policySnapshot ? 'Policy retained at decision' : 'Historical policy snapshot unavailable', delegation: decision.delegation, reason: decision.reason };
     }
-    return { ...projectApprovalEdit(s,a,event,permission), evidence: detail };
+    return { ...projectApprovalEdit(s,a,projectAuditSource(s,a,event),permission), evidence: detail };
 }
 export function auditLog(s: State, a: Actor, filters: Data = {}, permission='audit.read') {
     requirePermission(s,a,permission);
@@ -24,10 +25,10 @@ export function auditLog(s: State, a: Actor, filters: Data = {}, permission='aud
     for(const expense of all(s,'travelExpense').filter(expense=>expense.request===subject))subjects.add(expense.id);
     const order = all(s, 'order').find(o => o.id === subject || o.number === subject);
     if (order) {
-        const family = all(s, 'order').filter(record => record.request === order.request);
+        const family = all(s, 'order').filter(record => sameOrderLineage(order, record));
         const orderIds = new Set(family.map(record => record.id));
         for (const record of family) subjects.add(record.id);
-        subjects.add(order.request);
+        for (const source of order.sourceRequests ?? [order]) subjects.add(source.request);
         for (const i of all(s, 'invoice').filter(i => orderIds.has(i.order))) subjects.add(i.id);
         for (const c of all(s, 'orderClosure').filter(c => orderIds.has(c.order))) subjects.add(c.id);
     }

@@ -1,12 +1,13 @@
 import { hasSupplierReviewHold, initializeSupplierMatching, matchingInputs, supplierPublicValue } from './supplier-identity';
 import { duplicateReview, supplierPublicProfile } from './supplier-matching';
+import { requireProposalDuplicatesClear } from './supplier-proposals';
 import { screenSupplier, type ScreeningList } from './screening';
 import { all, audit, can, date, get, put, requireThat, text, uid, type Actor, type Data, type State } from './types';
 
 export async function suppliers(s: State, a: Actor, op: string, b: Data, list?: ScreeningList): Promise<Data | undefined> {
     if (!['supplier', 'screen-supplier', 'review-screening', 'supplier-duplicates', 'supplier-matching-setup'].includes(op)) return;
     can(s, a, 'buyer');
-    if (b.id) requireThat(!hasSupplierReviewHold(s,b.id),'Supplier proposal requires native owner review; activation needs onboarding and verified-bank prerequisites',409);
+    if (b.id) requireThat(!hasSupplierReviewHold(s,b.id),'Supplier pending vendor approval; activation needs onboarding and verified-bank prerequisites',409);
     initializeSupplierMatching(s);
     if (op === 'supplier-matching-setup') return { initialized: true };
     const previousForMatch = b.id ? get(s, 'supplier', b.id) : undefined;
@@ -16,14 +17,18 @@ export async function suppliers(s: State, a: Actor, op: string, b: Data, list?: 
         const supplier = get(s, 'supplier', b.id), screening = supplier.screenings?.at(-1);
         requireThat(screening?.id === b.screening && screening.status === 'pending_review', 'Screening changed or already reviewed; reload', 409);
         requireThat(['clear', 'confirmed'].includes(b.decision), 'Choose clear or confirmed');
+        if (supplier.vendorActivationPending && b.decision === 'clear') requireProposalDuplicatesClear(s, get(s, 'supplierProposal', supplier.id));
         const review = { actor: a.id, at: new Date().toISOString(), decision: b.decision, reason: text(b.reason, 'Compliance review reason') };
         const reviewed = { ...screening, status: b.decision === 'clear' ? 'cleared_by_review' : 'confirmed', review };
-        const result = { ...supplier, status: b.decision === 'clear' ? supplier.requestedStatus : 'blocked', screenings: [...supplier.screenings.slice(0, -1), reviewed] };
+        const result = { ...supplier, status: b.decision === 'clear' ? supplier.requestedStatus : 'blocked', screenings: [...supplier.screenings.slice(0, -1), reviewed],
+            ...(supplier.vendorActivationPending && b.decision === 'clear' ? { vendorActivationPending: false } : {}) };
         put(s, 'supplier', supplier.id, result);
         audit(s, a, op, supplier.id, { screening: screening.id, ...review });
         return supplierPublicValue(result);
     }
     const previous = b.id ? get(s, 'supplier', b.id) : undefined;
+    requireThat(!previous?.vendorActivationPending || op === 'screen-supplier', 'Supplier activation is held for the native owner’s compliance review', 409);
+    if (previous?.vendorActivationPending) requireProposalDuplicatesClear(s, get(s, 'supplierProposal', previous.id));
     requireThat(!previous?.mergedInto, 'Merged supplier history is retained; edit the surviving supplier', 409);
     const input = op === 'screen-supplier' ? previous! : b;
     const id = previous?.id ?? uid(), profile = supplierPublicProfile(input, previous), { name, address, contacts } = profile;
@@ -44,7 +49,8 @@ export async function suppliers(s: State, a: Actor, op: string, b: Data, list?: 
     if (!screenings.length || name !== previous?.name || address !== (previous?.address ?? '') || op === 'screen-supplier') screenings.push(await screenSupplier(name, address, list));
     const latest = screenings.at(-1)!;
     const status = latest.status === 'pending_review' ? 'pending_review' : latest.status === 'confirmed' ? 'blocked' : desired;
-    const result = { ...previous, ...profile, matching, status, requestedStatus: desired, reason, contacts, contractRef: input.contractRef ?? '', renewal: input.renewal ? date(input.renewal) : '', documents: all(s, 'attachment').filter(x => x.record === id).map(x => x.id), duplicateReview: !previous && duplicates.matches.length ? { ...duplicates, actor: a.id, at: new Date().toISOString(), reason: b.duplicateReason } : previous?.duplicateReview ?? null, screenings };
+    const result = { ...previous, ...profile, matching, status, requestedStatus: desired, reason, contacts, contractRef: input.contractRef ?? '', renewal: input.renewal ? date(input.renewal) : '', documents: all(s, 'attachment').filter(x => x.record === id).map(x => x.id), duplicateReview: !previous && duplicates.matches.length ? { ...duplicates, actor: a.id, at: new Date().toISOString(), reason: b.duplicateReason } : previous?.duplicateReview ?? null, screenings,
+        ...(previous?.vendorActivationPending ? { vendorActivationPending: status !== 'active' } : {}) };
     put(s, 'supplier', id, result);
     audit(s, a, op, id, { reason, status, screening: latest.id });
     return supplierPublicValue(get(s, 'supplier', id));

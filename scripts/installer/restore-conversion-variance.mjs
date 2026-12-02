@@ -1,9 +1,30 @@
+import { splitAmounts } from '../../src/purse/split-amounts.mjs';
+import { purchaseChargeParts } from '../../src/purse/po-charge-apportion.mjs';
 import { check, same, lineAmounts, purchasing } from './restore-validation.mjs';
 import { accessObject, accessText, validateBuyerLimit } from './restore-access.mjs';
 
 const face = record => ({ supplier:record.supplier,supplierSnapshot:record.supplierSnapshot,lines:record.lines.map(({sourceLine,...line})=>line),charges:record.charges ?? [...(record.freightMinor ? [{id:'freight',kind:'freight',description:'Freight',amountMinor:record.freightMinor}] : []), ...(record.taxMinor ? [{id:'tax',kind:'tax',description:'Supplied tax',amountMinor:record.taxMinor}] : [])],freightMinor:record.freightMinor,taxMinor:record.taxMinor,otherChargesMinor:record.otherChargesMinor??0,totalMinor:record.totalMinor });
 const legacyFace = record => ({lines:record.lines.map(({sourceLine,...line})=>line),freightMinor:record.freightMinor,taxMinor:record.taxMinor,totalMinor:record.totalMinor});
-const immutableLine = ({quantity,q,unitMinor,totalMinor,unit,partNumber,lineTaxMinor,allocations,supplier,supplierSnapshot,...line}) => ({...line,...(allocations?{allocations:allocations.map(({amountMinor,...share})=>share)}:{})});
+function immutableShare({amountMinor,...share}) {
+    if(share.method==='quantity')delete share.quantityMilli;
+    return share;
+}
+const immutableLine = ({quantity,q,unitMinor,totalMinor,unit,partNumber,lineTaxMinor,allocations,supplier,supplierSnapshot,...line}) => ({...line,...(allocations?{allocations:allocations.map(immutableShare)}:{})});
+function validateConversionSplit(before,after) {
+    const parts=before.allocations;
+    if(parts?.[0]?.method==='quantity'){
+        const shares=parts.map(part=>part.quantityMilli);
+        check(shares.every(q=>Number.isSafeInteger(q)&&q>0)&&shares.reduce((n,q)=>n+q,0)===before.q,'conversion_split_quantities');
+        const expected=before.q===after.q ? shares : splitAmounts(after.q,shares);
+        check(after.allocations.every((part,index)=>part.quantityMilli===expected[index]),'conversion_split_quantities');
+    }
+    if(parts?.[0]?.method==='amount'){
+        const shares=parts.map(part=>part.amountMinor);
+        check(shares.every(amount=>Number.isSafeInteger(amount)&&amount>=0)&&shares.reduce((n,amount)=>n+amount,0)===before.totalMinor,'conversion_split_amounts');
+        const expected=before.totalMinor===after.totalMinor ? shares : splitAmounts(after.totalMinor,shares);
+        check(after.allocations.every((part,index)=>part.amountMinor===expected[index]),'conversion_split_amounts');
+    }
+}
 function percentage(before,after,limit=0) {
     if(after<=before)return true;
     const [coefficient,exponent='0']=String(limit).split('e'),[whole,fraction='']=coefficient.split('.'),power=Number(exponent)-fraction.length;
@@ -23,6 +44,7 @@ function evidence(edit,source,current) {
     check(same(edit.before,snapshot(source))&&same(edit.after,snapshot(current))&&!same(edit.before,edit.after),'conversion_snapshot');
     lineAmounts(edit.before);lineAmounts(edit.after);
     check(edit.before.lines.length===edit.after.lines.length&&edit.before.lines.every((line,index)=>same(immutableLine(line),immutableLine(edit.after.lines[index]))),'conversion_line_identity');
+    edit.before.lines.forEach((line,index)=>validateConversionSplit(line,edit.after.lines[index]));
     check(edit.after.lines.every((line,index)=>(same(line.unit,edit.before.lines[index]?.unit)||accessText(line.unit)&&line.unit.length<=200)&&(same(line.partNumber,edit.before.lines[index]?.partNumber)||accessText(line.partNumber)&&line.partNumber.length<=200)),'conversion_unit_sku');
     validateLimit(edit.limit);
     if(edit.withinLimit!==false)limitProof(edit.limit,edit.before,edit.after);
@@ -92,13 +114,10 @@ export function validateSupplierGroups(order,revision,all) {
     const selected=revision.lines.map((line,index)=>({line,index})).filter(({line})=>(line.supplier??revision.supplier)===order.supplier);
     check(same(order.lines.map(({sourceLine,...line})=>line),selected.map(({line})=>line))&&same(order.supplierSnapshot,selected[0].line.supplierSnapshot??revision.supplierSnapshot),'supplier_group_lines');
     for(const field of ['currency','terms','needDate','poDetails'])check(same(order[field],revision[field]),'supplier_group_terms');
-    const apportion=(amount,weights)=>{const total=weights.reduce((sum,weight)=>sum+BigInt(weight),0n),denominator=total||BigInt(weights.length),parts=weights.map((weight,index)=>{const numerator=BigInt(amount)*(total?BigInt(weight):1n);return {index,value:Number(numerator / denominator),remainder:numerator%denominator};});let left=amount-parts.reduce((sum,part)=>sum+part.value,0);for(const part of [...parts].sort((a,b)=>a.remainder===b.remainder?a.index-b.index:a.remainder>b.remainder?-1:1)){if(!left)break;part.value++;left--;}return parts.map(part=>part.value);};
-    const charges=revision.charges??[...(revision.freightMinor?[{id:'freight',kind:'freight',description:'Freight',amountMinor:revision.freightMinor}]:[]),...(revision.taxMinor?[{id:'tax',kind:'tax',description:'Supplied tax',amountMinor:revision.taxMinor}]:[])];
-    const remainingTax=revision.lines.map(line=>line.lineTaxMinor??0);
-    const expected=charges.map(charge=>{const values=apportion(charge.amountMinor,charge.kind==='tax'?remainingTax:revision.lines.map(line=>line.totalMinor));if(charge.kind==='tax')values.forEach((value,index)=>{remainingTax[index]-=value;});return {...charge,amountMinor:selected.reduce((sum,{index})=>sum+values[index],0)};});
+    const { charges, apportioned } = purchaseChargeParts(revision);
+    const expected = charges.map((charge, at) => ({...charge, amountMinor: selected.reduce((sum, {index}) => sum + apportioned[at][index], 0)}));
     check(same(order.charges,expected),'supplier_group_charges');
-    const lineAmounts=revision.lines.map(line=>line.totalMinor),taxLeft=revision.lines.map(line=>line.lineTaxMinor??0);
-    for(const charge of charges){const values=apportion(charge.amountMinor,charge.kind==='tax'?taxLeft:revision.lines.map(line=>line.totalMinor));values.forEach((value,index)=>{lineAmounts[index]+=value;if(charge.kind==='tax')taxLeft[index]-=value;});}
+    const lineAmounts = revision.lines.map((line, index) => line.totalMinor + apportioned.reduce((sum, parts) => sum + parts[index], 0));
     check(same(group.lineExposure,selected.map(({line,index})=>({line:line.id,baseMinor:line.totalMinor,amountMinor:lineAmounts[index]}))),'supplier_group_budget');
     check(!all('order').some(other=>other.request===order.request&&other.supplierGroup?.key!==group.key),'supplier_group_once');
 }

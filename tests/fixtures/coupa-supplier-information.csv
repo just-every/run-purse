@@ -1,0 +1,16 @@
+SIM ID,Supplier ID,SIM Status,Company Name,Display Name,Supplier Number,Preferred Currency,Created Date and Time,Updated Date and Time,Website
+21041,90122,approved,"Northshore ""Precision"", LLC",Northshore Precision,SUP-00123,USD,2026-08-21T09:42:19-04:00,2026-10-02T15:07:12-04:00,https://northshore.example
+21042,90123,approved,"Équipements Côte d’Azur SAS",Côte d’Azur,SUP-00124,EUR,2026-08-24T14:15:00+02:00,,https://cote-dazur.example
+21043,,pending_approval,"Mori, Sato & Co.",森佐藤商会,,JPY,2026-08-27T10:30:00+09:00,,
+21044,,information_requested,Valle Verde Packaging SpA,Valle Verde,,CLP,2026-09-01T16:00:00-04:00,,
+21045,90126,approved,Ōtākou Lab Services Ltd,,SUP-00128,NZD,2026-09-03T10:18:15+12:00,,https://otakou.example
+21046,,declined,Boreal Calibration Inc.,Boreal Calibration,,CAD,2026-09-04T11:09:21-04:00,2026-09-21T10:02:01-04:00,
+21047,,pending_mapping,Linden Werkzeuge GmbH,Linden,SUP-00130,EUR,2026-09-07T12:00:00+02:00,,
+21048,90130,approved,Aster Process Controls Pty Ltd,Aster Controls,000138,AUD,2026-09-09T08:45:15+10:00,2026-09-10T16:36:00+10:00,https://aster.example
+21049,,draft,Isla Clara Transport SL,,,,2026-09-11T09:00:00+02:00,,
+21050,90135,approved,Småland Industrial Filters AB,Småland Filters,SUP-00135,SEK,2026-09-14T09:21:05+02:00,,https://smaland.example
+21051,90136,approved,Beacon Hygiene Solutions Ltd,,SUP-00136,GBP,2026-09-15T15:12:48+01:00,,
+21052,90137,approved,Lakeside Fasteners & Tooling,Lakeside,SUP-00137,USD,2026-09-17T11:00:16-05:00,,
+21053,,pending_approval,Northshore Precision Distribution Inc.,Northshore Precision,,USD,2026-09-18T10:11:59-04:00,,
+21054,90139,approved,Café Industrial de São Paulo Ltda.,Café Industrial,SUP-00139,BRL,2026-09-23T13:02:02-03:00,,https://cafe-industrial.example
+21048,90130,approved,Aster Process Controls Pty Ltd,Aster Controls,000138,AUD,2026-09-09T08:45:15+10:00,2026-09-10T16:36:00+10:00,https://aster.example

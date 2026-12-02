@@ -26,14 +26,25 @@ export function planErasure(before:State,subject:ErasureSubject,id:string,revisi
  };
  const contains=(value:unknown):boolean=>typeof value==='string'?replace(value)!==value:Array.isArray(value)?value.some(contains):!!value&&typeof value==='object'&&Object.values(value).some(contains);
  const linked=new Set<string>();
- for(const row of before.values())if(!['supplierMatchingKey','invoiceEvidenceKey','erasureReceipt'].includes(row.kind)&&contains(row.value))linked.add(row.id);
+ for(const row of before.values()) {
+  if(['supplierMatchingKey','invoiceEvidenceKey','erasureReceipt'].includes(row.kind))continue;
+  // Reviewer metadata is scrubbed below. It does not identify the supplier or its contact.
+  const value=row.kind==='supplierProposal'?{...row.value,vendorRoute:undefined}:row.value;
+  if(contains(value))linked.add(row.id);
+ }
  // Remove opaque source bytes on the affected purchasing lineage: extraction
  // cannot prove the absence of identity in a PDF, image or provider attachment.
  let changed=true;
  while(changed){changed=false;for(const row of before.values()){
   // A retained PO and its exact purchasing revision share the same private
   // notes. Erasing an approver on the PO must redact both copies together.
-  if(row.kind==='order'&&linked.has(row.id)&&!linked.has(row.value.request)){linked.add(row.value.request);changed=true;}
+  if(row.kind==='order') {
+   const sources = (row.value.sourceRequests ?? [row.value]).map((source: Data) => source.request);
+   if (linked.has(row.id)) for (const source of sources) {
+    if (!linked.has(source)) { linked.add(source); changed=true; }
+   }
+   if (!linked.has(row.id) && sources.some((source: string) => linked.has(source))) { linked.add(row.id); changed=true; }
+  }
 
   if(['depositRule','depositApplication','supplierProposal','supplierProposalReview'].includes(row.kind) && linked.has(row.value.supplier) && !linked.has(row.id)){linked.add(row.id);changed=true;}
   if(row.kind==='supplierTaxReview' && linked.has(row.value.supplier) && !linked.has(row.id)){linked.add(row.id);changed=true;}
@@ -68,10 +79,14 @@ export function planErasure(before:State,subject:ErasureSubject,id:string,revisi
   return value;
  };
  for(const [oldKey,row]of before) {
-  if(['nativeReviewAuthority','nativeTaxAuthority','nativeDepositAuthority','nativeBudgetAuthority'].includes(row.kind))continue;
+  if(['nativeReviewAuthority','nativeTaxAuthority','nativeDepositAuthority','nativeBudgetAuthority','nativeApprovalOperator'].includes(row.kind))continue;
   if(row.kind==='erasureReceipt'&&row.value.actor===subject.operator){const value={...row.value,actor:alias};state.set(oldKey,{...row,value});fields.push({kind:row.kind,id:row.id,path:['actor'],before:erasureDigest(row.value.actor),after:erasureDigest(alias)});continue;}
   if(['supplierMatchingKey','invoiceEvidenceKey','erasureReceipt'].includes(row.kind))continue;
   const affected=linked.has(row.id),value=visit(row.value,'',affected,row.kind==='agentRun'&&row.value.mode==='human-preparation');
+  if(row.kind==='approvalAbsence' && contains(row.value)) {
+   for(const field of Object.keys(value)) if(!['enabled','version','id'].includes(field)) delete value[field];
+   value.enabled=false;
+  }
   if(['notificationMailEvent','notificationPreference','notificationDelivery','notification','shipmentReference','depositRule','depositApplication','supplierProposal','supplierProposalReview','supplierTaxReview','supplierRma','supplierCredit','supplierCreditApplication','crossTeamReview','comment','orderThreadMessage','orderSend','recurringNoticeSend'].includes(row.kind)&&affected)value.erasure=id;
   if(row.kind==='travelExpense'&&affected)Object.assign(value,{erasure:id,originalStatus:'withdrawn',originalSourceVerified:false,sourceBasis:'Original withdrawn by personal-data erasure; normalized financial evidence retained. The original source cannot be reverified.'});
   if(row.kind==='attachment'&&affected)Object.assign(value,eraseFile(value));
@@ -83,7 +98,7 @@ export function planErasure(before:State,subject:ErasureSubject,id:string,revisi
    requireThat(row.value.evidence,'Migrate legacy invoice evidence before erasure',409);
    value.sourceValuesErased=id;
   }
-  const newId=['member','catalogueGrant','scimUser'].includes(row.kind)?replace(row.id):row.id;
+  const newId=['member','catalogueGrant','scimUser','approvalAbsence'].includes(row.kind)?replace(row.id):row.id;
   value.id=newId;
   if(JSON.stringify(value)===JSON.stringify(row.value)&&newId===row.id)continue;
   state.delete(oldKey);state.set(key(row.kind,newId),{...row,id:newId,value});

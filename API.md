@@ -63,7 +63,7 @@ For `prepare`, provide `workflow` (`intake`, `rfq`, `renewal`, `exception`, `neg
 
 `propose-action` takes `{run,action,input}`. It creates a ProposedAction without performing it. `execute-action` takes `{id}` and checks the current run version, all retained input versions, membership, policy, revision and budget before executing that same public command. Human approval, supplier choice and issuance remain explicit distinct actions. No model runner is enabled; a later Models integration must supply genuine model execution and usage attribution. No send or binding-negotiation action is available.
 
-`POST /api/purse/import/preview` takes `{filename,csv,mapping:{columns,decimal,date,statuses}}`. Commit adds the exact returned `fingerprint`. Status/resume/undo take `{id,mappingVersion}`. `POST /api/purse/import/claim` takes the same body and explicitly takes custody of a batch from a completed archive restore; ordinary other-owner batches cannot be claimed. Status includes original bytes and reversal information and is bound to the importing owner, or the current native owner who explicitly claimed a genuinely restored batch. See `IMPORTING.md`.
+`POST /api/purse/import/preview` takes `{filename,csv,mapping:{columns,decimal,date,statuses}}` for mapped historical CSVs, or `{filename,csv,format:"procurify-vendors"}` for the Procurify Vendors export. Commit adds the exact returned `fingerprint` to the preview input. Status/resume/undo take `{id,mappingVersion}`. `POST /api/purse/import/claim` takes the same body and explicitly takes custody of a batch from a completed archive restore; ordinary other-owner batches cannot be claimed. Status includes original bytes and reversal information and is bound to the importing owner, or the current native owner who explicitly claimed a genuinely restored batch. See `IMPORTING.md`.
 
 Downloads: `/api/purse/download/attachment/:id`, `/api/purse/download/order/:id`, `/api/purse/download/agentRun/:id`, and `/api/purse/accounting`. Every download checks the current session and record scope. PO downloads are actual printable HTML documents; attachments are returned as downloads with their original bytes. Accounting CSV is evidence handoff, not posting.
 
@@ -123,6 +123,39 @@ Compliance attachments use the ordinary `attachment` command with `kind:"supplie
 A buyer POSTs `{id: documentId}` to `/api/purse/supplier-document-refresh` to explicitly request a new link. The response includes that buyer's private `refreshUrl` for sharing with the supplier; ordinary state and archives never contain the token. The surviving supplier's current first contact receives family document reminders after a merge; original document/file ownership remains intact. The Suppliers page exposes private uploads, refresh requests, pending reviews and history.
 
 
+## Proposed supplier onboarding (SUPPLIER-001)
+
+Unrestricted buyers and the native owner can create a private link from
+**Suppliers → Supplier onboarding** for a proposed supplier. POST
+`/api/purse/supplier-onboarding-invite` with `{id}` returns the contact for
+manual sharing, the URL and its expiry. A replacement revokes the previous link.
+Issuing a link records an audit event and keeps the supplier pending.
+Issuing a link requires the installation's protected-data key. If a default
+restore excluded an existing matching key, restore the protected supplier data
+archive before issuing links.
+
+The separate signed-out `GET/POST /api/purse/supplier-onboarding/:token` accepts
+one same-origin multipart form with business details, a signed W-9 and an
+insurance certificate up to 1 MB. It expires after seven days. The transaction
+consumes the hashed capability and records both private originals and the
+encrypted TIN together. The signed W-9 record references the separately
+protected TIN. The public door returns no submitted values or prior evidence.
+Refused POSTs for known issued links record the status and proposal only.
+Default archives preserve the business details, review history and exact
+document bytes. They exclude link authority and encrypted TIN data.
+
+The supplier onboarding panel shows submitted details, possible duplicate
+matches and private downloads to unrestricted buyers and the owner. An
+independent reviewer posts `supplier-onboarding-review` with
+`{id,version,basis,insuranceExpiry,reason,confirm:true}` to retain evidence
+review and register the W-9 and required insurance in supplier compliance. The
+review binds the submitted originals and current duplicate matches. Initial
+onboarding evidence must go through this review to enter supplier compliance.
+The proposal still needs vendor approval and verified bank details before
+activation. Tax review and document renewal use their existing native doors.
+Automatic email, bank entry, diversity certificates and activation remain
+outside this flow.
+
 ## Native supplier tax review (SUPPLIER-006)
 
 The current native owner records `supplier-tax-review` on Suppliers after downloading and personally reviewing a private W-9 accepted through the supplier-document door. State exposes owner-only `supplierTax` views containing the exact `basis`, current decision `version` and available evidence descriptors. Submit `{supplier,version,basis,document,documentVersion,attachment,sha256,reviewed:true,eligibility,box,backupWithholding,reason}`. Eligibility is `eligible`, `ineligible` or `unknown`; an eligible decision requires a listed NEC or MISC box, and every other decision requires `box:null`. Backup withholding is `required`, `not-required` or `unknown`. Unknown never implies ineligible or not required. Structured TIN, bank and credential fields are refused; keep protected values in the private original, never the reason.
@@ -166,6 +199,21 @@ Scoped order state supplies `receiverAssignment`, `mayReceive` and `receiptVersi
 
 The hourly scheduler and buyer-only `POST /api/purse/receipt-prompts` process due dates and waiting invoices, claiming each order/receiver/reason/local day once. The installation timezone is set in business Settings and defaults to America/New_York. Mail contains PO number, due date and signed-in link only; `receiptPromptEvent` keeps actual provider results and an honest outcome. Closed/fully received/superseded orders are ineligible. Future tracking, channels, deposits and card payment inherit the obligations named in CONTRACT.md.
 
+## Web barcode receiving (MOBILE-002)
+
+In Orders, the current receiver can scan with a keyboard-wedge scanner or enter
+a UPC-A or GTIN under **Receive by barcode**. Purse matches the code to part
+numbers on outstanding goods lines of that PO. Enter the code as the supplier
+part number on a custom request line or in the catalogue item. Configure scanners
+to expand UPC-E to UPC-A. One match is selected automatically. With multiple
+matches, the receiver chooses a line. The scan itself writes nothing.
+
+`POST /api/purse/command/receipt` accepts an optional `barcode` string with
+`event: "receive"` and the current `receiptVersion`. The chosen line's part
+number must match. Codes have 8, 12, 13 or 14 digits and a valid check digit.
+Equivalent zero-padded forms match, and the receipt and audit entry retain the
+digits as scanned or entered.
+
 ## SOURCE-002 quote reading and confirmation
 
 `quote-extract` takes `{request,revision,attachment}` for a visible editable native draft. It reads original PDF/text/email bytes into a review, with source quotations/page/line and fixed match-confidence scores; missing fields remain blank. It refuses unsupported content explicitly. The requester may act on their own draft; buyers (including the owner) may act on visible drafts. Submitted/approved revisions cannot be changed by quote review.
@@ -179,8 +227,88 @@ For scans, images and any layout, `quote-reading-instructions` takes the same in
 
 All reading commands require the current owner/buyer. `invoice-source` takes `{order,document:{name,mediaType,base64}}` and stages an exact original (up to 1 MB) without an invoice. `invoice-extract` and `invoice-reading-instructions` take `{source:id}`. The latter returns a private descriptor, schema and external-reader template; `invoice-reading-propose` takes that exact descriptor, declared reader and structured fields. Money remains decimal text, missing fields null with zero confidence. Each supplied field has confidence/page/quotation; remit keeps only safe payee/postal value and the original/page link. Raw bank/TIN fields or quotations are refused.
 
-`invoice-reading-edit` takes `{id,version,changes:[{line?,field,value}]}`. `invoice-reading-confirm` takes `{id,version,reviewed:true,reason,lines:[{id,orderLine}],remit?:{bankRouting,bankAccount}}`. It requires complete exact reconciliation and current PO identity and records invoice evidence through INVOICE-003. Bank values are transient. Original/read/event state is buyer-only; originals from both current and earlier invoice doors now require owner/buyer download access. No reading grants approval or verification.
+`invoice-reading-edit` takes `{id,version,changes:[{line?,field,value}]}`. `invoice-reading-confirm` takes `{id,version,reviewed:true,reason,lines:[{id,orderLine}],remit?:{bankRouting,bankAccount}}`. It requires complete exact reconciliation and current PO identity and records invoice evidence through INVOICE-003. Bank values are transient. Original/read/event state is buyer-only; originals from both current and earlier invoice doors now require owner/buyer download access. Source confirmation supplies evidence for the company’s automatic PO invoice matching rule when enabled.
 
+In **Orders → Use-tax review**, AP can flag taxable lines on a confirmed invoice
+with zero supplier tax. `POST /api/purse/command/invoice-use-tax-review` takes
+`{invoice,line,version,accrue,jurisdiction?,reason}` under current scoped
+`invoice.read` and `invoice.review` permissions. Use the invoice's
+`useTaxVersion` or zero for its first review. A flag requires the ship-to
+jurisdiction and the reason for review. Clearing a flag also requires a reason.
+AP determines taxability and jurisdiction. The accounting CSV adds
+`use_tax_accrual`, `use_tax_jurisdiction` and `use_tax_reason` per line.
+Clear lines export false with empty jurisdiction and reason. The review is
+audited and leaves the invoice and amount due to the supplier unchanged.
+
+
+## MATCH-001 automatic PO invoice matching
+
+In Settings, the native owner enables **Automatic PO invoice matching**. The
+`invoice-match-policy` command takes `{version, enabled, priceBps, quantityBps,
+reason}`. The company's initial version is zero and matching starts off.
+Each tolerance is an integer from 0 to 10000 basis points. The owner's state
+returns the current `invoiceMatchPolicy`. Restore preserves the saved policy and
+approval history. A restored policy or one whose author lost native owner
+authority shows as off with `needsRenewal` until a current owner enables it again.
+
+The rule covers confirmed AP inbox originals for ordinary issued native goods
+POs in the main entity with zero freight, tax and other charges. The confirmer
+needs payable approval permission for the invoice's scope. Each reviewed unit
+price is compared with the issued PO line price. The bill's quantity is checked
+against the ordered and received balances after earlier invoice evidence.
+Each billed line needs a positive remaining receipt balance. Unresolved risk
+flags, disputes, and invoices against closed or canceled quantities hold
+approval. Confirmation, receipt additions and increases from receipt
+corrections can advance a match. An approver can use **Recheck automatic match**
+or submit `invoice-match-evaluate` with `{invoice, reading}` after resolving a hold
+or renewing the policy. The reading must be the invoice's current confirmed
+source. Risk review itself records only the review.
+
+The cash view uses the supported payment term from the confirmed original,
+or the issued PO term if the original omits one. Unsupported terms and
+conflicting due dates stay with AP for manual review. Approval
+and its source, policy version and tolerances are recorded once on the payable
+and audit log. The current cash view uses the approved bill's original
+tolerances and drops it on later risk or receipt holds. Policy edits apply to
+future approvals. Cash approval records a planning obligation. Pantry posting
+still requires an exact match and separate confirmation through its native door.
+## Native non-PO bills
+
+In Orders, the native owner can set one approval threshold per currency with
+`non-po-policy` using `{currency,version,threshold,within,above}`. Version zero
+creates the policy. The two mailboxes must belong to active native approvers.
+Amounts at the threshold route to `within`, and greater amounts route to
+`above`. Updates apply to newly confirmed bills.
+
+AP can stage a private original through `invoice-source` using
+`{nonPo:true,supplier,costCentre,location,project,document}`. Capture and read
+permissions must cover the selected business coding. The existing reading
+commands propose and correct the source fields. The confirmation command
+requires `reviewed:true` and one `{id,glAccount,class?}` per source line.
+A confirmed reading must identify the chosen supplier, carry an enabled currency
+and supported payment term, and reconcile all original amounts. A supplied due
+date must agree with that term. Confirmation records the assignment and terms.
+
+The assigned current member sees the pending bill in `data.nonPoApprovalTasks`
+on the native state route. The task exposes the coded bill summary. Original
+downloads still require scoped invoice read access. Use `approve-non-po` with
+`{invoice,version,routeVersion,reason}` after AP clears any risk or dispute hold. The initial route version is 1. The
+assigned member must stay in scope and be independent of the confirmer. Each
+approval creates one weekly cash obligation, retaining the due and discount
+dates. Non-PO bills do not create a PO or record a payment.
+
+The current native owner can use `reassign-non-po` with
+`{invoice,routeVersion,reason}` after changing the policy. The pending bill
+keeps its original threshold band and terms and takes the current policy’s
+approver for that band. Restored assignments stay historical until the owner
+rebinds them to current native identities. Each reassignment is audited.
+
+`GET /api/purse/performance-report` includes in-scope non-PO evidence in
+PO coverage, off-contract and unapproved measures. The private state route
+returns `data.nonPoBlanketSuggestions` with exact original links when the
+owner enables AGENT-008 for all purchase types and the reader can see
+unheld, source-confirmed bills for the same supplier and currency on
+distinct invoice dates.
 
 ## SOURCE-001 supplier RFQs
 
@@ -258,14 +386,12 @@ only a digit-free `protected-input-refused` audit event is committed under the
 current native session and revision fence. Rejected values never enter the
 preparation, proposed-action, draft download or refusal audit.
 
-This boundary does not redact arbitrary source prose or clean historical stored
-context. The native storage/reveal slice below adds recoverable storage and exact masks; installation key rotation and complete default/include archive protection remain SECURITY-001 gaps.
-In particular, current default archives still carry the legacy supplier matching
-root alongside fingerprints. The approved policy in CONTRACT and ACCEPTANCE is
-the target; this bounded guard does not establish archive confidentiality.
+This input guard covers structured agent fields. The owner can run
+`protected-context-cleanup` on historical structured fields. Source prose is
+retained as supplied.
 
 
-## Native protected supplier values (SECURITY-001, partial)
+## Native protected supplier values (SECURITY-001)
 
 `GET /api/purse/supplier-protected/:supplier` returns the current global revision,
 role masks and bank status. Stored bank values say "Recorded, not verified – not active for
@@ -291,21 +417,41 @@ not reauthentication. Stale or concurrent operations return 409. Recognized
 refusals and successful operations retain fixed-vocabulary audit events without
 input digits. Authentication/origin refusals remain at the native perimeter.
 
+For an existing supplier, storing a bank account and routing pair starts a new
+manual review and clears both reviews of the prior pair. Authorized AP users
+can read the current `bankChange` through the same GET. Its `contacts` list
+offers contacts whose recorded details and supplier phone number are still
+the same as when the bank change was stored.
+
+POST `/record-callback` on the supplier path with
+`{revision,change,contact,confirmed:true}`, where `contact` is the selected
+contact object's `index`. This records AP's attestation of a call
+made on a previously known number. POST `/sign-off-bank-change` with
+`{revision,change,confirmed:true}` from a different authorized operator who
+neither entered the bank details nor recorded the callback. Both events are
+audited. Payment scheduling and new Pantry posting for the supplier, including
+merged aliases, stay on hold pending account ownership verification. A default
+archive retains review history and the hold. The review uses the protected
+bank details only when they are present, including after restoring the
+matching encrypted supplement.
+
 `rer setup` provisions managed `PROTECTED_DATA_KEY`; owner deployments supply it
 as a Worker secret. Never put it in arguments, records, R2, archives or logs. An
-absent or mismatched key returns 503 without plaintext fallback. Keep the original
-installation key privately: this slice has no rotation or recovery workflow and
-key loss requires reentry. Default archives exclude the ciphertext table and
-restore returns "Not restored – re-enter". **Legacy matching roots still travel
-in default archives**, and encrypted owner-include archives are unbuilt; do not
-claim complete SECURITY-001 archive confidentiality or clause completion.
+absent or mismatched key returns 503. Use the protected key and archive doors
+below to rotate keys, recover from key loss or restore the encrypted supplement.
+Values omitted from the default archive restore as "Not restored – re-enter".
 
 
 ### Protected supplier web flow
 
 In Suppliers, open an existing supplier and use **Protected tax and bank values**. The current native owner stores TIN/account/routing with a private reason and evidence reference; blank inputs keep the stored fields and account/routing change together. Submitted private inputs clear after each attempt. Storage uses the dedicated protected HTTP door; ordinary supplier saves never receive these values. The panel shows role masks and the recorded/unverified/not-active bank label.
 
-**Request native reauthentication** requests the existing native email challenge. Confirm its link in the same browser, then return to the supplier and reveal one field with a private reason. A request alone or development sign-in grants no reveal proof; local mail remains suppressed. **Hide protected value**, leaving the supplier/workspace, or hiding the document clears the displayed value. Buyers have masks only. These controls preserve current HTTP authorization and revision fences; they do not implement rotation, encrypted owner-include archives, connector-secret lifecycle or complete refusal auditing.
+**Request native reauthentication** requests the existing native email challenge. Confirm its link in the same browser, then return to the supplier and reveal one field with a private reason. A request alone or development sign-in grants no reveal proof; local mail remains suppressed. **Hide protected value**, leaving the supplier/workspace, or hiding the document clears the displayed value. Buyers have masks only.
+
+Authorized staff use **Manual bank change review** on the same panel to
+record the callback and sign off as an independent reviewer. The supplier
+phone number and named contact must already be on file when the owner stores
+the pair.
 
 ## Request again (INTAKE-001 native slice)
 
@@ -354,7 +500,8 @@ ordinary data first; POST `/restore` takes the same private inputs plus `archive
 It validates every supplier and protected field before an atomic restore under
 the destination key. Wrong passphrases change no domain values. Installation
 keys, connector credentials and reveal grants are never included. The default
-archive excludes all protected ciphertext, matching roots and fingerprints.
+archive excludes all protected ciphertext, duplicate-matching roots and
+duplicate-matching fingerprints.
 
 POST `/api/purse/integration-tokens/:id/delete` deletes an active or revoked
 credential and replay authority, preserving purchasing history and audit.
@@ -517,6 +664,25 @@ Changing definitions never rewrites an approved revision. Applying a current
 form discards obsolete or hidden field keys from an unfinished draft. Request-again review
 omits obsolete values and asks for replacements under the current definition.
 
+Header and line field definitions accept up to 50 `defaults` entries each.
+Each entry has `{source,match,value}`. Use `source:"department"` with the
+request's configured `costCentre`, `source:"supplier"` with its supplier ID, or
+`source:"catalogue"` with a catalogue item ID. Publish one rule per source and
+match for each field. The usual field type and active-list validation applies
+to default values.
+
+Guided intake uses the matching catalogue rule first, then the supplier rule,
+then the department rule. For header fields, the first matching catalogue
+item in request order wins. Each line uses its own catalogue item. A supplied
+field value takes precedence, including an empty optional field. Saving an
+unfinished guided draft keeps these explicit edits. Route preview and draft
+creation resolve remaining defaults from the current form. The resulting
+values become ordinary fields on the purchase revision and issued PO.
+Requester state exposes rules for departments in the current main-entity
+request scope, visible purchasing suppliers and currently requestable catalogue
+items. Intake administrators can still manage the configured rules. Native
+archives retain the full published rules and the resolved purchase values.
+
 PO-backed invoice capture copies header values, line values, the exact form
 snapshot and the issued source revision from the PO. Caller-supplied replacement
 custom values are refused. Source confirmation, private original access,
@@ -530,19 +696,39 @@ REPORT-001 returns namespaced custom dimensions from permitted retained purchase
 snapshots, including fields no longer present on the current revision. Its
 filters, choices, grouping and drill-through use current record access, retain
 issued bill values and keep currency totals separate. Ledger-origin lists,
-connection mappings and posting, broader custom-field defaults, materiality,
+connection mappings and posting, additional-entity default configuration, materiality,
 non-PO and allocation fields and incumbent imports remain unqualified under
 CODING-002. This native path makes no provider or payment claim.
 
 Defaults set configured `currency`, `location`, `costCentre`, `project`,
-`category` and optional `allocations:[{costCentre,project,basisPoints}]`.
-Line shares sum to 10,000 basis points. Amounts are calculated from each net
-line total with largest-remainder cent allocation, including current-price
-copies and permitted buyer conversion edits. Every split department/project
-must fit the current complete authority grant; policies must cover every split
-project. Splits do not duplicate the request's existing policy reservation.
-Full CODING-001 accounting/budget distribution and CODING-002 reporting/provider
-mapping retain their separate contract obligations.
+`category` and optional percentage `allocations:[{costCentre,project,basisPoints}]`.
+
+Each request line can set its own `allocations`. Every allocation has
+`costCentre` and `project`, with optional `location` and `glAccount`. Use one
+method for the entire line.
+
+- Percentage (`method:"percentage"` or omitted) takes `basisPoints` totaling
+  10,000. Existing percentage allocations round down and place spare cents on
+  the first share.
+- Amount (`method:"amount"`) takes either decimal currency text in `amount` or
+  integer `amountMinor` on each share. The amounts must sum to the net line total.
+- Quantity (`method:"quantity"`) takes either a positive decimal string with
+  up to three decimal places in `quantity` or integer thousandths in
+  `quantityMilli`. The quantities must sum to the line quantity.
+- Equal (`method:"equal"`) needs only the coding on each share.
+
+Quantity and equal splits calculate amounts half-up and apply the difference
+to the first share. On very small amounts, any cents that would take the
+first share below zero are removed from the following shares in order. A
+mismatched total returns HTTP 400 with the difference and leaves existing
+requests and budget reservations intact. Saved allocations contain exact
+`amountMinor` values. Each dated budget reserves its own share through the
+existing approval policy. Every split coding must fit the current authority
+grant. Copies at current catalog prices, permitted buyer conversion edits and
+reviewed supplier price or quantity changes recalculate the shares. Saved
+amounts keep their proportions where the total changes. If every saved amount
+is zero, the new total is split equally. CODING-001 and CODING-002 retain
+their broader approval, accounting and reporting obligations.
 
 `intake-draft` takes `{id?,version?,fields,proposal?,emailIntake?,emailIntakeVersion?}`.
 It saves arbitrary incomplete answers and lines, up to 100 kB and 100 lines,
@@ -554,12 +740,13 @@ file of up to 1 MB. Both commands return the new version. State lists only the
 current requester's unfinished drafts; current native sessions on another
 device see the same saved values/files. A stale version returns 409.
 
-`intake-route` takes `{id,version}` and validates a clone of those current
+`intake-route` takes `{id,version,formVersion?}` and validates a clone of those current
 fields through the ordinary request validator. It returns the predicted policy
 name/approver and a new-supplier review step where applicable, or the missing
 input preventing prediction. It creates no request, approval or reservation.
-`intake-complete` takes `{id,version,consent:true}` and atomically creates one
-ordinary draft with its uploaded files. Ordinary `submit` remains a separate
+`intake-complete` takes `{id,version,formVersion?,consent:true}` and atomically creates one
+ordinary draft with its uploaded files. Both commands return 409 if a supplied
+`formVersion` differs from the current published version. Ordinary `submit` remains a separate
 explicit action, checks current required questions/fields/files and routing,
 and retains the category definition, answers, splits and file IDs on the exact
 request revision. Copy review and PO conversion preserve category values.
@@ -567,14 +754,31 @@ request revision. Copy review and PO conversion preserve category values.
 An optional supplier `proposal` contains `name`, `contactEmail`, `reason`,
 `consent:true`, and optional `contactName`, `website`, `phone`, `address`,
 `category`. Existing name/email-domain matches are refused for register review.
-The supplier is `proposed`, while contact and justification details remain
-private to its requester and unrestricted procurement staff. The request may
-submit and obtain purchase approval/reservation while the supplier is pending;
-conversion and issue refuse it. Existing supplier management and screening
-remain the buyer's explicit activation door, and a proposer cannot activate
-their own proposal. No invitation or supplier message is sent by intake.
-SUPPLIER-008 retains full onboarding, configurable vendor chains, TIN/website
-matching, provider imports, notifications and automatic post-activation actions.
+The supplier is `proposed`. Its contact details are visible to the proposer
+and native owner. The request can obtain purchase approval and a reservation
+while the supplier is pending. Conversion and issue require an active supplier.
+Without a configured chain, guided proposals use the existing independent
+supplier-management and screening path.
+
+The native owner sets the company-wide vendor reviewer order in Suppliers or
+with `supplier-approval-policy` using `{version,reviewers:[email,...],consent:true}`.
+Use version 0 for the first save. Name up to 20 distinct active native members
+with unrestricted purchasing, purchase approval or payable approval permission.
+An empty list uses the default review for new proposals. Each new proposal
+retains its reviewer order. A configured reviewer needs an independent chain
+before proposing a supplier.
+
+State lists the current reviewer and when their step opened on the linked
+purchase request. Assigned reviewers see the proposal name, reason and route.
+Only the current reviewer can approve or reject with
+`supplier-proposal-approve` or `supplier-proposal-reject` and
+`{id,version,basis,reason}` from current state. Native decisions are audited.
+The final guided approval rechecks duplicates and screens the same supplier
+identity for OFAC. A potential OFAC match holds activation for native owner
+compliance review. A buyer can convert a cleared supplier's purchase request
+on the original purchase approval. Standalone proposals retain their
+onboarding and verified-bank activation hold. Intake sends no invitation or
+supplier message.
 
 For an assigned email source, the draft also binds the exact
 `emailIntakeVersion`. Only its assigned current requester can save or complete
@@ -586,6 +790,33 @@ or treats source text as authority. Portable archives validate the new records,
 revision snapshots, exact split arithmetic, files, consent and email links;
 archived principal IDs never create a session or grant another account access
 to a private unfinished draft.
+
+### Plain-language web drafting (AGENT-001)
+
+In Settings, the owner enables **Request drafting** in Agent controls for a
+catalogue category or all types. In Requests, **Draft from a description** uses
+the current requester session and the main entity's accessible catalogue and
+purchase history. It works without a category form.
+
+`intake-assist` takes `{description, quantity?}`. The description is up to
+500 characters. A missing quantity returns `{question}` with no draft or
+audit event. Resend the description with the answer as a positive decimal
+string. A complete turn returns `{draft, route}`. The draft includes its
+editable fields and citations to the versions of any matching eligible
+catalogue item and permitted past orders or approved requests. Changed or
+inaccessible sources are omitted when reading the saved draft. Add the need
+date and supplier terms in the editor if they are still missing. A route
+shown while completing these fields is an estimate.
+
+The requester authorizes the draft-only proposal by asking for a draft.
+Deterministic matching saves an unfinished intake draft and retains the input,
+source versions, enabled control and executed proposal in the owner’s agent
+records. Portable archives retain that history. The proposal cannot run again
+through the generic action command.
+`intake-complete` still requires consent and checks the reviewed catalogue
+price against the current price. Only a separate requester `submit` action
+starts native approval. The drafting command has no supplier or payment
+effects.
 
 ## Native ordered approvals, corrections and dated budgets (partial clauses)
 
@@ -796,6 +1027,14 @@ All `/api/purse/pantry` doors require the current native owner; mutations requir
 
 SYNC-004 remains partial: Pantry INTEG-001's structured PO/source provenance and scoped 1099 writes are absent; credit transport, non-PO/report qualification, independent date/term correction and reconciliation qualification remain gaps. The conservative default is native-owner-only connection and exact posting consent, owner-confirmed book currency and no automatic outbound or original-document transfer, pending ct approval.
 
+## Pantry month-end bill tie-out (SYNC-005, partial)
+
+`GET /api/purse/pantry/tie-out?from=YYYY-MM-DD&through=YYYY-MM-DD` powers **Settings → Pantry accounting → Month-end bill tie-out**. It requires a current native owner and an active Pantry connection. Dates are inclusive and the form defaults to the previous complete month in the installation timezone.
+
+Bill totals use each book's invoice dates for cash-planning-approved native USD purchase order bills. Imported and deposit bills are outside this report. The report matches posted Pantry bills at the connected origin by retained external ID and checks the retained vendor identity. A Purse bill in the period without a retained ID, or whose retained ID has no posted bill, is reported missing. If a linked bill falls inside the period in only one book, the report shows both dates and counts the amount on that side only. Linked bills in the period in both books show any amount difference.
+
+Payment totals use each source's payment dates, including payments made in the period on earlier linked bills. The report compares the last payment return in Purse with current active, unreversed Pantry allocations by bill ID and payment ID. Both read scopes are checked even for empty periods. The response includes `from`, `through`, `currency`, `totals` and `differences`. Amounts use integer minor units, with `null` for a missing or out-of-period side. The report is read-only. Use the separate **Refresh payment status** action to apply a payment return to cash planning.
+
 
 ## Recurring-spend scenarios (AGENT-006)
 
@@ -896,22 +1135,28 @@ Current scoped state reads expose only permitted budget positions and alerts.
 
 REPORT-002 currently saves native REPORT-001 definitions, with each definition
 private to its creating native member. The current `report.read` permission is
-required on every list, open and download. Read-only auditors can read reports
-but cannot change saved definitions. No sharing or scheduled delivery is implied.
+required on every list, open and download. Read-only auditors can read reports.
+Changing a saved definition or its email schedule requires a non-auditor grant.
 
 - `GET /api/purse/saved-reports` lists currently usable private definitions and
   `maySave`. A definition whose filter is unavailable in the current scope is
   omitted; opening that definition directly is refused.
 - `POST /api/purse/saved-reports` with `{name,filters}` saves the last applied
   filters. Supported keys are `from`, `through`, `groupBy`, `department`,
-  `project`, `location`, `supplier`, `category`, `glAccount` and the native form
+  `project`, `location`, `supplier`, `category`, `glAccount`, `entity` and the native form
   dimension keys advertised by the current spend report. Dates are inclusive.
   Unavailable filter values and unsupported fields are refused.
 - The same POST with `{id,version,name,filters}` replaces a private definition;
   `{id,version,remove:true}` removes it. A stale version returns 409.
-- `GET /api/purse/saved-reports/:id/view` returns `{definition,report}` freshly
-  computed from current records. The final native-session and revision fence
+- `GET /api/purse/saved-reports/:id/view` returns
+  `{definition,report,schedule,mailAvailable,mailSuppressed}`, with the report freshly computed
+  from current records. The final native-session and revision fence
   also covers downloads at the same path ending in `csv` or `xlsx`.
+- `POST /api/purse/saved-reports/:id/schedule` takes the definition's `version`,
+  the displayed `scheduleVersion` (zero initially) and `cadence` of `weekly`,
+  `monthly` or `off`. It returns the updated schedule's `cadence`, `version`
+  and `nextAt`. Weekly slots are Mondays at 09:00 UTC and monthly slots are on
+  the first at 09:00 UTC.
 
 XLSX contains Rows, Groups and Totals sheets. CSV contains the same tables in a
 single header with a `recordType` column identifying Rows, Groups or Totals.
@@ -926,9 +1171,18 @@ private native-actor binding and audit provenance, exclude native sessions,
 and do not automatically rebind definitions to a newly created identity.
 Restoring a definition cannot restore revoked authority. Erasure anonymizes its
 native actor and personal values through the existing reviewed erasure door.
-Weekly and monthly email scheduling, received matching attachments, scoped
-OData under API-001, the authorized scheduled Google Sheets connection and full
-CODING-001 and CODING-002 qualification remain REPORT-002 gaps.
+At delivery time, the hourly Worker schedule resolves the member's current
+native sign-in address and computes the same scoped CSV as the download.
+Unavailable filters or revoked access suppress that slot. The Worker claims
+each due slot once before sending. A delayed run sends one current export
+and advances to the next calendar slot. Interrupted attempts are consumed.
+Deleting or erasing a view clears its installation-local schedule. A restored
+installation requires a fresh schedule.
+
+CSV delivery uses the configured Resend, SendGrid or Cloudflare sender.
+The view shows when development mail is suppressed. Scoped OData under API-001, the authorized
+scheduled Google Sheets connection and full CODING-001 and CODING-002
+qualification remain REPORT-002 gaps.
 
 ## Native cross-team reviews (INTAKE-005)
 
@@ -997,6 +1251,29 @@ invoice review and read permissions, the exception `id`, `version`,
 retains the first recorded time. Exception comments use the existing private
 comment door with `kind: "invoiceException"`; mentions never widen access.
 
+The native owner can set a per-currency single-approver limit in Settings or
+via `POST /api/purse/command/invoice-variance-limit` with `currency`,
+`version` and either `limitAmount` (decimal text) or `limitMinor` (integer).
+The default is zero. The queue adds the absolute differences on each price
+line in the invoice's currency.
+
+`POST /api/purse/command/accept-invoice-price-variance` takes the exception
+`id`, the current `priceVariance` review's `version`, `contextVersion` and
+`stage`, and a `reason`. The approver needs current invoice review and
+cash-planning approval scope on the invoice and current PO. Payment terms
+must already be recorded and receipt, quantity, balance, dispute and risk
+holds must clear. Above the limit, a different currently authorized AP
+member records the second decision against the same review context.
+Changes to the source, terms, authority or limit require a fresh review.
+Final acceptance keeps the invoice and PO amounts, records the decisions in
+audit and includes the bill at its invoice amount once in cash planning.
+Expected PO liability uses the PO value those lines cover, with charges
+apportioned once per source PO and each supplier's PO forecast kept separate.
+Later holds suspend cash eligibility while the approval stays in history.
+The invoice links to its approval history for members who can read the
+exception. Installation archives retain the configured limits, decisions
+and corresponding audit events.
+
 `POST /api/purse/command/receipt-correction` requires the current receiver
 authority and an original native goods `receipt`, current `receiptVersion`,
 `expectedQ` in thousandths, corrected decimal-string `quantity`, a unique
@@ -1007,10 +1284,11 @@ The corrected net position, including separate returns, must stay within the
 PO balance: receiving 8, returning 2 and correcting that delivery to 11 leaves
 9 accepted against a 10-unit PO. Archives preserve the same net position.
 Receivers continue to see only the PO's aggregate invoice matching state.
-Correction recalculates matching context and commitment position, preserves
-invoice originals and all risk holds, and creates no invoice or payment
-approval. Existing independent cash-planning review remains required. An open matching
-exception suspends current cash eligibility while retaining historical approval.
+Correction recalculates matching context and commitment position and preserves
+invoice originals and all risk holds. A positive correction can satisfy an
+enabled MATCH-001 cash-planning rule. Other bills still need independent
+cash-planning review. An open matching exception suspends current cash
+eligibility while retaining historical approval.
 
 ## Native received-not-billed report
 
@@ -1118,19 +1396,46 @@ conversion cannot allocate the source lines again. One aggregate request ledger
 backs the groups; each report source and invoice balance names the actual PO.
 
 This door supports the existing single business and currency. Automatic group
-generation, combined requests and migrations of existing issued, received, billed,
+generation and migrations of existing issued, received, billed,
 service, blanket, recurring or adopted groups remain unavailable. Grouped date
 changes and amendments require a separately supported disposition; this door
 refuses them. Native group issuance sends no supplier message and records no
 payment or connected-ledger posting.
 
 
+
+## Combining approved goods lines in Procure
+
+`POST /api/purse/command/po-generation-combine` issues one internal PO. The body
+contains `selections`, an array of at least two distinct sources. Each source
+has a `request` identifier, its exact integer `revision`, and the `lines` array
+of selected request-line IDs. Choose native approved goods whose supplier
+identity, legal entity, currency and commercial document terms match. The
+current buyer needs conversion and issuance authority on every source and on the
+combined document. The transaction repeats current approval and supplier checks
+and allocates each source line once. A competing conversion returns a conflict.
+Different ship-to addresses can share a PO when billing and document terms match.
+
+Each issued line has its own PO line ID plus `sourceRequest`, `sourceRevision`
+and `sourceLine`. Coding, allocation splits, delivery dates and destinations
+are retained. Approved charges are apportioned in source line order with exact
+cents. A request shows the shared PO reference. Full document access follows
+scope on all of its sources. Unselected lines remain available in Procure and
+can be issued from their original approval.
+
+Receiving updates the original source commitment, while each unissued line keeps
+its budget reservation. Invoice capture measures prior bills and remaining
+balance against the issued PO as a whole. Daily grouping,
+combined conversion edits, multi-source amendments and supplier transmission
+remain outside this manual issue flow.
+
 ## Native deposits
 
 An ordinary native goods request may include one `poDetails.deposit` object.
 Choose `basis: "amount"` with exact currency text `amount`, or
 `basis: "percentage"` with up to two decimal places in `percentage`.
-Choose `trigger: "issue"`, or `trigger: "date"` with `dueDate`.
+Choose `trigger: "issue"`, `trigger: "acknowledgment"`, or `trigger: "date"`
+with `dueDate`.
 The server calculates exact minor units, caps the term at the full PO total,
 and freezes supplier, currency and amount on the approval revision and document.
 Evidence-free term changes require a new purchase approval. Once receiving or
@@ -1147,8 +1452,16 @@ In Settings the current native owner can submit `deposit-rule` with the exact
 `order`, `revision`, current rule `version`, projected `termKey`,
 `enabled`, explicit `consent: true` and a reason. Consent defaults off.
 Only exact source-confirmed amounts without unresolved invoice holds qualify.
-After full receiving, AP can submit `deposit-evaluate` with `invoice`,
-`termKey`, `ruleVersion` and `documentSha256` to recheck a pending final bill.
+An acknowledgment-triggered deposit waits for the current issued revision's
+supplier-link acceptance, or the explicit acknowledgment on a change-order
+link. Its payable is due on the recorded UTC acceptance date. Rejection,
+proposed changes and responses to superseded revisions leave it waiting.
+A later rejection or proposed change on the same revision holds the payable
+from cash planning and blocks new final-bill approval. A renewed acceptance of
+that revision can restore eligibility using the original payable and due date.
+AP can submit `deposit-evaluate` with `invoice`, `termKey`, `ruleVersion` and
+`documentSha256` to recheck a waiting deposit after acknowledgment or a
+pending final bill after full receiving.
 Direct cash-planning approval cannot bypass this rule. Changed or paused
 consent, revoked native owner authority, withdrawn sources and later risk
 holds suspend eligibility while retaining approval and application history.
@@ -1284,3 +1597,26 @@ budget checks run through the ordinary decision command and its atomic save.
 Forwarded, stale, consumed, revoked and restored-identity links grant no
 authority. Pool and parallel messages and external channel qualification remain
 outside this native email door.
+
+## Native out-of-office approvals
+
+An active native approver can save their own window in Settings or via
+`POST /api/purse/command/approval-absence`. Use `{version, enabled: true,
+delegate, timezone, start, end}`. The delegate is an active native approver's
+email with matching approval grant scopes. Save the window again if the
+delegate's native account changes and they are still eligible. Use an IANA time zone and local
+`YYYY-MM-DDTHH:mm` values. Skipped or ambiguous local minutes are refused.
+The interval starts inclusively and ends exclusively. Read the current version
+and eligible delegates in `data.approvalAbsence` from `GET /api/purse/state`.
+Send `{version, enabled: false}` to clear the window.
+
+The current native singleton step resolves on reads and decisions. Its current
+holder, routing reason and original queue time are in the request's
+`pendingApproval` list. If the delegate requested the purchase, the approver's
+eligible SCIM-configured manager holds the step. Without an eligible manager it
+stays pending for reassignment. An undecided step returns when the window ends.
+Scheduled reminders for a pending step follow its eligible holder on the
+original cadence. Decisions and their audit events retain exact-revision
+out-of-office evidence. Conversion and issuance still require current
+capability. Archives retain the window and evidence fields. The window is bound
+to the original installation's native operator IDs.

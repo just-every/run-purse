@@ -74,10 +74,10 @@ function field(kind: 'ubl' | 'cxml', attachment: string, value: string | null | 
     return { value: value.trim(), confidence: 1, source: { attachment, page: 1, path, excerpt: value.trim().slice(0, 200), method: methods[kind] } };
 }
 const date = (value: string | null) => value?.match(/^(\d{4}-\d{2}-\d{2})/)?.[1] ?? null;
-const lineLink = (order: Data, poNumber: string | null, lineNumber: string | null) => poNumber === order.number && lineNumber && /^\d+$/.test(lineNumber) ? order.lines[Number(lineNumber) - 1]?.id ?? null : null;
+const lineLink = (order: Data | null, poNumber: string | null, lineNumber: string | null) => order && poNumber === order.number && lineNumber && /^\d+$/.test(lineNumber) ? order.lines[Number(lineNumber) - 1]?.id ?? null : null;
 const postal = (name: string | null, street: string | null, city: string | null, region: string | null, zip: string | null) => name && street && city ? `${name}, ${street}, ${city}${region ? ' ' + region : ''}${zip ? ' ' + zip : ''}` : null;
 
-function ubl(root: XmlNode, attachment: string, order: Data): Data {
+function ubl(root: XmlNode, attachment: string, order: Data | null): Data {
     const f = (value: string | null | undefined, path: string) => field('ubl', attachment, value, path);
     const supplierParty = at(root, 'AccountingSupplierParty', 'Party'), address = at(supplierParty, 'PostalAddress');
     const supplier = textOf(at(supplierParty, 'PartyLegalEntity', 'RegistrationName')) ?? textOf(at(supplierParty, 'PartyName', 'Name'));
@@ -98,7 +98,7 @@ function ubl(root: XmlNode, attachment: string, order: Data): Data {
     return result;
 }
 
-function cxml(root: XmlNode, attachment: string, order: Data): Data {
+function cxml(root: XmlNode, attachment: string, order: Data | null): Data {
     const f = (value: string | null | undefined, path: string) => field('cxml', attachment, value, path);
     const request = at(root, 'Request', 'InvoiceDetailRequest'), header = at(request, 'InvoiceDetailRequestHeader');
     requireThat(request && header, 'cXML document is not an InvoiceDetailRequest', 422);
@@ -123,7 +123,7 @@ function cxml(root: XmlNode, attachment: string, order: Data): Data {
 }
 
 /** Structured fields exactly as the XML states them; no document reading and no inference. */
-export function invoiceXmlFields(bytes: Uint8Array, attachment: string, order: Data): Data {
+export function invoiceXmlFields(bytes: Uint8Array, attachment: string, order: Data | null): Data {
     const kind = invoiceXmlKind(bytes);
     requireThat(kind, 'Not a UBL 2.1 Invoice or cXML InvoiceDetailRequest', 422);
     const root = parseXml(new TextDecoder('utf-8', { fatal: true }).decode(bytes));

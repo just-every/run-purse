@@ -54,7 +54,9 @@ export function bindRequestEntity(s: State, input: Data, prior?: Data) {
         requireThat(id==='main' || !line.supplier || line.supplier===input.supplier, 'Additional entities require one supplier',409);
         requireThat(!line.entity || line.entity === id, 'A line cannot charge a different legal entity', 409);
         requireThat(!line.entityId || line.entityId === id, 'A line cannot charge a different legal entity', 409);
-        for (const allocation of line.allocations ?? []) requireThat((!allocation.entity || allocation.entity === id) && (!allocation.entityId || allocation.entityId === id), 'A split cannot charge a different legal entity', 409);
+        if (Array.isArray(line.allocations)) for (const allocation of line.allocations) {
+            requireThat((!allocation?.entity || allocation.entity === id) && (!allocation?.entityId || allocation.entityId === id), 'A split cannot charge a different legal entity', 409);
+        }
     }
     for (const charge of input.charges ?? []) requireThat((!charge.entity || charge.entity === id) && (!charge.entityId || charge.entityId === id), 'A charge cannot use another legal entity', 409);
     const entity = activeEntity(s, id);
@@ -90,7 +92,7 @@ export function entityCommandGuard(s: State, op: string, input: Data) {
     }
     const added = suppliedEntity || records.some(record => entityId(record) !== 'main');
     if (!added) return;
-    requireThat(['request','amend','submit','decision','convert','issue','attachment'].includes(op), 'This door is not qualified for additional entities', 409);
+    requireThat(['request','amend','submit','decision','convert','issue','attachment','po-generation-review'].includes(op), 'This door is not qualified for additional entities', 409);
     requireThat(!input.documentProfile && !input.poProfile && !input.entitySnapshot,'Entity profile substitution is refused',409);
     requireThat(!input.conversionEdits, 'Additional-entity conversion edits are not qualified', 409);
     if (input.entity && op !== 'request' && op !== 'amend') requireThat(records.every(record => entityId(record) === input.entity), 'Entity substitution is refused', 409);

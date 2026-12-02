@@ -12,6 +12,31 @@ Choose **Save invoice evidence**. Upload the invoice file under **Invoice eviden
 
 An invoice is identified by its supplier and reference, across all orders. Entering the same invoice again changes nothing; entering a different invoice under the same reference is refused, so you can review it.
 
+## Approve a bill without a PO
+
+In **Orders → Non-PO bills**, the owner sets an approval threshold and two
+approvers for the bill’s currency. An amount equal to the threshold goes to the
+at-or-below approver.
+
+AP opens **Add a non-PO bill**, selects the supplier, department, location and
+project, then uploads the private original. Review the extracted amounts and
+terms, enter a GL account for each line, and confirm. Use **Recorded non-PO bills**
+to resolve any remit, duplicate or dispute holds.
+
+The assigned approver opens **Orders → Non-PO bills → Assigned to you** to
+review the coding and approve. Finance can then find the bill under
+**Payment terms and cash requirements**, in the week of its due date. Any
+early-payment discount stays with the bill. Procurement performance includes
+the bill in the currency’s PO coverage, contract and approval measures.
+
+If an approver leaves or you restore an archive, save the current threshold
+policy and reassign the pending bill from **Recorded non-PO bills**. The
+bill keeps its original threshold band and terms.
+
+With AGENT-008 enabled for all purchase types, **Blanket PO suggestions**
+links to in-scope original bills from the same supplier and currency on
+different invoice dates. Review the evidence before creating a blanket PO.
+
 ## Review the differences
 
 **Invoice discrepancies** lists each invoiced line with three checks:
@@ -37,8 +62,17 @@ Buyers can choose **Download accounting CSV** at the foot of the Orders tab. The
 | quantity | The invoiced quantity |
 | amount_minor | The invoiced amount in minor units |
 | price_mismatch, quantity_mismatch, receipt_shortfall | `true` or `false` for each check |
+| invoice_kind, gross_minor, deposit_applied_minor, net_minor, prepaid_posting | Invoice kind, gross amount, deposit credit, net amount and prepaid posting status |
+| use_tax_accrual, use_tax_jurisdiction, use_tax_reason | The active line flag and its reviewed jurisdiction and reason. Clear lines have `false` and empty text fields. |
 
-Import it into your bookkeeping the way you import any CSV.
+In **Orders → Use-tax review**, AP can flag taxable items on a source-confirmed
+invoice with zero supplier tax. Enter the ship-to jurisdiction and review reason.
+The supplier balance and cash plan retain their original amounts.
+
+Accounting CSV is a handoff for external bookkeeping. Purse's historical CSV
+import uses a separate format and has no mapping for the three use-tax columns.
+A complete Purse `.rer` archive preserves the review, including cleared flags,
+and its audit history.
 
 
 ## Reading an original (INVOICE-002)

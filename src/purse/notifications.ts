@@ -2,15 +2,15 @@ import { linePosition } from './orders';
 import { notificationPreference } from './notification-preferences';
 import { createHash } from 'node:crypto';
 import { canReadCommentParent, canReadRecord, mayReadPrivateSupplier } from './access-records';
-import { actorStep } from './approval-chain';
+import { actorStep, pendingApprovalSteps } from './approval-chain';
 import { authorizedApproval } from './requests';
 import { mayReceive, receiptPrompts } from './receipt-routing';
 import { all, get, put, requireThat, roles, text, type Actor, type Data, type State } from './types';
 
-export function approvalRecipient(s: State, a: Actor, request: Data): boolean {
+export function approvalRecipient(s: State, a: Actor, request: Data, now = Date.now()): boolean {
     if (request.status !== 'pending' || request.imported || !canReadRecord(s, a, 'request', request)) return false;
-    if (request.approvalRoute) return Boolean(actorStep(s, a, request));
-    try { authorizedApproval(s, a, request); return true; } catch { return false; }
+    if (request.approvalRoute) return Boolean(actorStep(s, a, request, now));
+    try { authorizedApproval(s, a, request, now); return true; } catch { return false; }
 }
 const digest = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex');
 const member = (s: State, a: Actor) => requireThat(roles(s, a).length, 'No active business membership', 403);
@@ -45,12 +45,14 @@ export async function captureNotifications(db: D1Database, before: State, s: Sta
         const event=submitted ?? events.find(event=>['approver-edit','buyer-conversion-revision','decision'].includes(event.action)) ?? events.at(-1);
         if(event?.action==='buyer-conversion-revision' && request.status==='pending' && !request.approvalRoute) put(s,'notificationRequestHead',request.id,{request:request.id,revision:request.revision,source:event.id});
         if (!event || request.imported) continue;
+        const awayStep = pendingApprovalSteps(s, request).find(step => step.outOfOffice);
         for (const a of directory) {
             if (approvalRecipient(s, a, request)) {
                 const step = actorStep(s, a, request)?.id ?? 'primary';
                 const priorStep = previous && approvalRecipient(before, a, previous) ? actorStep(before, a, previous)?.id ?? 'primary' : undefined;
                 if (!previous || previous.revision !== request.revision || previous.approvalAttempt !== request.approvalAttempt || step !== priorStep)
-                    add(a, 'approval-needed', 'audit', event, 'request', request, { step, approvalAttempt: request.approvalAttempt ?? null });
+                    add(a, 'approval-needed', 'audit', event, 'request', request, { step, approvalAttempt: request.approvalAttempt ?? null,
+                        ...(awayStep?.id === step ? { outOfOffice: true } : {}) });
             }
             if (a.id === request.requester && ['approver-edit','buyer-conversion-revision'].includes(event.action)) add(a,event.action==='approver-edit'?'approver-edit':'buyer-edit','audit',event,'request',request);
             if (['returned', 'approved'].includes(request.status) && previous?.status !== request.status && a.id === request.requester)
@@ -94,8 +96,8 @@ export async function captureNotifications(db: D1Database, before: State, s: Sta
         if (order) for (const a of orderFollowers(order)) add(a,'chase-sent','orderChaseEvent',event,'order',order);
     }
     for (const event of changed('supplierDocumentReminder').filter(e => !before.has('supplierDocumentReminder:'+e.id))) {
-        const supplier=s.get('supplier:'+event.supplier)?.value;
-        if (supplier) for (const a of directory) if (mayReadPrivateSupplier(s,a,supplier)) add(a,'document-expiring','supplierDocumentReminder',{...event,at:event.createdAt},'supplier',supplier);
+        const supplier=s.get('supplier:'+event.supplier)?.value, document=s.get('supplierDocument:'+event.document)?.value;
+        if (supplier && document) for (const a of directory) if (canReadRecord(s,a,'supplierDocument',document)) add(a,'document-expiring','supplierDocumentReminder',{...event,at:event.createdAt},'supplier',supplier);
     }
     for (const event of prompts) {
         const order = s.get('order:' + event.order)?.value, a = directory.find(a => a.email.toLowerCase() === event.receiver.toLowerCase());
@@ -104,7 +106,7 @@ export async function captureNotifications(db: D1Database, before: State, s: Sta
 }
 
 /** No cached source text or purchasing fields enter a notification. Every projection rechecks both source and current scope. */
-export function notificationView(s: State, a: Actor, n: Data): Data {
+export function notificationView(s: State, a: Actor, n: Data, now = Date.now()): Data {
     const safe = { id: n.id, type: n.type, at: n.at, read: n.read, dismissed: n.dismissed };
     const record = s.get(n.recordKind + ':' + n.record)?.value, source = s.get(n.sourceKind + ':' + n.source)?.value;
     let accessible = !n.erasure && Boolean(record && source);
@@ -119,12 +121,15 @@ export function notificationView(s: State, a: Actor, n: Data): Data {
         displayRecord = historical;
         accessible = Boolean(historical && canReadRecord(s, a, n.recordKind, record!) && canReadRecord(s, a, n.recordKind, historical));
     }
-    if (accessible && n.type==='document-expiring') accessible=mayReadPrivateSupplier(s,a,record!);
+    if (accessible && n.type==='document-expiring') {
+        const document = s.get('supplierDocument:' + source!.document)?.value;
+        accessible = Boolean(document && canReadRecord(s,a,'supplierDocument',document));
+    }
     if (!accessible) return { ...safe, canRead: false, message: 'This notification’s source is no longer available to you.' };
     let actionable = true;
     if (n.type==='exception-assigned') actionable=record!.version===n.assignmentVersion && record!.assignee===a.id && record!.assigneeVersion===a.version;
     if (['approval-needed','approver-nudge'].includes(n.type)) actionable = record!.revision === n.sourceRevision && (record!.approvalAttempt ?? null) === n.approvalAttempt
-        && approvalRecipient(s, a, record!) && (actorStep(s, a, record!)?.id ?? 'primary') === n.step
+        && approvalRecipient(s, a, record!, now) && (actorStep(s, a, record!, now)?.id ?? 'primary') === n.step
         && (Boolean(record!.approvalRoute) || primarySource(s,record!) === (n.type==='approver-nudge'?n.approvalSource:n.source));
     if (n.type === 'receipt-needed') actionable = record!.revision === n.sourceRevision && mayReceive(s, a, record!)
         && receiptPrompts(s).some(prompt => prompt.order === record!.id && prompt.receiver.toLowerCase() === a.email.toLowerCase() && prompt.reason === source!.reason);

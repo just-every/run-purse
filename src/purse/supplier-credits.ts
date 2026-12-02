@@ -76,7 +76,9 @@ export function supplierCredits(s: State, a: Actor, op: string, b: Data): Data |
         audit(s, a, op, credit.id, { order: credit.order, ...review }); return get(s, 'supplierCredit', credit.id);
     }
     requireThat(credit.status === 'open', 'Confirm the private credit original before applying it', 409);
-    const invoice = get(s, 'invoice', b.invoice), order = nativeOrder(s, invoice.order), payable = s.get('payable:' + invoice.id)?.value;
+    const invoice = get(s, 'invoice', b.invoice);
+    requireThat(!invoice.nonPo, 'Credit application requires a PO bill', 409);
+    const order = nativeOrder(s, invoice.order), payable = s.get('payable:' + invoice.id)?.value;
     requirePermission(s, a, 'payable.approve', invoice); requirePermission(s, a, 'invoice.read', invoice);
     requireThat(!invoice.imported && !invoice.pantry && !s.has('pantrySync:' + invoice.id) && !invoice.sourcePayment && !invoice.depositAppliedMinor && !invoice.erasure
         && (!invoice.supplierSubmission || invoice.sourceConfirmation === 'confirmed') && invoice.document && !invoice.document.erasure,
@@ -107,7 +109,7 @@ export function visibleSupplierCredits(s: State, a: Actor) {
         balance.openCreditMinor += credit.openMinor; balances.set(key, balance);
     }
     for (const payable of all(s, 'payable').filter(row => row.approvedAt)) {
-        const invoice = get(s, 'invoice', payable.invoice); if (!allowed(s, a, 'invoice.read', invoice) || invoice.pantry || invoice.sourcePayment) continue;
+        const invoice = get(s, 'invoice', payable.invoice); if (invoice.nonPo || !allowed(s, a, 'invoice.read', invoice) || invoice.pantry || invoice.sourcePayment) continue;
         const supplier = canonicalSupplier(s, get(s, 'order', invoice.order).supplier), key = supplier + ':' + invoice.currency, balance = balances.get(key) ?? { supplier, currency: invoice.currency, openCreditMinor: 0, approvedBillMinor: 0 };
         balance.approvedBillMinor += Math.max(0, payable.approvedMinor - invoiceCreditApplied(s, invoice.id)); balances.set(key, balance);
     }

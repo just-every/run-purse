@@ -60,9 +60,11 @@ function queryParts(filters: SearchFilters, current: SearchContext) {
 
     if (filters.q) {
         const alternatives: string[] = [], expression=searchExpression(filters.q);
-        alternatives.push(`EXISTS(SELECT 1 FROM p_comment_search comment WHERE comment.business=s.business
-            AND comment.parent_kind=s.kind AND comment.parent_record=s.id
-            AND instr(lower(comment.body),lower(${bind(filters.q)}))>0)`);
+        alternatives.push(`s.rowid IN (
+            SELECT parent.rowid FROM p_comment_search comment
+            JOIN p_search parent ON parent.business=comment.business
+                AND parent.kind=comment.parent_kind AND parent.id=comment.parent_record
+            WHERE comment.business='main' AND instr(lower(comment.body),lower(${bind(filters.q)}))>0)`);
         if(expression)alternatives.push(`s.rowid IN (SELECT rowid FROM p_search_fts WHERE p_search_fts MATCH ${bind(expression)})`);
         alternatives.push(`instr(lower(s.number),lower(${bind(filters.q)}))>0`);
         if(current.normalized){const match=current.normalized;alternatives.push(`instr(s.namesKey,${bind(match)})>0`);alternatives.push(`instr(supplier.namesKey,${bind(match)})>0`);}
@@ -74,7 +76,7 @@ function queryParts(filters: SearchFilters, current: SearchContext) {
         ${access.join}
         LEFT JOIN p_search supplier ON supplier.business=s.business AND supplier.kind='supplier' AND supplier.id=coalesce(nullif(s.supplierId,''),nullif(o.supplierId,''),r.supplierId)
         WHERE ${clauses.join(' AND ')}`;
-    return { prefix: '', from, params: [...(access.scopeParameter === undefined ? [] : [access.scopeParameter]), ...params] };
+    return { from, params: [...(access.scopeParameter === undefined ? [] : [access.scopeParameter]), ...params] };
 }
 
 function result(row: Data, query: string) {
@@ -94,10 +96,22 @@ searchApi.get('/api/purse/search/meta', async c => {
 searchApi.get('/api/purse/search', async c => {
     const filters = searchFilters(c.req.query()), current = await context(c.req.raw, c.env, filters.q);
     const query = queryParts(filters, current);
-    const [count, found] = await c.env.DB.batch<Data>([
-        c.env.DB.prepare(query.prefix + 'SELECT count(*) AS total ' + query.from).bind(...query.params),
-        c.env.DB.prepare(query.prefix + `SELECT s.*,supplier.title AS supplierName,(CASE WHEN s.kind='agreement' THEN (SELECT json_extract(value,'$.reading.attachment') FROM p_records source WHERE source.business=s.business AND source.kind=s.kind AND source.id=s.id) ELSE (SELECT json_extract(value,'$.sourceDescriptor.attachment') FROM p_records source WHERE source.business=s.business AND source.kind=s.kind AND source.id=s.id AND s.kind IN ('invoiceReading','quoteReading')) END) AS sourceAttachment ${query.from} ORDER BY s.date DESC,s.kind,s.id LIMIT ? OFFSET ?`).bind(...query.params, filters.limit, filters.offset),
-    ]);
+    // Count and page the same scoped matches. Return the count even when the
+    // requested page is empty, and read full result payloads only for that page.
+    const found = await c.env.DB.prepare(`
+        WITH matches AS MATERIALIZED (
+            SELECT s.rowid,s.date,s.kind,s.id,supplier.title AS supplierName ${query.from}
+        ), page AS (
+            SELECT rowid,supplierName FROM matches ORDER BY date DESC,kind,id LIMIT ? OFFSET ?
+        ), totals AS (SELECT count(*) AS total FROM matches)
+        SELECT s.*,page.supplierName,totals.total,
+            (SELECT CASE WHEN s.kind='agreement' THEN json_extract(source.value,'$.reading.attachment')
+                ELSE json_extract(source.value,'$.sourceDescriptor.attachment') END
+                FROM p_records source WHERE source.business=s.business AND source.kind=s.kind AND source.id=s.id
+                    AND s.kind IN ('agreement','invoiceReading','quoteReading')) AS sourceAttachment
+        FROM totals LEFT JOIN page ON 1 LEFT JOIN p_search s ON s.rowid=page.rowid
+        ORDER BY s.date DESC,s.kind,s.id
+    `).bind(...query.params, filters.limit, filters.offset).all<Data>();
     await readFence(c.env.DB, current.actor, current.revision);
-    return c.json({ results: found.results.map(row=>result(row,filters.q)), total: Number(count.results[0].total), limit: filters.limit, offset: filters.offset });
+    return c.json({ results: found.results.filter(row=>row.rowid!==null).map(row=>result(row,filters.q)), total: Number(found.results[0].total), limit: filters.limit, offset: filters.offset });
 });

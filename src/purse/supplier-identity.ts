@@ -1,5 +1,5 @@
 import { createHmac } from 'node:crypto';
-import { get, key, put, requireThat, type Data, type State } from './types';
+import { all, get, key, put, requireThat, type Data, type State } from './types';
 
 export function initializeSupplierMatching(s: State) {
     if (!s.has(key('supplierMatchingKey', 'main'))) {
@@ -33,7 +33,7 @@ export function matchingInputs(s: State, input: unknown, previous: Data = {}): D
     return result;
 }
 export function supplierPublicValue(supplier: Data, protectedView?: Data | number): Data {
-    const { matching, matchingNotRestored, sourceRedaction, protectedOnFile, ...value } = supplier;
+    const { matching, matchingNotRestored, sourceRedaction, protectedOnFile, bankChange, ...value } = supplier;
     return { ...value, ...(matchingNotRestored?{matchingStatus:'Not restored – re-enter'}:{}), ...(protectedView && typeof protectedView === 'object' && Object.keys(protectedView).length ? { protectedData: protectedView } : {}), ...(sourceRedaction ? { sourceRedaction: { redactedColumns: sourceRedaction.redactedColumns } } : {}), matchingOnly: { tin: Boolean(matching?.tin), bank: Boolean(matching?.bank) } };
 }
 export function canonicalSupplier(s: State, id: string) {
@@ -46,8 +46,23 @@ export function canonicalSupplier(s: State, id: string) {
     return supplier.id as string;
 }
 
-/** Standalone reviews and rejected or erased proposal history never confer purchasing authority. */
+export function bankOwnershipHold(s: State, supplierId: string) {
+    if (!s.has(key('supplier', supplierId))) return;
+    const family = canonicalSupplier(s, supplierId);
+    if (all(s, 'supplier').some(supplier => (supplier.protectedOnFile?.bankAccount || supplier.protectedOnFile?.bankRouting)
+        && canonicalSupplier(s, supplier.id) === family)) {
+        return 'Payment on hold: account ownership verification is pending.';
+    }
+}
+
+export function invoiceBankOwnershipHold(s: State, invoice: Data) {
+    return bankOwnershipHold(s, s.get(key('order', invoice.order))?.value.supplier ?? invoice.supplier);
+}
+
+/** Purchasing stays on hold while a configured vendor chain has open steps. */
 export function hasSupplierReviewHold(s: State, id: string) {
     const proposal = s.get('supplierProposal:' + id)?.value;
-    return Boolean(proposal && (proposal.source === 'standalone' || proposal.status !== 'pending' || proposal.erasure));
+    const route = proposal?.vendorRoute;
+    return Boolean(proposal && (proposal.source === 'standalone' || proposal.status !== 'pending' || proposal.erasure
+        || proposal.onboardingInvitedAt || proposal.onboarding || route && route.approvals.length < route.reviewers.length));
 }

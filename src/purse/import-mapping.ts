@@ -1,13 +1,14 @@
 import { erasureDigest, pathValue } from './erasure-journal.mjs';
 import type { TargetEffect } from '../modules/import-kit/src/types';
 import { historicalGroups, historicalLineId, historicalDefinition, historicalFields, mergeHistorical, historicalReport, historicalRowProof } from './procurify-lines';
+import { procurifyVendorColumn, validateProcurifyVendors } from './procurify-vendors';
 import { importedInvoice, importedDeposit } from './import-invoice';
 import { matchingInputs } from './supplier-identity';
 import { sensitiveSupplierColumns, redactSupplierCsv } from './supplier-csv-custody';
 import { supplierMatches } from './supplier-matching';
 import { canonicalJson, sha256, type SourceBundle, type ImportMapping } from '../modules/import-kit/src/d1/index';
 import { all, get, requireThat, text, minor, quantity, extended, date, type State, type Data } from './types';
-export function csv(raw: string) {
+function parseCsv(raw: string) {
     const rows: string[][] = []; let row: string[] = [], field = '', state: 'plain' | 'quoted' | 'closed' = 'plain';
     const finishField = () => { row.push(field); field = ''; state = 'plain'; };
     const finishRow = () => { finishField(); if (row.some(Boolean)) rows.push(row); row = []; };
@@ -28,30 +29,41 @@ export function csv(raw: string) {
     requireThat(state !== 'quoted', 'Unclosed CSV quote'); finishRow();
     const headers = rows.shift(); requireThat(headers && new Set(headers).size === headers.length, 'Unique CSV headers required');
     requireThat(rows.every(r => r.length === headers.length), 'CSV column count differs');
-    return rows.map(r => Object.fromEntries(headers.map((h, i) => [h, r[i]])));
+    return { headers, records: rows.map(r => Object.fromEntries(headers.map((h, i) => [h, r[i]]))) };
+}
+export function csv(raw: string) {
+    return parseCsv(raw).records;
 }
 const id = (kind: string, key: string) => `procurify:${kind}:${key}`;
 export function mappedSource(s: State, b: Data) {
     requireThat(typeof b.csv === 'string' && b.csv.length > 0 && b.csv.length <= 1000000, 'CSV bytes required, maximum 1 MB');
-    const original = b.csv, config = b.mapping ?? {}, columns = config.columns ?? {};
-    const inputRecords = csv(original), headers = Object.keys(inputRecords[0] ?? {});
+    requireThat(b.format === undefined || b.format === 'procurify-vendors', 'Unknown CSV import format');
+    const vendors = b.format === 'procurify-vendors';
+    const original = b.csv, config = vendors ? { format: b.format, statuses: { 'not provided': 'pending_review' } } : b.mapping ?? {};
+    const columns = config.columns ?? {};
+    const { headers, records: inputRecords } = parseCsv(vendors ? original.replace(/^\uFEFF/, '') : original);
+    requireThat(inputRecords.length <= 300, 'Import at most 300 rows per reviewed batch');
+    if (vendors) {
+        requireThat(!b.mapping, 'The Procurify Vendors export uses its documented columns');
+        requireThat(new TextEncoder().encode(original).length <= 1000000, 'CSV bytes required, maximum 1 MB');
+        validateProcurifyVendors(headers, inputRecords);
+    }
+    const col = vendors ? procurifyVendorColumn : (r: Data, k: string) => r[columns[k] ?? k] ?? '';
     const sensitive = sensitiveSupplierColumns(headers, columns), redactedColumns = [...new Set(Object.values(sensitive).flat())];
     const redaction = redactedColumns.length ? redactSupplierCsv(original, redactedColumns) : null;
     const matchingBySource = new Map<string, Data>();
-    for (const row of inputRecords.filter(r => r[columns.kind ?? 'kind'] === 'supplier')) {
+    for (const row of inputRecords.filter(r => col(r, 'kind') === 'supplier')) {
         const fields: Data = {};
         for (const [field, names] of Object.entries(sensitive)) {
             const values = names.map(name => row[name]).filter(Boolean);
             requireThat(new Set(values.map(value => value.replace(/\D/g, ''))).size <= 1, 'Conflicting sensitive supplier columns: ' + field);
             fields[field] = values[0] ?? '';
         }
-        matchingBySource.set(row[columns.sourceId ?? 'sourceId'], matchingInputs(s, fields));
+        matchingBySource.set(col(row, 'sourceId'), matchingInputs(s, fields));
     }
     const raw = redaction?.retained ?? original;
     const records = inputRecords.map(row => Object.fromEntries(Object.entries(row).map(([name, value]) => [name, redactedColumns.includes(name) && value ? '[REDACTED]' : value])));
 
-    requireThat(records.length <= 300, 'Import at most 300 rows per reviewed batch');
-    const col = (r: Data, k: string) => r[columns[k] ?? k] ?? '';
     const groups = historicalGroups(records, col);
     const definitions = new Map<string, Data>();
     for (const row of records.filter(r => col(r, 'kind') === 'field')) {
@@ -59,7 +71,7 @@ export function mappedSource(s: State, b: Data) {
         requireThat(Object.values(sensitiveSupplierColumns([col(row, 'name'), sourceId], {})).every(names => names.length === 0), 'Protected historical field definitions are unsupported; retain only matching inputs through supplier columns');
         definitions.set(sourceId, historicalDefinition(row, col, { id: id('field', sourceId), sourceId, imported: true, status: 'imported', name: col(row, 'name') }));
     }
-    const keys = new Set(records.map(r => id(r[columns.kind ?? 'kind'], r[columns.sourceId ?? 'sourceId'])));
+    const keys = new Set(records.map(r => id(col(r, 'kind'), col(r, 'sourceId'))));
     const warnings: string[] = [];
     const currencies = new Set<string>();
     const unresolved: string[] = [];
@@ -150,19 +162,24 @@ export function mappedSource(s: State, b: Data) {
     }
     const supplierDuplicates: Data[] = [];
     const batchSuppliers = [...values.values()].filter(v => v.id.startsWith('procurify:supplier:'));
-    const candidates = [...all(s, 'supplier').filter(v => !batchSuppliers.some(b => b.id === v.id)), ...batchSuppliers];
+    const batchSupplierIds = new Set(batchSuppliers.map(v => v.id));
+    const candidates = [...all(s, 'supplier').filter(v => !batchSupplierIds.has(v.id)), ...batchSuppliers];
     for (const value of batchSuppliers) {
         const matches = supplierMatches(s, value, candidates);
-        const versions = matches.map(m => [m.id, s.get('supplier:' + m.id)?.revision ?? sha256(canonicalJson(candidates.find(c => c.id === m.id)))]);
+        const versions = matches.map(match => {
+            const revision = batchSupplierIds.has(match.id) ? undefined : s.get('supplier:' + match.id)?.revision;
+            return [match.id, revision ?? sha256(canonicalJson(candidates.find(candidate => candidate.id === match.id)))];
+        });
         value.duplicateCheck = { matches, versions };
         if (matches.length) supplierDuplicates.push({ sourceId: value.sourceId, supplier: value.id, matches });
     }
     const bytes = new TextEncoder().encode(raw), hash = sha256(bytes);
-    const source: SourceBundle = { diagnostics: unresolved.map(message => ({ severity: 'error', code: 'UNRESOLVED_REFERENCE', message })), artifacts: [{ name: b.filename || 'procurify-shape.csv', sha256: hash, size: bytes.length, original: { status: 'available', base64: Buffer.from(bytes).toString('base64') } }, ...(redaction ? [{ name: (b.filename || 'procurify-shape.csv') + '.custody.json', sha256: sha256(canonicalJson(redaction.custody)), size: new TextEncoder().encode(canonicalJson(redaction.custody)).length, original: { status: 'available' as const, base64: Buffer.from(canonicalJson(redaction.custody)).toString('base64') } }] : [])], records: groups.flatMap(group => {
+    const filename = b.filename || (vendors ? 'procurify-vendors.csv' : 'procurify-shape.csv');
+    const source: SourceBundle = { diagnostics: unresolved.map(message => ({ severity: 'error', code: 'UNRESOLVED_REFERENCE', message })), artifacts: [{ name: filename, sha256: hash, size: bytes.length, original: { status: 'available', base64: Buffer.from(bytes).toString('base64') } }, ...(redaction ? [{ name: filename + '.custody.json', sha256: sha256(canonicalJson(redaction.custody)), size: new TextEncoder().encode(canonicalJson(redaction.custody)).length, original: { status: 'available' as const, base64: Buffer.from(canonicalJson(redaction.custody)).toString('base64') } }] : [])], records: groups.flatMap(group => {
         const explicitLines = ['request','order','invoice'].includes(group.kind) && col(group.rows[0], 'lineId');
         const sources = explicitLines ? [{ payload: { rows: group.rows, positions: group.positions }, row: group.positions[0] }] : group.rows.map((payload, index) => ({ payload, row: group.positions[index] }));
-        return sources.map(({ payload, row }) => ({ namespace: 'procurify', kind: group.kind, sourceId: group.sourceId, payload, payloadHash: sha256(canonicalJson(payload)), artifactHash: hash, location: { artifact: b.filename || 'procurify-shape.csv', row } }));
+        return sources.map(({ payload, row }) => ({ namespace: 'procurify', kind: group.kind, sourceId: group.sourceId, payload, payloadHash: sha256(canonicalJson(payload)), artifactHash: hash, location: { artifact: filename, row } }));
     }).sort((a, b) => ['supplier', 'code', 'budget', 'field', 'request', 'order', 'receipt', 'invoice', 'deposit'].indexOf(a.kind) - ['supplier', 'code', 'budget', 'field', 'request', 'order', 'receipt', 'invoice', 'deposit'].indexOf(b.kind)) };
     const mapping: ImportMapping = { version: sha256(canonicalJson(config)), map: r => ({ effects: unresolved.length ? [] : [{ targetKind: r.kind === 'field' ? 'importField' : r.kind, targetId: id(r.kind, r.sourceId), value: values.get(`${r.kind}:${r.sourceId}`)! }, ...(r.kind === 'invoice' ? extras.get(r.sourceId) ?? [] : [])], ...(unresolved.length ? { rejection: 'Resolve references before commit' } : {}) }) };
-    return { source, mapping, report: { supplierRedaction: redaction?.custody ?? null, supplierDuplicates, currencies: [...currencies], unresolved, statusMappings, missingAttachments: warnings, fixtureOnly: true, inputRows: records.length, ...historicalReport([...values.values()]) } };
+    return { source, mapping, report: { supplierRedaction: redaction?.custody ?? null, supplierDuplicates, currencies: [...currencies], unresolved, statusMappings, missingAttachments: warnings, fixtureOnly: !vendors, inputRows: records.length, ...historicalReport([...values.values()]) } };
 }

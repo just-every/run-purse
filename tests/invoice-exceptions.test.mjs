@@ -9,6 +9,138 @@ import { harness } from './purse-harness.mjs';
 import { reauthenticateErasure } from './erasure-flow.mjs';
 import { invoiceExceptionsFixture, address } from './invoice-exceptions-fixture.mjs';
 
+const acceptVariance = (item, reason) => ({
+    id: item.id, version: item.priceVariance.version, contextVersion: item.priceVariance.contextVersion,
+    stage: item.priceVariance.stage, reason,
+});
+
+test('Native AP price variance requires independent approval above the limit, preserves holds and enters cash planning once', async t => {
+    const f = await invoiceExceptionsFixture(t, { amountMinor: 95000, quantity: '9' }), { h } = f;
+    const ap = await h.member(address(6230), ['ap-clerk']);
+    const scopedOut = await h.member(address(6231), ['ap-clerk']);
+    await h.command('member', { email: address(6231), name: 'synthetic-purse-6231', active: true, grants: [{ role: 'ap-clerk', scope: { locations: ['Austin'] } }] });
+    await h.command('invoice-variance-limit', { currency: 'USD', version: 0, limitAmount: '25.00' }, ap, 403);
+    await h.command('invoice-variance-limit', { currency: 'USD', version: 0, limitAmount: '25.00' });
+    await h.command('invoice-variance-limit', { currency: 'USD', version: 0, limitMinor: 999999 }, h.owner, 409);
+    const terms = await h.command('payable-terms', { invoice: f.invoice.id, version: 0, invoiceDate: '2026-10-28', term: 'Net 30', reason: 'Reviewed source date and terms' }, f.buyer);
+    const current = async cookie => (await f.queue(cookie)).find(item => item.id === f.invoice.id);
+    const submit = (body, cookie, status) => h.command('accept-invoice-price-variance', body, cookie, status);
+    const bills = async () => (await h.state()).data.cashRequirements.bills.filter(bill => bill.invoice === f.invoice.id);
+    let item = await current();
+    assert.equal(item.priceVariance.mayAccept, false);
+    assert.match((await submit(acceptVariance(item, 'Invoice agrees with supplier quote'), f.buyer, 409)).error, /discrepancies/);
+    await h.command('receipt-correction', await f.correction(), f.receiver);
+    item = await current();
+    assert.deepEqual([item.priceVariance.varianceMinor, item.priceVariance.limitMinor, item.priceVariance.stage], [5000, 2500, 'first']);
+    const first = acceptVariance(item, 'Supplier confirmed the updated price');
+    await submit(first, '', 401);
+    await submit(first, f.receiver, 403);
+    await submit(first, scopedOut, 403);
+    assert.deepEqual(await f.queue(scopedOut), []);
+    await submit({ ...first, reason: ' ' }, f.buyer, 400);
+    assert.equal((await submit(first, f.buyer)).status, 'awaiting-second');
+    assert.equal((await current()).priceVariance.mayAccept, false);
+    const second = acceptVariance(await current(ap), 'Independent AP confirmed the invoice amount');
+    assert.equal(second.stage, 'second');
+    await submit(second, f.buyer, 403);
+    await h.command('approve-payable', { invoice: f.invoice.id, version: terms.version, reason: 'Ordinary approval cannot bypass variance review' }, ap, 409);
+    assert.deepEqual(await bills(), []);
+
+    // A duplicate original added between approvals creates a live fraud hold.
+    const otherRequest = await h.command('request', { ...f.request, id: undefined, title: 'Separate purchase for duplicate-document review', lines: f.request.lines.map(line => ({ ...line, id: undefined })) }, f.requester);
+    await h.command('submit', { id: otherRequest.id, revision: 1 }, f.requester);
+    await h.command('decision', { id: otherRequest.id, revision: 1, decision: 'approved', reason: 'Separate purchase approved' }, f.approver);
+    const otherOrder = await h.command('convert', { id: otherRequest.id, revision: 1, issue: true }, f.buyer);
+    const otherDocument = { name: 'synthetic-purse-6232.txt', mediaType: 'text/plain', base64: Buffer.from('Separate test invoice original').toString('base64') };
+    await h.command('invoice', { order: otherOrder.id, reference: 'synthetic-purse-6233', source: 'Other invoice', document: otherDocument, allocations: [{ line: otherOrder.lines[0].id, quantity: '10', amountMinor: 100000 }] }, f.buyer);
+    await h.command('attachment', { kind: 'invoice', record: f.invoice.id, ...otherDocument }, f.buyer);
+    assert.match((await submit(second, ap, 409)).error, /risk flags/);
+    assert.deepEqual(await bills(), []);
+    const held = (await h.state()).data.invoice.find(invoice => invoice.id === f.invoice.id);
+    const flag = held.flags.find(flag => flag.code === 'duplicate-document');
+    assert.ok(flag);
+    await h.command('invoice-risk-review', { invoice: held.id, flag: flag.id, version: held.riskVersion, reason: 'Compared both retained originals and confirmed the attachment error' }, ap);
+    await submit(second, ap, 409);
+    assert.equal((await current()).priceVariance.needsFreshReview, true);
+    await submit(acceptVariance(await current(), first.reason), f.buyer);
+
+    const freshSecond = acceptVariance(await current(ap), second.reason);
+    const results = await Promise.all([h.send('/api/purse/command/accept-invoice-price-variance', freshSecond, ap), h.send('/api/purse/command/accept-invoice-price-variance', freshSecond, h.owner)]);
+    assert.deepEqual(results.map(result => result.status).sort(), [200, 409]);
+    assert.deepEqual((await bills()).map(bill => bill.amountMinor), [95000]);
+    assert.equal((await h.state()).data.cashRequirements.commitments.find(row => row.order === f.order.id).amountMinor, 10000);
+    const resolved = await current();
+    assert.equal(resolved.status, 'clear');
+    assert.equal(resolved.priceVariance.accepted, true);
+    assert.deepEqual(resolved.priceVariance.history.map(event => [event.stage, event.reason]), [['first', first.reason], ['first', first.reason], ['second', second.reason]]);
+    assert.equal(resolved.context[0].priceMismatch, true, 'Original price evidence remains visible');
+    const audit = (await h.send('/api/purse/audit?subject=' + f.invoice.id, undefined, h.owner)).value.events;
+    assert.equal(audit.filter(event => event.action === 'approve-payable').length, 1);
+    assert.equal(audit.filter(event => event.action === 'accept-invoice-price-variance').length, 3);
+    const csv = (await h.send('/api/purse/audit.csv?subject=' + f.invoice.id, undefined, h.owner)).value;
+    assert.ok(csv.includes(second.reason));
+
+    await h.command('receipt-correction', await f.correction({ expectedQ: 10000, quantity: '8', attempt: 'synthetic-purse-6234' }), f.receiver);
+    assert.equal((await current()).status, 'open');
+    assert.deepEqual(await bills(), []);
+    await h.command('receipt-correction', await f.correction({ expectedQ: 8000, attempt: 'synthetic-purse-6235' }), f.receiver);
+    assert.deepEqual((await bills()).map(bill => bill.amountMinor), [95000]);
+    assert.equal(validatePurchasingArchive((await h.db.prepare('SELECT * FROM p_records').all()).results), true);
+});
+
+test('A favorable price difference at the limit needs one AP approval and leaves zero residual liability for a fully billed PO', async t => {
+    const f = await invoiceExceptionsFixture(t, { amountMinor: 97500, freightMinor: 5000 }), { h } = f;
+    assert.equal(f.order.totalMinor, 105000);
+    await h.command('receipt-correction', await f.correction(), f.receiver);
+    const [itemBeforeTerms] = await f.queue();
+    assert.match(itemBeforeTerms.priceVariance.hold, /payment terms/);
+    await h.command('payable-terms', { invoice: f.invoice.id, version: 0, invoiceDate: '2026-10-28', term: 'Net 30', reason: 'Reviewed source terms' }, f.buyer);
+    const [initial] = await f.queue();
+    assert.equal(initial.priceVariance.stage, 'first', 'Default limit is zero');
+    await h.command('accept-invoice-price-variance', acceptVariance(initial, 'Confirmed supplier discount'), f.buyer);
+    const [pending] = await f.queue(h.owner);
+    assert.equal(pending.priceVariance.stage, 'second');
+    await h.command('invoice-variance-limit', { currency: 'USD', version: 0, limitMinor: 2500 });
+    const business = (await h.state()).data.business[0];
+    await h.command('business', { ...business, name: 'Renamed installation' });
+    await h.command('accept-invoice-price-variance', acceptVariance(pending, 'Stale second review'), h.owner, 409);
+    const [item] = await f.queue();
+    assert.equal(item.priceVariance.needsFreshReview, true);
+    assert.equal(item.priceVariance.stage, 'single');
+    const body = acceptVariance(item, 'Supplier documented a discount');
+    assert.equal((await h.command('accept-invoice-price-variance', body, f.buyer)).status, 'accepted');
+    await h.command('accept-invoice-price-variance', body, f.buyer, 409);
+    const cash = (await h.state()).data.cashRequirements;
+    assert.deepEqual(cash.bills.map(bill => bill.amountMinor), [97500]);
+    assert.deepEqual(cash.commitments, []);
+    assert.equal(cash.weeks.reduce((sum, week) => sum + week.totalMinor, 0), 97500);
+
+    const snapshot = join(h.dir, 'price-variance.rer');
+    const adapter = target => createPortability({ db: target.db, buckets: { ORIGINALS: target.originals }, policy: portability });
+    await exportArchive(await adapter(h), snapshot, []);
+    const rows = (await h.db.prepare('SELECT * FROM p_records ORDER BY kind,id').all()).results;
+    const without = (kind, field) => rows.map(row => {
+        if (row.kind !== kind) return row;
+        const value = JSON.parse(row.value);
+        delete value[field];
+        return { ...row, value: JSON.stringify(value) };
+    });
+    assert.throws(() => validatePurchasingArchive(without('business', 'invoiceVarianceLimits')), /invoice_variance_limit_audit/);
+    assert.throws(() => validatePurchasingArchive(without('invoiceException', 'priceVarianceHistory')), /invoice_variance_history/);
+    const restored = await harness(); t.after(() => restored.close());
+    await importArchive(await adapter(restored), snapshot, []);
+    const varianceRecords = records => records.filter(row => ['business', 'invoiceException', 'payable'].includes(row.kind)
+        || row.kind === 'audit' && ['invoice-variance-limit', 'accept-invoice-price-variance'].includes(JSON.parse(row.value).action));
+    assert.deepEqual(varianceRecords((await restored.db.prepare('SELECT * FROM p_records ORDER BY kind,id').all()).results), varianceRecords(rows));
+    const restoredState = (await restored.state()).data;
+    assert.equal(restoredState.business[0].invoiceVarianceLimits.USD.limitMinor, 2500);
+    assert.deepEqual(restoredState.cashRequirements.bills.map(bill => bill.amountMinor), [97500]);
+    const restoredReview = await restored.send('/api/purse/invoice-exceptions', undefined, restored.owner);
+    assert.equal(restoredReview.status, 200);
+    assert.equal(restoredReview.value.queue[0].priceVariance.history.at(-1).reason, body.reason);
+    assert.equal(restoredReview.value.queue[0].priceVariance.accepted, true);
+});
+
 test('Invoice exception assignment and receiver correction preserve age, source custody and independent cash approval through native HTTP', async t => {
     const f = await invoiceExceptionsFixture(t), { h } = f;
     const raw = async kind => (await h.db.prepare('SELECT value FROM p_records WHERE kind=? ORDER BY id').bind(kind).all()).results.map(r => JSON.parse(r.value));

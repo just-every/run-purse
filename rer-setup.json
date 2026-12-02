@@ -38,6 +38,14 @@
       "group": "application"
     },
     {
+      "name": "REQUEST_PROMPT",
+      "label": "Purchase request prompt",
+      "help": "Optional wording shown in the request composer and its shortcut. Defaults to asking the application by name.",
+      "kind": "text",
+      "required": false,
+      "group": "application"
+    },
+    {
       "name": "OWNER_EMAIL",
       "label": "Owner email",
       "help": "The first owner signs in locally with one click; no email is sent.",

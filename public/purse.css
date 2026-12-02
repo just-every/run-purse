@@ -68,7 +68,7 @@ a:hover { color: var(--purse-blue-deep); }
 .workspace .filter-chip { min-height: 38px; padding: 7px 15px; border: 1px solid var(--purse-rule); border-radius: var(--purse-radius); background: #fff; color: var(--purse-muted); font: 500 14px/1.2 var(--purse-font); box-shadow: 0 1px 2px rgb(16 21 25 / 0.04); }
 .workspace .filter-chip:hover { color: var(--purse-ink); background: #fff; border-color: var(--purse-field); }
 .workspace .filter-chip[aria-pressed=true] { border-color: var(--purse-blue); background: var(--purse-blue-wash); color: var(--purse-blue); font-weight: 700; }
-.filter-select { display: block; }
+.filter-select { display: block; max-width: 100%; }
 .workspace .filter-select select { min-height: 38px; width: auto; max-width: 100%; padding: 7px 40px 7px 15px; border-color: var(--purse-rule); color: var(--purse-muted); font-size: 14px; box-shadow: 0 1px 2px rgb(16 21 25 / 0.04); }
 .thread-waiting { display: flex; justify-content: flex-end; min-height: 34px; margin: 0 auto 6px; max-width: 990px; pointer-events: none; }
 .workspace .waiting-chip { pointer-events: auto; min-height: 34px; padding: 6px 16px; border-radius: 999px; background: var(--purse-blue); color: #fff; font-size: 14px; box-shadow: var(--purse-shadow); }

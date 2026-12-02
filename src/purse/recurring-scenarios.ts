@@ -1,3 +1,4 @@
+import { sameOrderLineage } from './order-sources';
 import {canReadRecurringDiscoveryProposal} from './recurring-opportunities';
 import {recordedRenewalForecast, recurringDraftText} from './recurring-forecast.mjs';
 import {assignedAgreementOwner,scenarioBudgetOwners,scenarioConsentAuthority,scenarioApprovals} from './recurring-scenario-authority';
@@ -146,8 +147,10 @@ function snapshot(s: State, a: Actor, input: Data, checkScope=true) {
             return Number((BigInt(Math.max(0, l.q - p.cancelled - p.closed)) * BigInt(l.unitMinor) + 500n) / 1000n); }));
         const liabilityMinor = baseMinor ? Number((BigInt(order.totalMinor) * BigInt(activeLineMinor) + BigInt(baseMinor) / 2n) / BigInt(baseMinor)) : 0;
         const approvedBilledMinor = total(all(s, 'payable').filter(p => p.approvedAt).filter(p => {
-            const invoice = get(s, 'invoice', p.invoice), invoiceOrder = get(s, 'order', invoice.order);
-            return invoiceOrder.request === order.request && invoiceOrder.issuedAt && invoice.currency === currency && !(invoice.flags ?? []).some((flag: Data) => !(invoice.riskReviews ?? []).some((review: Data) => review.flag === flag.id));
+            const invoice = get(s, 'invoice', p.invoice);
+            if (invoice.nonPo) return false;
+            const invoiceOrder = get(s, 'order', invoice.order);
+            return sameOrderLineage(order, invoiceOrder) && invoiceOrder.issuedAt && invoice.currency === currency && !(invoice.flags ?? []).some((flag: Data) => !(invoice.riskReviews ?? []).some((review: Data) => review.flag === flag.id));
         }).map(p => p.approvedMinor));
         requireThat(row.amountMinor === Math.max(0, liabilityMinor - approvedBilledMinor), 'Native forecast arithmetic changed; prepare with supported source inputs', 409);
         return { agreement: assumption.agreement, ...pick(row, 'order,amountMinor,expectedDate,week,basis'),
