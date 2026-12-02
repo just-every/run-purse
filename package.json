@@ -40,7 +40,7 @@
     "test:mail": "node --test tests/mail.test.mjs",
     "test:agent-capacity": "node tests/agent-door-capacity.mjs",
     "test:agent-response-loss": "node tests/browser-agent-door-response-loss.mjs",
-    "test:wave": "node --test --test-concurrency=2 tests/coupa-supplier-import.test.mjs examples/harbour-and-vine/journey.test.mjs tests/saved-reports.test.mjs tests/supplier-proposals.test.mjs tests/spend-report.test.mjs tests/payables.test.mjs tests/invoice-exceptions.test.mjs"
+    "test:wave": "node --test --test-concurrency=2 tests/coupa-supplier-import.test.mjs examples/harbour-and-vine/journey.test.mjs tests/saved-reports.test.mjs tests/supplier-proposals.test.mjs tests/spend-report.test.mjs tests/payables.test.mjs tests/invoice-exceptions.test.mjs tests/first-run.test.mjs"
   },
   "dependencies": {
     "@pdf-lib/fontkit": "1.1.1",
@@ -59,7 +59,7 @@
     "@cloudflare/vite-plugin": "1.54.5",
     "@cloudflare/workers-types": "5.20260908.1",
     "@playwright/test": "1.55.1",
-    "@runeditrun/rer": "0.2.140",
+    "@runeditrun/rer": "0.2.174",
     "@types/node": "22.18.6",
     "@types/react": "19.2.18",
     "@types/react-dom": "19.2.7",

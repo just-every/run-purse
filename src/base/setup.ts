@@ -3,6 +3,7 @@ import { rejectedResponse } from './rejected-response'
 // This file is copied unchanged to src/base by both maintained exporters.
 import { fontHead } from './font-head'
 import { themeFrame, type FrameTheme } from './theme-frame'
+import type { ClaimRead } from './setup-state'
 interface Session { operator: { id: string; role: string; displayName: string; email: string } }
 // changeDisplayName is optional: without it the owner's name is shown, not edited.
 interface OperatorAuth { getSession(request: Request): Promise<Session | null>; changeDisplayName?(request: Request, input: { displayName: string }): Promise<unknown> }
@@ -11,8 +12,10 @@ const failure = (error: string, status: number) => Response.json({ error }, { st
 
 interface SetupBindings { DB: D1Database; AUTH_ORIGIN: string }
 
-export async function needsFirstRun(bindings: SetupBindings, session: Session): Promise<boolean> {
-  return session.operator.role === 'owner' && !await bindings.DB.prepare('SELECT singleton FROM oa_first_run WHERE singleton = 1').first()
+export async function needsFirstRun(bindings: SetupBindings, session: Session, defaultsApplied?: ClaimRead): Promise<boolean> {
+  return session.operator.role === 'owner'
+    && !await bindings.DB.prepare('SELECT singleton FROM oa_first_run WHERE singleton = 1').first()
+    && !await defaultsApplied?.(bindings.DB)
 }
 
 const redirect = (location: string) => new Response(null, { status: 303, headers: { ...securityHeaders(), location } })
@@ -20,14 +23,14 @@ const escape = (value: string) => value.replace(/[&<>"']/g, character => ({ '&':
 
 // This HTTP form works without JavaScript. Authentication is checked at the
 // mutation itself, independently of document or client-side route guards.
-export async function firstRunResponse(request: Request, bindings: SetupBindings, auth: OperatorAuth, options: { theme?: FrameTheme } = {}): Promise<Response | null> {
+export async function firstRunResponse(request: Request, bindings: SetupBindings, auth: OperatorAuth, options: { theme?: FrameTheme; defaultsApplied?: ClaimRead } = {}): Promise<Response | null> {
   const url = new URL(request.url), path = url.pathname
   if (path !== '/setup' && path !== '/app' && !path.startsWith('/app/')) return null
   // Admit the configured origin and Host before returning any owner document.
   if (url.origin !== bindings.AUTH_ORIGIN || (request.headers.has('host') && request.headers.get('host')?.toLowerCase() !== url.host.toLowerCase())) return rejectedResponse(request, failure('invalid_host', 403))
   try {
     const session = await auth.getSession(request)
-    if (path !== '/setup') return session && await needsFirstRun(bindings, session) ? rejectedResponse(request, redirect('/setup')) : null
+    if (path !== '/setup') return session && await needsFirstRun(bindings, session, options.defaultsApplied) ? rejectedResponse(request, redirect('/setup')) : null
     if (!['GET', 'HEAD', 'POST'].includes(request.method)) return rejectedResponse(request, new Response(null, { status: 405, headers: { ...securityHeaders(), allow: 'GET, HEAD, POST' } }))
     if (request.method === 'POST') {
       if (request.headers.get('origin') !== bindings.AUTH_ORIGIN || request.headers.get('sec-fetch-site') === 'cross-site') return rejectedResponse(request, failure('invalid_origin', 403))
@@ -45,7 +48,7 @@ export async function firstRunResponse(request: Request, bindings: SetupBindings
       return redirect('/app')
     }
     if (!session) return redirect('/signin?returnTo=%2Fsetup')
-    if (!await needsFirstRun(bindings, session)) return redirect('/app')
+    if (!await needsFirstRun(bindings, session, options.defaultsApplied)) return redirect('/app')
     const frame = await themeFrame(options.theme)
     const body = `<!doctype html><html lang="en"${frame.htmlClass}><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Finish setup</title>${fontHead}${frame.head}</head><body><main>${frame.brand}<h1>Finish setup</h1><p>Review the owner of this installation before opening the app.${auth.changeDisplayName ? ' You can correct your name here now, or later in settings.' : ''}</p>${auth.changeDisplayName ? '' : `<dl><dt>Name</dt><dd>${escape(session.operator.displayName)}</dd></dl>`}<dl><dt>Email</dt><dd>${escape(session.operator.email)}</dd></dl><form method="post" action="/setup">${auth.changeDisplayName ? `<label>Your name <input name="displayName" required maxlength="120" autocomplete="name" value="${escape(session.operator.displayName)}"></label>` : ''}<p><label><input type="checkbox" name="confirm" value="yes" required> I confirm this owner account is ready to use.</label></p><button type="submit">Finish setup</button></form></main></body></html>`
     // Native form POSTs need their origin for the unchanged CSRF check above.

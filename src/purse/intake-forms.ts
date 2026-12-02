@@ -14,18 +14,8 @@ export function intakeForms(s: State, a: Actor, op: string, b: Data) {
     requireThat(b.consent === true, 'Confirm publishing this requester form');
     const old = b.id ? get(s, 'intakeForm', b.id) : undefined;
     if (old) requireThat(b.version === old.version, 'Form changed; reload', 409);
-    requireThat(purchaseTypes.includes(b.purchaseType), 'Choose a purchase type');
-    const defaults = b.defaults ?? {}, business = get(s, 'business', 'main');
-    for (const [key, list] of [['location', 'locations'], ['costCentre', 'costCentres'], ['project', 'projects'], ['currency', 'currencies']])
-        if (defaults[key]) requireThat(business[list].includes(defaults[key]), 'Use configured default ' + key);
-    requireThat(Array.isArray(b.requiredFiles ?? []) && (b.requiredFiles ?? []).length <= 10, 'Use up to 10 required file names');
-    const form = { id: old?.id ?? uid(), version: (old?.version ?? 0) + 1, active: b.active !== false,
-        name: text(b.name, 'Form name', 200), purchaseType: b.purchaseType,
-        reviews: reviewPlan(s, b.reviews ?? old?.reviews ?? []),
-        questions: fieldDefinitions(b.questions ?? []), headerFields: fieldDefinitions(b.headerFields ?? [], true), lineFields: fieldDefinitions(b.lineFields ?? [], true),
-        requiredFiles: (b.requiredFiles ?? []).map((x: unknown) => text(x, 'Required filename contains', 100)),
-        defaults: { location: defaults.location || '', costCentre: defaults.costCentre || '', project: defaults.project || '', currency: defaults.currency || '', category: text(defaults.category || b.purchaseType, 'Default category'), allocations: splitValues(s, defaults.allocations) },
-        updatedBy: a.id, updatedAt: new Date().toISOString() };
+    const form = intakeFormDefinition(s, b, a.id, old);
+    const business = get(s, 'business', 'main');
     for (const field of [...form.headerFields, ...form.lineFields]) for (const rule of (field.defaults ?? []) as IntakeFieldDefault[]) {
         if (rule.source === 'department') requireThat(business.costCentres.includes(rule.match), 'Choose a configured department for ' + field.label);
         if (rule.source === 'supplier') supplier(s, rule.match);
@@ -35,6 +25,21 @@ export function intakeForms(s: State, a: Actor, op: string, b: Data) {
         }
     }
     put(s, 'intakeForm', form.id, form); audit(s, a, op, form.id, { version: form.version, consent: true }); return form;
+}
+
+export function intakeFormDefinition(s: State, b: Data, actor: string, old?: Data) {
+    requireThat(purchaseTypes.includes(b.purchaseType), 'Choose a purchase type');
+    const defaults = b.defaults ?? {}, business = get(s, 'business', 'main');
+    for (const [key, list] of [['location', 'locations'], ['costCentre', 'costCentres'], ['project', 'projects'], ['currency', 'currencies']])
+        if (defaults[key]) requireThat(business[list].includes(defaults[key]), 'Use configured default ' + key);
+    requireThat(Array.isArray(b.requiredFiles ?? []) && (b.requiredFiles ?? []).length <= 10, 'Use up to 10 required file names');
+    return { id: old?.id ?? uid(), version: (old?.version ?? 0) + 1, active: b.active !== false,
+        name: text(b.name, 'Form name', 200), purchaseType: b.purchaseType,
+        reviews: reviewPlan(s, b.reviews ?? old?.reviews ?? []),
+        questions: fieldDefinitions(b.questions ?? []), headerFields: fieldDefinitions(b.headerFields ?? [], true), lineFields: fieldDefinitions(b.lineFields ?? [], true),
+        requiredFiles: (b.requiredFiles ?? []).map((x: unknown) => text(x, 'Required filename contains', 100)),
+        defaults: { location: defaults.location || '', costCentre: defaults.costCentre || '', project: defaults.project || '', currency: defaults.currency || '', category: text(defaults.category || b.purchaseType, 'Default category'), allocations: splitValues(s, defaults.allocations) },
+        updatedBy: actor, updatedAt: new Date().toISOString() };
 }
 /** Guided intake creates main-entity requests. Other access dimensions are
  * checked against the completed request by the purchasing validator. */
