@@ -9,6 +9,13 @@ Move your purchasing history into Purse from a CSV file. Nothing is written unti
 
 Purse reads the documented CSV layout: choose **Download documented example CSV** to see it, with one line per historical request or order.
 
+## Bring people and purchases from Procurify
+
+Your agent can review and load saved Procurify JSON for people, vendors,
+requests, purchase orders and receiving history. See the response formats,
+role review, reconciliation and resume steps in
+[Moving purchasing history into Purse](../IMPORTING.md#procurify-rest-json-files).
+
 ## Bring suppliers from Coupa
 
 In Coupa, use **Setup → Integration Documentation → Bulk Export Documentation** to configure the **Supplier Information** transaction format for your SIM-enabled account. Select the Supplier Information records and include **SIM ID**, **SIM Status**, and **Company Name**. You can also include **RecordType**, **Supplier ID**, **Supplier Number**, **Display Name**, **Preferred Currency**, **Created Date and Time**, **Updated Date and Time**, and **Website**. Export only those columns and download the resulting UTF-8 CSV from your Coupa outbound integration. [Coupa Supplier Information Export](https://docs.coupa.com/en/developer-documentation/coupa-core-flat-files-csv/flat-file-csv-export/supplier-information-export)

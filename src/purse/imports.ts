@@ -4,6 +4,8 @@ import { targets } from './import-target';
 import { historicalReport } from './procurify-lines';
 import { coupaNamespace, coupaSupplierConflicts, coupaSupplierFormat, coupaSupplierSource } from './coupa-supplier-import';
 import { mappedSource } from './import-mapping';
+import { procurifyFormat, procurifyNamespace, procurifyReceiptFile } from './procurify-export';
+import { procurifyPurchasing, procurifyConflicts } from './procurify-purchasing';
 import { reviewVendorSources, vendorOriginalOnly } from './procurify-vendors';
 import { authority } from './store';
 import { ensureSearchStorage } from './search-storage';
@@ -16,18 +18,20 @@ export async function imports(db: D1Database, s: State, a: Actor, op: string, b:
     const context = (version: string, namespace = 'procurify'): D1ImportContext => ({ destination: 'main', reversalPolicy:'preserve-conflicts', namespace, mappingVersion: version, storage: { database: db as any, targets }, authorization: { principalId: a.id, predicate: () => authority(a, true) }, batchSize: 20, maxBatches: 2 });
     if (op === 'preview' || op === 'commit') {
         const coupa = b.format === coupaSupplierFormat;
-        const { source, mapping, report } = coupa ? coupaSupplierSource(s, b) : mappedSource(s, b);
+        const procurify = b.format === procurifyFormat;
+        const { source, mapping, report } = coupa ? coupaSupplierSource(s, b) : procurify ? procurifyPurchasing(s, b) : mappedSource(s, b);
         const vendorReview = b.format === 'procurify-vendors' ? await reviewVendorSources(db, s, source, mapping) : null;
-        const ctx = context(mapping.version, coupa ? coupaNamespace : 'procurify');
+        const ctx = context(mapping.version, coupa ? coupaNamespace : procurify ? procurifyNamespace : 'procurify');
         const plan = await planD1Import(source, vendorReview?.mapping ?? mapping, ctx);
         if (coupa) report.unresolved.push(...await coupaSupplierConflicts(db, plan));
+        if (procurify) report.unresolved.push(...await procurifyConflicts(db, plan));
         const reviewReport = vendorReview
             ? { ...report, vendor: { previouslyImported: vendorReview.previouslyImported, originalOnly: vendorOriginalOnly } }
             : report;
         if (op === 'preview')
             return { plan: { ...plan, entries: plan.entries.map(entry => ({ ...entry, effects: entry.effects.map(effect => ({ ...effect, value: effect.targetKind === 'supplier' ? supplierPublicValue(effect.value as Data) : effect.value })) })) }, report: reviewReport };
         requireThat(report.unresolved.length === 0 && plan.counts.rejected === 0,
-            coupa && report.unresolved.length ? report.unresolved[0] : 'Resolve import errors first', 409);
+            (coupa || procurify) && report.unresolved.length ? report.unresolved[0] : 'Resolve import errors first', 409);
         requireThat(b.fingerprint === plan.fingerprint, 'Preview changed; review these exact bytes and mapping again', 409);
         const job = await createD1ImportJob(plan, { ...ctx, reviewedFingerprint: b.fingerprint, operationKey: b.operationKey || b.fingerprint });
         return { job: await applyD1ImportBatches(job.id, ctx), report: reviewReport };
@@ -45,7 +49,11 @@ export async function imports(db: D1Database, s: State, a: Actor, op: string, b:
         const { results } = await db.prepare('SELECT target_kind,target_id FROM ik_provenance WHERE job_id=? AND reversed=0').bind(b.id).all<{ target_kind: string; target_id: string }>();
         const values = results.map(row => s.get(row.target_kind + ':' + row.target_id)?.value).filter((value): value is Data => !!value);
         const report = historicalReport(values);
-        return { job, originals, undo, report: job.namespace === coupaNamespace ? {
+        const receipt = job.namespace === procurifyNamespace
+            ? originals.find(file => file.name === procurifyReceiptFile)?.original : undefined;
+        return { job, originals, undo, report: receipt?.status === 'retained' ? {
+            ...report, procurify: JSON.parse(Buffer.from(receipt.base64, 'base64').toString('utf8')),
+        } : job.namespace === coupaNamespace ? {
             ...report,
             coupaOriginals: {
                 id: job.id, mappingVersion: job.mappingVersion,

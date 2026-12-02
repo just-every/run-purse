@@ -34,7 +34,7 @@ export function validateAccess(all, get) {
         check(evidence(role, 'access-role'), 'access_role_audit');
     }
     for (const member of all('member')) {
-        check(accessShape(member, ['id','email','name','roles','active'], ['grants','scim','department','manager']) && accessText(member.email) && /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(member.email) && member.id === member.email && member.email === member.email.toLowerCase() && accessText(member.name) && typeof member.active === 'boolean', 'access_member');
+        check(accessShape(member, ['id','email','name','roles','active'], ['grants','scim','department','manager','procurify']) && accessText(member.email) && /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(member.email) && member.id === member.email && member.email === member.email.toLowerCase() && accessText(member.name) && typeof member.active === 'boolean', 'access_member');
         check(Array.isArray(member.roles) && member.roles.every(exists), 'access_member_roles');
         // Pre-ACCESS archives keep their supported roles-only representation.
         if (!Object.hasOwn(member, 'grants')) { check(!['scim','department','manager'].some(field => Object.hasOwn(member,field)),'access_member_provenance'); continue; }
@@ -47,6 +47,12 @@ export function validateAccess(all, get) {
             if (Object.hasOwn(grant, 'limits')) { check(canHaveLimits(grant.role), 'access_grant_limit_role'); validateBuyerLimit(grant.limits); }
         }
         check(same(member.roles, [...new Set(member.grants.map(grant => grant.role))]), 'access_member_grant_roles');
+        if (Object.hasOwn(member, 'procurify')) {
+            const fields = ['id','hash','roleId','roleName','firstName','lastName','position','phone','department','location','sourceEmail','operator'];
+            check(!member.scim && accessShape(member.procurify, fields)
+                && fields.every(field => typeof member.procurify[field] === 'string')
+                && /^\d+$/.test(member.procurify.id) && /^[a-f0-9]{64}$/.test(member.procurify.hash), 'procurify_member_provenance');
+        }
         if (Object.hasOwn(member, 'scim')) validateScimMember(member,all,get);
         else { check(!Object.hasOwn(member,'department') && !Object.hasOwn(member,'manager'),'access_member_provenance'); check(evidence(member, 'member'), 'access_member_audit'); }
     }

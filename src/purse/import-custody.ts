@@ -1,7 +1,7 @@
 import { authority } from './store';
 import { requireThat, type Actor, type Data } from './types';
 import { restoredImports, type ImportJob } from './restored-imports.mjs';
-const jobQuery = "SELECT id,principal_id AS principalId,mapping_version AS mappingVersion,namespace,fingerprint,state,checkpoint,total FROM ik_jobs WHERE destination='main' AND namespace IN ('procurify','coupa')";
+const jobQuery = "SELECT id,principal_id AS principalId,mapping_version AS mappingVersion,namespace,fingerprint,state,checkpoint,total FROM ik_jobs WHERE destination='main' AND namespace IN ('procurify','procurify-api','coupa')";
 
 export function findImportJob(db: D1Database, b: Data) {
     return db.prepare(jobQuery + ' AND id=? AND mapping_version=?').bind(b.id, b.mappingVersion).first<ImportJob>();

@@ -12,6 +12,8 @@ function adoptionReview(s: State, a: Actor, input: Data) {
     can(s, a, 'owner');
     const order = get(s, 'order', input.id);
     requireThat(order.imported && order.status === 'imported' && !orderAdoption(s, order), 'Choose an unadopted imported PO', 409);
+    requireThat(!order.procurify || ['purchased', 'reopened'].includes(order.sourceStatus) && order.procurify.active !== false
+        && order.procurify.fulfilmentStatus !== 'full', 'Only an open Procurify PO can be adopted', 409);
     requireThat(!all(s, 'order').some(other => other.id !== order.id && other.number === order.number), 'Original PO number collides with another order; reconcile the source before adopting', 409);
     const sourceRequest = get(s, 'request', order.request), business = get(s, 'business', 'main');
     const counterparty = supplier(s, order.supplier);
@@ -29,8 +31,10 @@ function adoptionReview(s: State, a: Actor, input: Data) {
     const lines = order.lines.map((line: Data) => {
         const received = all(s, 'receipt').filter(receipt => receipt.imported && receipt.order === order.id && receipt.line === line.id).reduce((sum, receipt) => sum + receipt.q, 0);
         requireThat(received <= line.q, 'Imported received quantity exceeds ordered quantity; reconcile the source', 409);
-        requireThat((!budget?.project || budget.project === line.project) && business.projects.includes(line.project) && (policy.project === '*' || policy.project === line.project) && (policy.category === '*' || policy.category === line.category), 'Map every adopted line to this budget and configured project');
-        return { ...line, carriedAccepted: received, carriedCancelled: 0 };
+        if (order.procurify) requireThat(line.accepted !== '' && Number(line.accepted) * 1000 === received, 'Reconcile the source PO line with its complete receiving history before adopting', 409);
+        const project = line.project || (order.procurify ? input.project : line.project);
+        requireThat((!budget?.project || budget.project === project) && business.projects.includes(project) && (policy.project === '*' || policy.project === project) && (policy.category === '*' || policy.category === line.category), 'Map every adopted line to this budget and configured project');
+        return { ...line, project, carriedAccepted: received, carriedCancelled: 0 };
     });
     const receiver = text(input.receiver, 'Current receiver', 254).toLowerCase();
     requireThat(activeReceiver(s, receiver, { ...order, location, costCentre, lines }), 'Choose an active receiver within this PO scope', 409);
@@ -44,7 +48,7 @@ function adoptionReview(s: State, a: Actor, input: Data) {
     requireThat(policy.limitMinor >= face.totalMinor && reserved(s, policy.id) + remainingMinor <= budgetMinor, 'Mapped budget cannot hold this imported remainder', 409);
     const sourceVersions = [...new Set([order.id, sourceRequest.id, order.supplier, policy.id, ...(budget ? [budget.id] : []), ...invoices.map(invoice => invoice.id), ...deposits.map(deposit => deposit.id)])];
     const observations = [...s.values()].filter(row => sourceVersions.includes(row.id) || row.kind === 'receipt' && row.value.order === order.id || ['business','member','accessRole','supplierDocument'].includes(row.kind)).map(row => [row.kind, row.id, row.revision]).sort();
-    const fingerprint = sha256(canonicalJson({ owner: a.id, order: order.id, policy: policy.id, location, costCentre, receiver, budget: budget?.id ?? null, budgetMinor, observations }));
+    const fingerprint = sha256(canonicalJson({ owner: a.id, order: order.id, policy: policy.id, location, costCentre, receiver, ...(order.procurify ? { projects: lines.map((line: Data) => line.project) } : {}), budget: budget?.id ?? null, budgetMinor, observations }));
     return { order, sourceRequest, counterparty, policy, lines, invoices, deposits, location, costCentre, receiver, remainingMinor, fingerprint, budget, budgetMinor, existingMapping };
 }
 

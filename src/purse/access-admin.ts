@@ -65,7 +65,7 @@ export function accessAdministration(s: State, a: Actor, op: string, b: Data): D
         requireThat(a.owner, 'Current native owner required to change grants', 403);
         const email = text(b.email, 'Email').toLowerCase(); requireThat(/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email), 'Valid email required');
         const grants = normalizeGrants(s, b), before = s.get('member:' + email)?.value ?? null;
-        const after = { email, name: text(b.name, 'Name'), roles: [...new Set(grants.map(grant => grant.role))], grants, active: b.active !== false };
+        const after = { email, name: text(b.name, 'Name'), roles: [...new Set(grants.map(grant => grant.role))], grants, active: b.active !== false, ...(before?.procurify ? { procurify: before.procurify } : {}) };
         put(s, 'member', email, after);
         audit(s, a, 'member', email, { roles: after.roles, active: after.active, before, after });
         return get(s, 'member', email);

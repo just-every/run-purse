@@ -107,6 +107,7 @@ import { orderChasing, runOrderChases } from './order-chasing';
 import { orderClosure } from './order-closure';
 import { preparation, actionInput } from './agents';
 import { imports } from './imports';
+import { procurifyPeople } from './procurify-people';
 import { importJobs } from './import-custody';
 import { actor, load, save, authority, readFence } from './store';
 import { accounting, download, visible } from './documents';
@@ -192,6 +193,11 @@ api.post('/api/purse/supplier-reminders', async c => { const a = await actor(c.r
 api.post('/api/purse/supplier-document-refresh', async c => { const a = await actor(c.req.raw, c.env), {state,revision}=await load(c.env.DB); requireThat(unrestrictedPermission(state,a,'procurement.manage'),'Unrestricted procurement permission required',403); await readFence(c.env.DB,a,revision); const body = await c.req.json(); return c.json(await runSupplierReminders(runtimeBindings(c.env), Date.now(), { document: body.id, actor: a })); });
 api.post('/api/purse/order-chases', async c => { const a = await actor(c.req.raw, c.env), { state, revision } = await load(c.env.DB); requireThat(unrestrictedPermission(state,a,'procurement.manage'),'Unrestricted procurement permission required',403); await readFence(c.env.DB, a, revision); return c.json(await runOrderChases(runtimeBindings(c.env))); });
 api.post('/api/purse/invite', async (c) => { const a = await actor(c.req.raw, c.env), { state } = await load(c.env.DB); can(state, a, 'owner'); const b = await c.req.json(), m = get(state, 'member', b.email); requireThat(m.active, 'Member is inactive'); return c.json(await operatorAuth(runtimeBindings(c.env)).invite(c.req.raw, { email: m.email, displayName: m.name, role: 'member', returnTo: '/app' })); });
+api.post('/api/purse/procurify-people/:op', async c => {
+    const a = await actor(c.req.raw, c.env), { state, revision } = await load(c.env.DB);
+    can(state, a, 'owner');
+    return c.json(await procurifyPeople(c.env.DB, state, revision, a, c.req.param('op'), await c.req.json()));
+});
 api.post('/api/purse/import/:op', async (c) => { const a = await actor(c.req.raw, c.env), { state } = await load(c.env.DB); return c.json(await imports(c.env.DB, state, a, c.req.param('op'), await c.req.json())); });
 api.get('/api/purse/order-pdf/:id', async c => { const a = await actor(c.req.raw, c.env), { state, revision } = await load(c.env.DB); const response = await poDocument(state, a, c.req.param('id')); await readFence(c.env.DB, a, revision); return response; });
 api.get('/api/purse/download/:kind/:id', async (c) => { const a = await actor(c.req.raw, c.env), { state, revision } = await load(c.env.DB); const result = download(state, a, c.req.param('kind'), c.req.param('id')); await readFence(c.env.DB, a, revision); return result; });

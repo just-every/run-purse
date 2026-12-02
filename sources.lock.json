@@ -92,7 +92,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "b6c10c2348af185eebfdb69d579329522617b42f7c323b0d8de4217e6a8eb53c",
+      "sha256": "688ec029ecc9459e93f3cf5f6357b8a7876f3e53e2771069c397d4d2f6fc86fc",
       "executable": false
     },
     "ADAPTING.md": {
@@ -112,7 +112,7 @@
       "executable": false
     },
     "API.md": {
-      "sha256": "bc9a27960ebc6abd81e22b781c8f36bbd1bc762fd8aa4d9fade0cc737988e6c6",
+      "sha256": "e5c0e446aa8f9e1ea9c1555bf764424aabdf5d825b2cc930faf9bb088280e24e",
       "executable": false
     },
     "base-copies.json": {
@@ -128,7 +128,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "d7d4f1f3d5c814b224f292ca891875feabef548c006f4da109a05aad53a19ab0",
+      "sha256": "23b7bf98e67de71b3d469fddc7ee6effb421d1f9df675c653479cedebb5dc2a8",
       "executable": false
     },
     "DEMO.md": {
@@ -172,7 +172,7 @@
       "executable": false
     },
     "docs/move-in.md": {
-      "sha256": "eb7a01a8bfa666fa4367fe23319f5477019dc36fe83b05ad842c6e7207237f45",
+      "sha256": "6e135ae18da14caee463d36f7572a726721f028f2ccc4ffb919a162e4cb87d36",
       "executable": false
     },
     "docs/orders.md": {
@@ -220,7 +220,7 @@
       "executable": false
     },
     "IMPORTING.md": {
-      "sha256": "593a1fb70b0ebb73518df51dbe895fb300cda6abb0fefec9025cc094a036b0f9",
+      "sha256": "d26a3d4a730f813e11730dd8a01e890d1d3b56d5062c66032c0a074eef972e55",
       "executable": false
     },
     "LICENSE": {
@@ -452,7 +452,7 @@
       "executable": false
     },
     "package.json": {
-      "sha256": "4f5805010e82765c0bf352741c4f53717241889bbbd8174ebf04b33f1071b06e",
+      "sha256": "a701134c80e1014351322a7eb22f67f7aceddfc680effed530e30d7f657f060f",
       "executable": false
     },
     "packaging.json": {
@@ -996,7 +996,7 @@
       "executable": false
     },
     "scripts/installer/restore-access.mjs": {
-      "sha256": "83f054879db221c90d230633fbbe9dd63f073ed8ac9b14d1916aac19127619ea",
+      "sha256": "99e1ff9aa9c35eebabb4b204260692d96ddd7a090e036459130d5ae828311570",
       "executable": false
     },
     "scripts/installer/restore-adoption-amendments.mjs": {
@@ -3540,7 +3540,7 @@
       "executable": false
     },
     "src/purse/access-admin.ts": {
-      "sha256": "a70867cb247ff9637d2b8b491e1faab542ae3562fbc0771a313dde7c807b23b6",
+      "sha256": "3bc88425e5f58133c01802d83cb10c5a2d8a3111ae4bfaee5df25cdad4913463",
       "executable": false
     },
     "src/purse/access-agreement-sources.ts": {
@@ -3648,7 +3648,7 @@
       "executable": false
     },
     "src/purse/api.ts": {
-      "sha256": "5d5ac89238aefc1afde16cca3cc866deb98e796f4bca4b8adb522b7c34ef5220",
+      "sha256": "83fca8a3c324c5945825567dd5f57360825b2f45fe85e3a8851f832b5da7b015",
       "executable": false
     },
     "src/purse/approval-absence.ts": {
@@ -3860,7 +3860,7 @@
       "executable": false
     },
     "src/purse/erasure-plan.ts": {
-      "sha256": "1593e0c405854767d5b12eed628b873799c97def18c77091323b5e44dbfcd865",
+      "sha256": "460819b325ec81f7e5114d62928c166b2895823d75a87a9fcc7e4e2c3785a6c8",
       "executable": false
     },
     "src/purse/erasure-refusal.ts": {
@@ -3908,7 +3908,7 @@
       "executable": false
     },
     "src/purse/import-custody.ts": {
-      "sha256": "56d859dd131ba508694dd4dd851a601f6f1fbe27afad651d4f2a4b98e706367b",
+      "sha256": "4d29b0585b335d0c52d2caf9803a82fdca3b76b37514b05253f21292ce16e9de",
       "executable": false
     },
     "src/purse/import-invoice.ts": {
@@ -3924,7 +3924,7 @@
       "executable": false
     },
     "src/purse/imports.ts": {
-      "sha256": "d6843bdd41dfe8e2240d7a1c75152f58d7a450f125bb0567644b2e3b3e7db35d",
+      "sha256": "4b482ca38f999a16e879be5072b172ed95ae21cf968f21c0ea999785819e4f3d",
       "executable": false
     },
     "src/purse/intake-fields.ts": {
@@ -4072,7 +4072,7 @@
       "executable": false
     },
     "src/purse/order-adoption.ts": {
-      "sha256": "4b7cc13260b47cbbc5606ec9fa87871ed6566ba85831128af2c134755c3ec83c",
+      "sha256": "5f733eb16b3f0a34bb843aea6bdd3492b75d0cb5a02ad37f010726fa0fb5ce2d",
       "executable": false
     },
     "src/purse/order-chasing.ts": {
@@ -4227,8 +4227,20 @@
       "sha256": "ecb8da3052f73fbb9c5adf540427b5c50446d5c4a850c1d26f0ef61cdf09138a",
       "executable": false
     },
+    "src/purse/procurify-export.ts": {
+      "sha256": "8ad84b6e4e17402c84d66318be0207a09c076ca084689eadc91ebcbdb0cc901e",
+      "executable": false
+    },
     "src/purse/procurify-lines.ts": {
       "sha256": "ce9df197d0bd58f76a9ccf91330efb95e708bf32bf8a50b4295057ff870d5111",
+      "executable": false
+    },
+    "src/purse/procurify-people.ts": {
+      "sha256": "796de6b35a7ac88d394f077c39134c36ea970c1ab3e2f25f34652735659b08be",
+      "executable": false
+    },
+    "src/purse/procurify-purchasing.ts": {
+      "sha256": "2c06bd006d24ba052922d916beac9459fd8ec913163d788a5cdb36039e855159",
       "executable": false
     },
     "src/purse/procurify-vendors.ts": {
@@ -5164,7 +5176,7 @@
       "executable": false
     },
     "src/ui/order-adoption.tsx": {
-      "sha256": "68b1508588149dfed534b7f6711e93ac30ba89bc73d38fc2dae249a3fc6ecbea",
+      "sha256": "c30be81515fc43e52a612b50ea7d1df280ea12bf8e50da32add64bed792e0b78",
       "executable": false
     },
     "src/ui/order-chasing.tsx": {
@@ -5184,7 +5196,7 @@
       "executable": false
     },
     "src/ui/orders.tsx": {
-      "sha256": "d317913cc2461d7efe24026d0697a48f717350f96fcdebd8867276477ee7ec84",
+      "sha256": "9be0290c3c80918f726011b7da2cc723f2d89ebd57dfaeb21bca7673102396c0",
       "executable": false
     },
     "src/ui/overview.tsx": {
@@ -5264,7 +5276,7 @@
       "executable": false
     },
     "src/ui/request-record.tsx": {
-      "sha256": "28e95fa7eccfc30031a31807c46dbeb11f67502db8cac71f5b803ed28e195288",
+      "sha256": "d2e246c85195333c132b04c031e86b59c678be9b743741c83981e5035366a949",
       "executable": false
     },
     "src/ui/request-reviews.tsx": {
@@ -6059,6 +6071,130 @@
       "sha256": "e90c2af204e19547e55c30a33fb5c82510dbdc2fb145132de91195a9fb594f89",
       "executable": false
     },
+    "tests/fixtures/procurify-export/order-items.json": {
+      "sha256": "078b083bcc6b18cd6f42cbb1cabb93fbe61533e34ade8042f988869c7b518766",
+      "executable": false
+    },
+    "tests/fixtures/procurify-export/po-7001.json": {
+      "sha256": "5bafb92767e4d057759d1cbee80712dc48863d2d2ba0716b159bff360e543c67",
+      "executable": false
+    },
+    "tests/fixtures/procurify-export/po-7002.json": {
+      "sha256": "b0207a2386565daadda4e32a6d098e3f33ce8494ce87b8ef7de93498be99c94e",
+      "executable": false
+    },
+    "tests/fixtures/procurify-export/po-7003.json": {
+      "sha256": "6ff27745a98e93d4c841da25dd55c493b452493d91c8c873296ed7a46ba2e561",
+      "executable": false
+    },
+    "tests/fixtures/procurify-export/po-7004.json": {
+      "sha256": "115ec8600bc5721d8a1eb8aff09491fb838d193e6659ba81f6a342a4150d6f4a",
+      "executable": false
+    },
+    "tests/fixtures/procurify-export/po-7005.json": {
+      "sha256": "fd7c9387b0df4c6387be1aeee37c2d4665595519fae01028dc509338985520de",
+      "executable": false
+    },
+    "tests/fixtures/procurify-export/po-7006.json": {
+      "sha256": "70c72ce757c528c538d330a7e75eeb5b15bd14f47c6753827b0d415cc861794c",
+      "executable": false
+    },
+    "tests/fixtures/procurify-export/po-7007.json": {
+      "sha256": "3bbbf89603f61d3262324ba3b857a0aaf78b9a40b75a5743fae4c5814b45de90",
+      "executable": false
+    },
+    "tests/fixtures/procurify-export/po-7008.json": {
+      "sha256": "eb530dbcde6a1e6cbe9af4caeb1f940ca0ace13060885a62b96473dcaa1fcc22",
+      "executable": false
+    },
+    "tests/fixtures/procurify-export/po-7009.json": {
+      "sha256": "75f08d5161b1fa0aa3e300f9f22668ed767978c424a5fc92298ee65104324134",
+      "executable": false
+    },
+    "tests/fixtures/procurify-export/po-7010.json": {
+      "sha256": "5e92fed6466932af4c491b9e8e7df3f830676cdf3f48d606c02096dc70bf6585",
+      "executable": false
+    },
+    "tests/fixtures/procurify-export/po-7011.json": {
+      "sha256": "4a47f3a854a0d2d33fe53631d7a591bc65ec75814de7b2b9465076357815b86d",
+      "executable": false
+    },
+    "tests/fixtures/procurify-export/po-7012.json": {
+      "sha256": "4d3fad557046c43fbd01001d96f15c9546c72c87996e15f61260a0f410b69c58",
+      "executable": false
+    },
+    "tests/fixtures/procurify-export/po-7013.json": {
+      "sha256": "830d875b275d448ec88895c50b74b5b15d68b77128629f9048c00ba3245e79c6",
+      "executable": false
+    },
+    "tests/fixtures/procurify-export/po-7014.json": {
+      "sha256": "f307a6492b2520c0f80068f759b20386969687d7f88888f5c92469995bfd1665",
+      "executable": false
+    },
+    "tests/fixtures/procurify-export/po-7015.json": {
+      "sha256": "267e4e3a0bfd0d49f38971d571fc666d24f71882ad6a0f4608d3135e3107caea",
+      "executable": false
+    },
+    "tests/fixtures/procurify-export/po-7016.json": {
+      "sha256": "5cbb7da30c1927ae2dd073cb57c35c4ba1ed686c3db5e3c23211185c291295bb",
+      "executable": false
+    },
+    "tests/fixtures/procurify-export/po-7017.json": {
+      "sha256": "e25a4fc6c1f512b8a4c0644b587d057e843a6e8dabc4dbfea8dac8bbe501cbfe",
+      "executable": false
+    },
+    "tests/fixtures/procurify-export/po-7018.json": {
+      "sha256": "95a3c1a3f8fc22132f89e7b36ec7d9005316719a5fa2ec0c20c8e2e6e85f393f",
+      "executable": false
+    },
+    "tests/fixtures/procurify-export/po-7019.json": {
+      "sha256": "8ab8fba8ad4e2a876853c5d8a60f2695ac1bb830245f31cc14e26cfe78abc136",
+      "executable": false
+    },
+    "tests/fixtures/procurify-export/po-7020.json": {
+      "sha256": "54b3e5d1f6bddd633ab575bce17a4ca131e7353d2b2afb0c1051bc0cda237d31",
+      "executable": false
+    },
+    "tests/fixtures/procurify-export/po-7021.json": {
+      "sha256": "062e7143e0a6b51388fd0643819fe8a599ba1a57443a19f4c9bbb7387e21f2c2",
+      "executable": false
+    },
+    "tests/fixtures/procurify-export/po-7022.json": {
+      "sha256": "eecc46517464be3841060b2b5a3f0ad5ec6357c2c907ab8e7c6fa303c8ee5e4a",
+      "executable": false
+    },
+    "tests/fixtures/procurify-export/po-7023.json": {
+      "sha256": "47638fa2e5c6d0f91dc3d416a6f72d7236b089aa4aff631c50b6245e02df6743",
+      "executable": false
+    },
+    "tests/fixtures/procurify-export/po-7024.json": {
+      "sha256": "ba3ec3bed92d63ae40888f0c57dcdc16b70b724c53524077252891b048e7c24a",
+      "executable": false
+    },
+    "tests/fixtures/procurify-export/receipts.json": {
+      "sha256": "670f1f95da69c90555cf086f20de16d5cf89c3ebb6d3647db708d0dbeecba0a8",
+      "executable": false
+    },
+    "tests/fixtures/procurify-export/requests.json": {
+      "sha256": "c01ce8c7cb244b43beb309e6354674eaa42c056e71c2c6263a89f1f551a74a1c",
+      "executable": false
+    },
+    "tests/fixtures/procurify-export/users-1.json": {
+      "sha256": "d3e19a9d3b198e81542e56bc7b02737d6502380d4965c28cfb6147fc4deb4e78",
+      "executable": false
+    },
+    "tests/fixtures/procurify-export/users-2.json": {
+      "sha256": "4d4215537a1dc23eaae220322c4b0f40bd9cf0e082a257793634e88817af3238",
+      "executable": false
+    },
+    "tests/fixtures/procurify-export/users-pending.json": {
+      "sha256": "23417d0393d9b668d40f2f1451d92db08116b0d777cdb71b6370630f5975518f",
+      "executable": false
+    },
+    "tests/fixtures/procurify-export/vendors.json": {
+      "sha256": "55ac4b1a7bb9726fa9b8477d34836156f5633015b31e581cd3ccf4dfd30cbee6",
+      "executable": false
+    },
     "tests/fixtures/procurify-vendors.csv": {
       "sha256": "00188dad4e47005e8792c5a13dbdf2091b710e2e9d47dd719b63ef99105b2b35",
       "executable": false
@@ -6229,6 +6365,14 @@
     },
     "tests/private-schedule.mjs": {
       "sha256": "816195e343bc18b98fe444b63261f2897233846c45ae2f00e4750d03fd0029e5",
+      "executable": false
+    },
+    "tests/procurify-export-fixture.mjs": {
+      "sha256": "1ffb41af079aadbc4172bcb80790ad43e89e4c1a33276f3ac185bdd1ba60f029",
+      "executable": false
+    },
+    "tests/procurify-export.test.mjs": {
+      "sha256": "14411ca61254550669ffde49785a3c4a4d1079355cdb3aa263b375e9669adfb0",
       "executable": false
     },
     "tests/procurify-lines-fixture.mjs": {

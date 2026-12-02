@@ -30,6 +30,70 @@ supplier register. Check possible matches before importing a later export if an
 External ID was added or a vendor without an ID changed names. The test fixture
 uses Procurify's published layout and synthetic supplier data.
 
+## Procurify REST JSON files
+
+Use saved, read-only JSON responses. Purse never connects to Procurify or follows
+links in a response. Supply each file as `{endpoint, filename, json}`, where
+`json` is the unchanged response text and `endpoint` is the documented path.
+Pagination is checked against the response counts, including duplicates. Select
+the full period and all status groups in Procurify, including inactive and
+cancelled history. Preserve a restore point and the source archive before applying.
+
+| Source response | Purse destination |
+| --- | --- |
+| `/api/v3/users/?pending_invite=false` | Active/inactive native member and owner-visible roster. Exact source user ID, name, role label, department, location, position and phone remain on the roster. |
+| `/api/v3/users/?pending_invite=true` | Reported as pending invitations. No invitations are reproduced. |
+| `/api/v3/vendors/` | Supplier and contacts. Source vendor ID, active state, external ID, terms, notes and address evidence are retained. Inactive vendors are blocked. Active vendors go through normal Purse screening before new purchasing. |
+| `/api/v2/global/orders/` and `/api/v3/order-items/` | Historical requests and their lines, matched by exact request and item IDs. The migrated requester sees their records through their own membership. |
+| `/api/v2/purchase_orders/{id}/` | Historical POs with the original number, active/status and fulfilment states, revision, timestamp, line IDs and amounts. Supply a detail response for each PO in the export. |
+| `/api/v3/receipt/items/` | Historical accepted quantity, linked by exact PO item, with original timestamps, source receiver and rejected quantity as evidence. |
+
+Use the people preview/commit door first with an explicit source role-ID map.
+Map only roles whose authority you have reviewed for this installation. A
+`null` mapping preserves account status with no purchasing grants. The roster
+import issues no session, confirmation or invitation, and sends no mail. It
+keeps the review and input digests in audit and does not store a second copy of
+the entire people file. Existing accounts and locally edited memberships are
+left for explicit reconciliation. The import does not move credentials, SSO
+bindings or custom authorization policies. Users use the destination's normal
+sign-in when they next need access.
+
+For purchasing, preview the `procurify-api` format, review its per-kind
+`input = carried + notCarried` receipt, then commit that exact fingerprint.
+Before counting the rows as carried, resume until the job is `completed`.
+Reconcile the returned target IDs and department/supplier/period totals against
+Purse. The original purchasing response files remain in owner-bound Imports
+custody. Identical replay does not provision new accounts, duplicate purchases
+or make any outbound action. Restore-point recovery covers the roster. The
+existing conflict-preserving undo covers purchasing rows.
+
+A source role without a reviewed mapping, duplicates, unsupported record
+shapes and unresolved links are accounted for by source ID and cause. Attachment
+references are reported separately from purchases. Original purchase data retains
+additional source fields that have no mapped native behaviour. Remove protected
+payment data and access credentials at source. Each reviewed packet is limited
+to 100 files, 350 top-level records and 1 MB. Use complete, nonoverlapping export
+queries as packets and keep a request with its item list. Move vendors and
+requests before dependent POs, and POs before receipts when using separate packets.
+
+Review open orders under **Adopt this imported open PO** to enable receiving.
+Purse checks accepted quantities against the source PO and its receipts, uses
+the reviewed native budget/coding/receiver, and keeps the original PO number.
+Closed, cancelled and fully received POs are historical. Reconcile outstanding
+bills, deposits and other unsupported balance evidence before adoption.
+
+Bills, payment and credit records, budgets, standalone coding directories,
+catalogues, approval workflows, custom role and field definitions, comments,
+travel requests and attachment bytes are outside this JSON path. The shared
+batch report covers the uploaded files. Compare the source inventory to the
+supported endpoint list before switching.
+
+[Procurify Users](https://developer.procurify.com/tag/users/) ·
+[Procurify Vendors](https://developer.procurify.com/tag/vendors/) ·
+[Procurify Order Items](https://developer.procurify.com/tag/order-items/) ·
+[Procurify Purchase Orders](https://developer.procurify.com/tag/purchase-orders/) ·
+[Procurify Receipt Items](https://developer.procurify.com/tag/receipt/)
+
 ## Mapped historical CSV
 
 The historical import accepts the synthetic layouts in
@@ -48,7 +112,7 @@ Before moving a department:
 
 The original documented shape keeps one line per historical request or order record. The multi-line extension below preserves that path. Source keys and reference fields are exact strings, including leading and trailing whitespace, scoped by source kind under `procurify`; duplicate records must agree. CSV quoting is strict: a closing quote must be followed by a delimiter, row end or end of file; malformed quotes are refused before a plan is created. A changed record under the same source key is a conflict, not a silent overwrite. Dates and original statuses remain in original custody and mapping decisions. `code` records retain their source identity and code type; owners review them before configuring native business codes. Attachments are reported missing and must be uploaded against the appropriate native record. No supplier messages, native approvals, invoice posting or payments occur on import.
 
-The complete owner-export checklist, supplier acceptance, Procurify purchasing-history export normalization and operating-cost comparison remain pilot evidence obligations. To move supplier profiles from Coupa, see [Bring suppliers from Coupa](docs/move-in.md#bring-suppliers-from-coupa). Precoro, ERPNext and Odoo kits are later work.
+The complete owner-export checklist, supplier acceptance, other Procurify CSV layouts and operating-cost comparison remain pilot evidence obligations. To move supplier profiles from Coupa, see [Bring suppliers from Coupa](docs/move-in.md#bring-suppliers-from-coupa). Precoro, ERPNext and Odoo kits are later work.
 
 After restore, native accounts and sessions are new. In Imports, choose **Take
 custody of restored batch** for each batch you need to continue. Only a current

@@ -65,6 +65,21 @@ For `prepare`, provide `workflow` (`intake`, `rfq`, `renewal`, `exception`, `neg
 
 `POST /api/purse/import/preview` takes `{filename,csv,mapping:{columns,decimal,date,statuses}}` for mapped historical CSVs, or `{filename,csv,format:"procurify-vendors"}` for the Procurify Vendors export. Commit adds the exact returned `fingerprint` to the preview input. Status/resume/undo take `{id,mappingVersion}`. `POST /api/purse/import/claim` takes the same body and explicitly takes custody of a batch from a completed archive restore; ordinary other-owner batches cannot be claimed. Status includes original bytes and reversal information and is bound to the importing owner, or the current native owner who explicitly claimed a genuinely restored batch. See `IMPORTING.md`.
 
+The current native owner can submit saved Procurify JSON through the same-origin
+API. POST `/api/purse/procurify-people/preview` with
+`{files:[{endpoint,filename,json}],roles:{"30":"requester","31":"receiver"}}`.
+POST the exact input plus the returned `fingerprint` to
+`/api/purse/procurify-people/commit`. The response includes `created`, a
+per-kind report, target IDs and reasons for differences.
+
+For purchasing, POST `{format:"procurify-api",files:[{endpoint,filename,json}]}`
+to `/api/purse/import/preview`, then commit the same input plus
+`fingerprint: preview.plan.fingerprint`. Use the existing `resume` and
+`status` calls with the returned job ID and mapping version. The
+`report.records` are the requested destination IDs. Reconcile them after the
+job completes. Status returns that reviewed receipt in `report.procurify`. Supported endpoints, limits and the dependency order are
+documented in [IMPORTING.md](IMPORTING.md#procurify-rest-json-files).
+
 Downloads: `/api/purse/download/attachment/:id`, `/api/purse/download/order/:id`, `/api/purse/download/agentRun/:id`, and `/api/purse/accounting`. Every download checks the current session and record scope. PO downloads are actual printable HTML documents; attachments are returned as downloads with their original bytes. Accounting CSV is evidence handoff, not posting.
 
 ## Stockroom replenishment (STOCK-001)
