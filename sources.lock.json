@@ -116,7 +116,7 @@
       "executable": false
     },
     "base-copies.json": {
-      "sha256": "6ef9c67ae2c7c948e3a3f0252b513ba25d832d9cac7bcc950c4751b72476c06e",
+      "sha256": "c7908094aff472b953efc1ba36af72401fc84b3df30e38fc685dd419df7ef9b4",
       "executable": false
     },
     "CHANGELOG.md": {
@@ -1648,7 +1648,7 @@
       "executable": false
     },
     "src/modules/agent-door/credentials.ts": {
-      "sha256": "3ba1d15f58c9ccbe69825a24abd1bfb82efffb299e0204109b4f8a1c68066500",
+      "sha256": "f0baa1ebc0db4b5533e8a3f4563626d940cc102814a4caa05df6f262cf0f0cdb",
       "executable": false
     },
     "src/modules/agent-door/erasure.ts": {
