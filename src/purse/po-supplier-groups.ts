@@ -1,5 +1,5 @@
-import { purchaseChargeParts } from './po-charge-apportion.mjs';
-import { all, get, requireThat, type Data, type State } from './types';
+import { apportionSupplied, purchaseChargeParts } from './po-charge-apportion.mjs';
+import { all, Fault, get, requireThat, type Data, type State } from './types';
 export const hasSupplierGroups = (request: Data) => new Set(request.lines.map((line: Data) => line.supplier ?? request.supplier)).size > 1;
 
 export function supplierLineExposure(request: Data): number[] {
@@ -28,10 +28,17 @@ export function supplierGroupFaces(request: Data): Data[] {
             supplierGroup: { key: request.id + ':' + request.revision, index, count: ids.length, requestTotalMinor: request.totalMinor, lineExposure:selected.map(({line,at}:Data)=>({line:line.id,baseMinor:line.totalMinor,amountMinor:exposure[at]})) } };
     });
 }
+export function supplierGroupRestriction(s: State, request: Data) {
+    if (request.imported || request.adoption || request.adoptedDisposition || request.amends || request.recurring || request.recurringSeries || request.cancellation
+        || (request.purchaseType && request.purchaseType !== 'goods') || request.poDetails?.blanket || request.poDetails?.deposit || request.poDetails?.depositTerms
+        || request.lines.some((line: Data) => line.service || line.carriedAccepted || line.carriedCancelled))
+        return 'Supplier groups support only wholly unissued native ordinary goods; existing liabilities require their original disposition';
+    if (all(s, 'order').some(order => order.request === request.id))
+        return 'Supplier group source lines are already allocated to purchase orders';
+}
 export function requireGroupable(s: State, request: Data) {
-    requireThat(!request.imported && !request.adoption && !request.adoptedDisposition && !request.amends && !request.recurring && !request.recurringSeries && !request.cancellation && (!request.purchaseType || request.purchaseType === 'goods') && !request.poDetails?.blanket && !request.poDetails?.deposit && !request.poDetails?.depositTerms && request.lines.every((line: Data) => !line.service && !line.carriedAccepted && !line.carriedCancelled),
-        'Supplier groups support only wholly unissued native ordinary goods; existing liabilities require their original disposition', 409);
-    requireThat(!all(s, 'order').some(order => order.request === request.id), 'Supplier group source lines are already allocated to purchase orders', 409);
+    const restriction = supplierGroupRestriction(s, request);
+    if (restriction) throw new Fault(409, restriction);
 }
 export function supplierGroupOrders(s: State, order: Data) {
     return all(s, 'order').filter(candidate => candidate.request === order.request && candidate.supplierGroup?.key === order.supplierGroup.key).sort((a,b) => a.supplierGroup.index - b.supplierGroup.index);

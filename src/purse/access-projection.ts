@@ -1,3 +1,4 @@
+import { supplierGroupRestriction } from './po-supplier-groups';
 import { ordersForRequest, unallocatedLines } from './order-sources';
 import { entityId } from './entities';
 import { shipmentHistory } from './shipment-references';
@@ -59,6 +60,7 @@ export function purchasingProjection(s: State, a: Actor) {
             const pendingApproval = pendingApprovalSteps(s, request);
             const routed = request.approvalRoute || pendingApproval.some(step => step.outOfOffice);
             return { pendingApproval, ...projectApprovalEdit(s,a,request), ...approvalRouteView(s,a,request), budgetReview:requestBudgetReview(request,budgetPolicies), approvalHolder: routed ? pendingApproval.flatMap(step => step.emails).join(', ') : scimApprovalHolder(s, request), approvalTransferred: Boolean(currentScimAssignment(s, request)), approvalNeedsReassignment: currentScimAssignment(s, request)?.held === true, mayAmendTravel: request.purchaseType === 'travel' && mayAmendTravel(s,a,request), mayConfirmTravelExpense: allowed(s, a, 'request.read', request) && allowed(s, a, 'payable.approve', request), mayEdit: !allocated.length && allowed(s, a, 'request.edit', request), mayApprove: mayApprove(s, a, request), approverEditRule: request.approvalRoute ? (s.get('policy:'+request.policy)?.value.editRules?.[request.purchaseType ?? request.lines[0].category.toLowerCase()] ?? s.get('policy:'+request.policy)?.value.editRules?.['*']) : undefined,
+            supportsLineSuppliers: request.status === 'pending' && Boolean(request.approvalRoute) && entityId(request) === 'main' && !request.buyerConversion && !supplierGroupRestriction(s, request),
             mayPrepareValue: ['request.edit', 'request.approve', 'receive', 'procurement.manage'].some(permission => allowed(s, a, permission, request)),
             allocatedOrders: allocated.map(order => ({ number: order.number, status: order.status, ...(orderIds.has(order.id) ? { id: order.id } : {}) })),
             partiallyAllocated: allocated.length > 0 && unallocatedLines(s, request).length > 0,

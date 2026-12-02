@@ -1,3 +1,4 @@
+import { hasSupplierGroups } from './po-supplier-groups';
 import { checkBudgetDisposition } from './budget-disposition';
 import { openReviews, requireReviews } from './cross-team-reviews';
 import { budgetDimensionInput } from './budget-dimensions';
@@ -224,7 +225,9 @@ export function approverEdits(s: State, a: Actor, op: string, input: Data): Data
     for(const event of all(s,'commitment').filter(event=>event.request===request.id))balances.set(event.policy,(balances.get(event.policy)??0)+event.amountMinor);
     requireThat(!request.amends,'Use the ordinary amendment path for an already issued order',409);
     const movedCoding=differences.some(difference=>['costCentre','project'].includes(difference.codingField??difference.field));
-    for(const [id,balance]of balances)if((id!==next.policy||movedCoding)&&balance)ledger(s,a,{...request,policy:id},-balance,'approver-edit-reservation-release');
+    // Grouped charges follow each source line and may move cents between dated budgets.
+    const regroupedBudget = policy.budgetPeriod && hasSupplierGroups(request) !== hasSupplierGroups(next);
+    for(const [id,balance]of balances)if((id!==next.policy||movedCoding||regroupedBudget)&&balance)ledger(s,a,{...request,policy:id},-balance,'approver-edit-reservation-release');
     reserve(s,a,next,destination);
     next.approverEdit={rule:structuredClone(rule),sourcePolicy:structuredClone(policy),actor:a.id,email:a.email,at:new Date().toISOString(),fromRevision:request.revision,toRevision:next.revision,differences,carried,renewed,reason:text(input.reason,'Approver edit reason'),policy:structuredClone(destination)};
     put(s,'request',next.id,next);put(s,'revision',next.id+':'+next.revision,{...next,request:next.id});
