@@ -23,3 +23,18 @@ export const targets: D1TargetAdapter = {
     remove(d,k,id){return [sql('DELETE FROM p_records WHERE business=? AND kind=? AND id=?',d,k,id)]},
     async list(db, d) { const { results } = await db.prepare('SELECT * FROM p_records WHERE business=?').bind(d).all(); return results.map((r: any) => ({ destination: d, targetKind: r.kind, targetId: r.id, revision: r.revision, value: JSON.parse(r.value) })) as TargetRow[]; }
 };
+
+// The PO can be adopted between two pages of the same receipt job. Check the
+// receiving basis in the transaction that publishes the historical receipt.
+export const procurifyTargets: D1TargetAdapter = {
+    ...targets,
+    write(row) {
+        const writes = targets.write(row);
+        if (row.targetKind !== 'receipt') return writes;
+        const receipt = row.value as { order: string; line: string };
+        return [sql(`INSERT INTO p_guard(ok) SELECT 0 WHERE NOT EXISTS (
+            SELECT 1 FROM p_records po, json_each(po.value, '$.lines') line
+            WHERE po.business=? AND po.kind='order' AND po.id=? AND po.value->>'status'='imported' AND line.value->>'id'=?
+        )`, row.destination, receipt.order, receipt.line), ...writes];
+    },
+};

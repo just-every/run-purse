@@ -76,7 +76,8 @@ For purchasing, POST `{format:"procurify-api",files:[{endpoint,filename,json}]}`
 to `/api/purse/import/preview`, then commit the same input plus
 `fingerprint: preview.plan.fingerprint`. Use the existing `resume` and
 `status` calls with the returned job ID and mapping version. The
-`report.records` are the requested destination IDs. Reconcile them after the
+`report.records` list destination IDs. For lines, use `parentId` together with
+`targetId` to locate the exact line inside its request or PO. Reconcile them after the
 job completes. Status returns that reviewed receipt in `report.procurify`. Supported endpoints, limits and the dependency order are
 documented in [IMPORTING.md](IMPORTING.md#procurify-rest-json-files).
 

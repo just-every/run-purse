@@ -1,9 +1,9 @@
 import { canonicalJson, sha256, type ImportMapping, type ImportPlan, type SourceBundle } from '../modules/import-kit/src/d1/index';
-import { exception, exportReport, groupExportRows, identity, object, procurifyNamespace, procurifyReceiptFile, readProcurifyFiles, sourceId, string, type Exception, type ExportRow } from './procurify-export';
+import { exception, exportReport, groupExportRows, identity, object, procurifyNamespace, procurifyReceiptFile, readProcurifyFiles, sourceId, string, type Exception, type ExportRow, type TargetLink } from './procurify-export';
 import { all, date, extended, Fault, get, minor, quantity, requireThat, type Data, type State } from './types';
 
 const requestStatuses = ['pending', 'approved', 'denied', 'purchased', 'cancelled', 'received', 'draft'];
-const orderStatuses = ['purchased', 'cancelled', 'legacy', 'closed', 'paid', 'reopened'];
+const orderStatuses = ['purchased', 'cancelled', undefined, 'closed', 'paid', 'reopened'];
 const lineStatuses = ['purchase pending', 'purchaser in-use', 'receive pending', 'received', 'rejected for purchase', 'partially received', 'fulfilled', 'approval denied', 'draft'];
 
 function label(value: unknown, name: string) {
@@ -42,9 +42,9 @@ function day(value: unknown) {
     return typeof value === 'string' && value.includes('T') ? timestamp(value).slice(0, 10) : date(value);
 }
 
-function readStatus(value: unknown, statuses: string[]) {
-    requireThat(Number.isInteger(value) && Object.hasOwn(statuses, String(value)), 'Unknown source status');
-    return statuses[value as number];
+function readStatus(value: unknown, statuses: (string | undefined)[]) {
+    requireThat(Number.isInteger(value) && Object.hasOwn(statuses, String(value)) && statuses[value as number] !== undefined, 'Unknown source status');
+    return statuses[value as number]!;
 }
 
 function contacts(row: Data) {
@@ -57,6 +57,9 @@ function contacts(row: Data) {
 
 function vendor(entry: ExportRow) {
     const { row, sourceId: id } = entry;
+    const availability = row.availability?.legal_entities;
+    requireThat(!availability || availability.scope === 'global' && Array.isArray(availability.entities) && !availability.entities.length,
+        'Vendor has legal entity restrictions that require a reviewed mapping');
     const name = label(row.name, 'Vendor name');
     requireThat(typeof row.active === 'boolean', 'Vendor activity state missing');
     requireThat(row.type === 3 || row.type === 4, 'Vendor type is a provider or PunchOut integration');
@@ -75,8 +78,12 @@ function vendor(entry: ExportRow) {
 function line(row: Data, kind: 'orderLine' | 'requestLine', currency: Data) {
     const source = sourceId(row.id), qText = decimal(row.quantity);
     requireThat(source, 'Missing item ID');
-    requireThat(typeof row.currency === 'number' ? row.currency === currency.id : row.currency?.name === currency.name, 'Line currency differs from header');
+    requireThat(row.legal_entity == null, 'Line needs a reviewed legal entity mapping');
+    requireThat(!!sourceId(currency.id) && (typeof row.currency === 'number' ? row.currency === currency.id
+        : row.currency?.id === currency.id && row.currency.name === currency.name), 'Line currency differs from header');
     const q = quantity(qText), unitMinor = money(row.price), totalMinor = extended(q, unitMinor);
+    requireThat(row.cost_details?.subtotal == null || money(row.cost_details.subtotal) === totalMinor,
+        'Source line subtotal differs from its quantity and unit price');
     return {
         id: identity(kind, source), sourceId: source, description: label(row.name, 'Item name'), quantity: qText, q, unitMinor, totalMinor,
         sourceStatus: row.status == null ? null : readStatus(row.status, lineStatuses), active: row.is_active ?? row.active ?? null,
@@ -92,13 +99,26 @@ function totals(lines: Data[], subtotal: unknown, total: unknown, freightMinor: 
     return { totalMinor, freightMinor, taxMinor: minor(tax) };
 }
 
+function procurifyAdoptionHold(row: Data, status: string, items: Data[]): string | null {
+    if (!['purchased', 'reopened'].includes(status) || row.active !== true || !['empty', 'partial'].includes(row.fulfilment_status))
+        return 'The source does not identify an active, open purchase order';
+    if (row.most_recent_version != null && row.version !== row.most_recent_version)
+        return 'The export identifies a later PO revision';
+    if (items.some(item => item.dateInvoiced != null))
+        return 'Reconcile source billing before adopting this PO';
+    if (row.has_blanket_order_items || items.some(item => item.active === false || item.is_active === false ||
+        item.receive_method != null && item.receive_method !== 0 || item.type != null && item.type !== 0 || item.recurrence != null))
+        return 'Native quantity receiving cannot represent all source lines';
+    return null;
+}
+
 function nestedRow(parent: ExportRow, kind: string, item: Data, id: string): ExportRow {
     return { ...parent, kind, row: item, sourceId: id };
 }
 
 export function procurifyPurchasing(s: State, input: Data) {
     const { artifacts, rows } = readProcurifyFiles(input.files, false);
-    const exceptions: Exception[] = [], carried = new Map<string, string>(), changes: Data[] = [];
+    const exceptions: Exception[] = [], carried = new Map<string, TargetLink>(), changes: Data[] = [];
     const unique = groupExportRows(rows, exceptions);
     const inputs = [...rows], records: SourceBundle['records'] = [], values = new Map<string, Data>();
     const grouped = new Map<string, ExportRow[]>();
@@ -109,7 +129,10 @@ export function procurifyPurchasing(s: State, input: Data) {
         grouped.set(id, items);
     }
     const byKind = (kind: string) => unique.filter(row => row.kind === kind);
-    const existing = (kind: string, target: string) => values.get(target) ?? s.get(kind + ':' + target)?.value;
+    // A refused parent in the current export must not resolve through a previous import.
+    const supplied = new Set(rows.map(row => identity(row.kind, row.sourceId)));
+    const existing = (kind: string, target: string) => supplied.has(target) ? values.get(target) : s.get(kind + ':' + target)?.value;
+    const ownerLinks = all(s, 'audit').filter(row => row.action === 'procurify-owner-link');
     const currencies = rows.some(row => row.kind === 'request' || row.kind === 'order') ? get(s, 'business', 'main').currencies : [];
     const checkCurrency = (ccy: Data) => requireThat(ccy && /^[A-Z]{3}$/.test(ccy.name) && currencies.includes(ccy.name), 'Enable the source currency in Purse first');
     const supplierSnapshot = (id: string) => {
@@ -119,7 +142,7 @@ export function procurifyPurchasing(s: State, input: Data) {
     };
     function publish(row: ExportRow, targetKind: string, value: Data, payload: Data = row.row) {
         const targetId = value.id;
-        carried.set(identity(row.kind, row.sourceId), targetId);
+        carried.set(identity(row.kind, row.sourceId), { targetId });
         values.set(targetId, value);
         records.push({ namespace: procurifyNamespace, kind: row.kind, sourceId: row.sourceId, payload,
             payloadHash: sha256(canonicalJson(payload)), artifactHash: row.hash, location: { artifact: row.file, row: row.index } });
@@ -159,6 +182,7 @@ export function procurifyPurchasing(s: State, input: Data) {
         const { row, sourceId: id } = entry, items = grouped.get(id) ?? [];
         grouped.delete(id);
         attempt(entry, () => {
+            requireThat(row.legal_entity == null, 'Request needs a reviewed legal entity mapping');
             requireThat(items.length > 0 && items.length === row.item_count, 'Request item count differs. Supply every associated Order Items row with a unique ID');
             const currency = row.currency;
             checkCurrency(currency);
@@ -171,8 +195,11 @@ export function procurifyPurchasing(s: State, input: Data) {
             const sourceStatus = readStatus(row.status, requestStatuses);
             const requesterEmail = string(row.user?.email).trim().toLowerCase();
             const member = s.get('member:' + requesterEmail)?.value;
-            const requester = member?.procurify?.id === sourceId(row.user?.id) ? member.procurify.operator
-                : s.get('nativeApprovalOperator:' + requesterEmail)?.value.owner ? s.get('nativeApprovalOperator:' + requesterEmail)?.id : undefined;
+            const profileId = sourceId(row.user?.id);
+            const owner = s.get('nativeApprovalOperator:' + requesterEmail)?.value;
+            const requester = member?.procurify?.id === profileId ? member.procurify.operator
+                : owner?.owner && ownerLinks.some(link => link.record === owner.id && link.sourceId === profileId && link.email === requesterEmail)
+                    ? owner.id : undefined;
             const createdAt = timestamp(row.date);
             const value = {
                 id: identity('request', id), sourceId: id, imported: true, status: 'imported', sourceStatus,
@@ -186,12 +213,12 @@ export function procurifyPurchasing(s: State, input: Data) {
                 sourceApproval: { status: sourceStatus, evidence: string(row.denial_comment) || null },
             };
             publish(entry, 'request', value, { header: row, items: items.map(item => item.row) });
-            for (const [index, item] of items.entries()) carried.set(identity(item.kind, item.sourceId), lines[index].id);
+            for (const [index, item] of items.entries()) carried.set(identity(item.kind, item.sourceId), { parentId: value.id, targetId: lines[index].id });
             if (!requester) changes.push({ kind: 'request', sourceId: id, reason: 'Requester has no exact migrated account link. Historical name retained.' });
         }, items);
     }
     for (const item of [...grouped.values()].flat()) exceptions.push(exception(item, 'Order item has no corresponding request in the supplied export'));
-    for (const item of byKind('requestLine')) {
+    for (const item of rows.filter(row => row.kind === 'requestLine')) {
         attachmentLinks(item, item.row.item_attachments);
         attachmentLinks(item, item.row.attachments);
     }
@@ -203,7 +230,7 @@ export function procurifyPurchasing(s: State, input: Data) {
             orderLineTargets.set(item.sourceId, targets);
         }
     };
-    for (const order of all(s, 'order').filter(row => row.id.startsWith(identity('order', '')))) indexLines(order);
+    for (const order of all(s, 'order').filter(row => row.id.startsWith(identity('order', '')) && !supplied.has(row.id))) indexLines(order);
     const acceptedOrders = new Set(byKind('order'));
     for (const entry of rows.filter(row => row.kind === 'order')) {
         const { row, sourceId: id } = entry;
@@ -222,6 +249,9 @@ export function procurifyPurchasing(s: State, input: Data) {
             continue;
         }
         attempt(entry, () => {
+            requireThat(row.legal_entity == null, 'PO needs a reviewed legal entity mapping');
+            requireThat((row.discount == null || row.discount.value === 0) && (row.other == null || money(row.other) === 0),
+                'Source discounts or other charges need reconciliation');
             requireThat(children.length && children.length === row.item_count && new Set(children.map((child: ExportRow) => child.sourceId)).size === children.length, 'Purchase order item count or identities differ');
             const requestIds = new Set(children.map((child: ExportRow) => sourceId(child.row.orderNum)));
             requireThat(requestIds.size === 1 && !requestIds.has(''), 'Purse historical PO needs one exact source request');
@@ -229,9 +259,13 @@ export function procurifyPurchasing(s: State, input: Data) {
             const parent = existing('request', request);
             requireThat(parent, 'Source request absent or not carried');
             const supplier = identity('vendor', sourceId(row.pref_vendor?.id)), snapshot = supplierSnapshot(supplier);
+            if (row.vendor_name) snapshot.name = label(row.vendor_name, 'PO vendor name');
+            const addressFields = ['vendor_addressLineOne', 'vendor_city', 'vendor_state_province', 'vendor_postalCode', 'vendor_country'];
+            if (addressFields.some(field => Object.hasOwn(row, field))) snapshot.address = addressFields.map(field => string(row[field])).filter(Boolean).join(', ');
             const currency = row.purchased_currency;
             checkCurrency(currency);
             const lines: Data[] = children.map((item: ExportRow) => {
+                requireThat(item.row.purchase_order == null || sourceId(item.row.purchase_order) === id, 'Item identifies a different purchase order');
                 const value = line(item.row, 'orderLine', currency);
                 const source = parent.lines.find((candidate: Data) => candidate.sourceId === value.sourceId);
                 requireThat(source, 'PO item does not match an exact request item ID');
@@ -239,6 +273,7 @@ export function procurifyPurchasing(s: State, input: Data) {
                 return { ...value, accepted, rejected, sourceRequestLine: source.id, project: source.project, category: source.category };
             });
             const sourceStatus = readStatus(row.state, orderStatuses);
+            const adoptionHold = procurifyAdoptionHold(row, sourceStatus, items);
             const value = {
                 id: identity('order', id), sourceId: id, imported: true, status: 'imported', sourceStatus, title: parent.title,
                 number: label(row.number || row.PO_Num, 'PO number'), request, requester: parent.requester, requesterEmail: parent.requesterEmail,
@@ -246,7 +281,7 @@ export function procurifyPurchasing(s: State, input: Data) {
                 needDate: row.promise_date == null ? parent.needDate : day(row.promise_date), sourceNeedAt: string(row.promise_date), supplier, supplierSnapshot: snapshot,
                 currency: currency.name, lines, policy: null, terms: string(row.payment_terms),
                 createdAt: timestamp(row.date), sourceApproval: parent.sourceApproval,
-                procurify: { uuid: string(row.uuid), state: row.state, active: row.active ?? null, version: row.version ?? null,
+                procurify: { adoptionHold, uuid: string(row.uuid), state: row.state, active: row.active ?? null, version: row.version ?? null,
                     fulfilmentStatus: string(row.fulfilment_status), notes: string(row.comment), closedAt: string(row.closed_date) },
                 ...totals(lines, row.subtotal, row.total, row.freight == null ? 0 : money(row.freight),
                     row.cost_details?.tax_amount == null ? undefined : money(row.cost_details.tax_amount)),
@@ -254,16 +289,20 @@ export function procurifyPurchasing(s: State, input: Data) {
             // An unexplained residual must never become an invented tax charge.
             requireThat(row.cost_details?.tax_amount != null || value.taxMinor === 0, 'Source tax or price adjustments need reconciliation');
             publish(entry, 'order', value);
-            for (const [index, item] of children.entries()) carried.set(identity(item.kind, item.sourceId), lines[index].id);
+            for (const [index, item] of children.entries()) carried.set(identity(item.kind, item.sourceId), { parentId: value.id, targetId: lines[index].id });
+            if (adoptionHold) changes.push({ kind: 'order', sourceId: id, reason: adoptionHold });
             indexLines(value);
         }, children);
         // PO line IDs can recur across POs, so the receipt identifies both.
     }
     for (const entry of byKind('receipt')) attempt(entry, () => {
         const { row, sourceId: id } = entry;
+        requireThat(row.legal_entity == null, 'Receipt needs a reviewed legal entity mapping');
         const orders = orderLineTargets.get(sourceId(row.order_item)) ?? [];
         requireThat(orders.length === 1, 'Receipt item does not identify one carried PO line');
         const order = orders[0], item = order.lines.find((candidate: Data) => candidate.sourceId === sourceId(row.order_item));
+        requireThat(order.status === 'imported' || s.has('receipt:' + identity('receipt', id)),
+            'PO has already been adopted. Reconcile late source history with its native receiving balance.');
         const qText = decimal(row.pass_quantity);
         requireThat(qText !== '0', 'Receipt has no accepted quantity. Reject-only receipts have no native historical equivalent.');
         requireThat(row.fail_quantity == null || /^\d+(\.\d+)?$/.test(decimal(row.fail_quantity)), 'Negative receipt adjustments need reconciliation');
@@ -307,11 +346,17 @@ export function procurifyPurchasing(s: State, input: Data) {
 export async function procurifyConflicts(db: D1Database, plan: ImportPlan) {
     const ids = plan.entries.map(entry => entry.identity);
     const { results } = await db.prepare(`
-        SELECT planned.key AS ordinal, source.source_hash, source.effects_hash, source.mapping_version
+        SELECT planned.key AS ordinal, source.source_hash, source.effects_hash, source.mapping_version,
+               native.revision AS current_revision, json_extract(p.record_json, '$.appliedRevision') AS applied_revision
         FROM json_each(?) planned JOIN ik_sources source ON source.identity=planned.value
-    `).bind(JSON.stringify(ids)).all<{ ordinal: number; source_hash: string; effects_hash: string; mapping_version: string }>();
+        JOIN ik_jobs job ON job.id=source.job_id AND job.destination='main' AND job.namespace='procurify-api'
+        LEFT JOIN ik_provenance p ON p.job_id=job.id AND p.source_identity=source.identity AND p.destination=job.destination AND p.reversed=0
+        LEFT JOIN p_records native ON native.business=p.destination AND native.kind=p.target_kind AND native.id=p.target_id
+    `).bind(JSON.stringify(ids)).all<{ ordinal: number; source_hash: string; effects_hash: string; mapping_version: string; current_revision: string | null; applied_revision: string | null }>();
     return results.flatMap(previous => {
         const entry = plan.entries[previous.ordinal];
+        if (!previous.applied_revision || previous.current_revision !== previous.applied_revision)
+            return [`${entry.source.kind} ${entry.source.sourceId} changed in Purse. Reconcile the current target before importing this packet.`];
         if (previous.source_hash === entry.source.payloadHash && previous.effects_hash === sha256(canonicalJson(entry.effects))
             && previous.mapping_version === plan.mappingVersion) return [];
         return [`${entry.source.kind} ${entry.source.sourceId} differs from the source or mapping already imported. Reconcile it before applying this packet.`];

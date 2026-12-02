@@ -71,6 +71,9 @@ export function planErasure(before:State,subject:ErasureSubject,id:string,revisi
   if(Array.isArray(value))return value.map(item=>visit(item,field,affected,content));
   if(value&&typeof value==='object') {
    const result=Object.fromEntries(Object.entries(value).map(([name,item])=>[replace(name),name==='logo'&&!content?item:visit(item,name,affected,content)]));
+   if (subject.kind === 'member' && value.procurify && typeof value.procurify === 'object' && value.email?.toLowerCase?.() === subject.email) {
+    for (const field of ['firstName', 'lastName', 'phone', 'position']) result.procurify[field] = erasedText;
+   }
    if(affected&&typeof value.trackingNumber==='string'&&(value.source==='supplier-reported'||value.action==='shipment-reference-recorded')){result.trackingNumber=erasedText;if(value.reason)result.reason=erasedText;}
    if(affected&&value.document&&value.documentVersion&&value.reviewed&&value.eligibility)result.reason=erasedText;
    if(affected&&value.sha256&&typeof value.size==='number')result.name=erasedText;
@@ -89,9 +92,6 @@ export function planErasure(before:State,subject:ErasureSubject,id:string,revisi
   }
   if(['notificationMailEvent','notificationPreference','notificationDelivery','notification','shipmentReference','depositRule','depositApplication','supplierProposal','supplierProposalReview','supplierTaxReview','supplierRma','supplierCredit','supplierCreditApplication','crossTeamReview','comment','orderThreadMessage','orderSend','recurringNoticeSend'].includes(row.kind)&&affected)value.erasure=id;
   if(row.kind==='travelExpense'&&affected)Object.assign(value,{erasure:id,originalStatus:'withdrawn',originalSourceVerified:false,sourceBasis:'Original withdrawn by personal-data erasure; normalized financial evidence retained. The original source cannot be reverified.'});
-  if (row.kind === 'member' && row.id === subject.id && value.procurify) {
-   for (const field of ['firstName', 'lastName', 'phone', 'position']) value.procurify[field] = erasedText;
-  }
   if(row.kind==='attachment'&&affected)Object.assign(value,eraseFile(value));
   if(row.kind==='emailIntakeMailEvent'&&value.status==='pending'&&contains(row.value)){value.status='suppressed';}
   if(row.kind==='rfq')for(let index=0;index<value.suppliers.length;index++)if(contains(row.value.suppliers[index]))value.suppliers[index].contactErased=id;

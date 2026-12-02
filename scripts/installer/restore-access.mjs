@@ -37,7 +37,7 @@ export function validateAccess(all, get) {
         check(accessShape(member, ['id','email','name','roles','active'], ['grants','scim','department','manager','procurify']) && accessText(member.email) && /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(member.email) && member.id === member.email && member.email === member.email.toLowerCase() && accessText(member.name) && typeof member.active === 'boolean', 'access_member');
         check(Array.isArray(member.roles) && member.roles.every(exists), 'access_member_roles');
         // Pre-ACCESS archives keep their supported roles-only representation.
-        if (!Object.hasOwn(member, 'grants')) { check(!['scim','department','manager'].some(field => Object.hasOwn(member,field)),'access_member_provenance'); continue; }
+        if (!Object.hasOwn(member, 'grants')) { check(!['scim','department','manager','procurify'].some(field => Object.hasOwn(member,field)),'access_member_provenance'); continue; }
         check(Array.isArray(member.grants) && member.grants.length <= 100, 'access_member_grants');
         for (const grant of member.grants) {
             check(accessShape(grant, ['role','scope'], ['departmentRead','limits']) && exists(grant.role), 'access_grant');

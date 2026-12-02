@@ -6,14 +6,14 @@ import { ledger, reserved } from './requests';
 import { remainingValue } from './orders';
 import { activeReceiver } from './receipt-routing';
 import { orderAdoption } from './adoption-position';
-import { all, audit, can, get, put, requireThat, text, uid, type Actor, type Data, type State } from './types';
+import { all, audit, can, get, put, qty, requireThat, text, uid, type Actor, type Data, type State } from './types';
 
 function adoptionReview(s: State, a: Actor, input: Data) {
     can(s, a, 'owner');
     const order = get(s, 'order', input.id);
     requireThat(order.imported && order.status === 'imported' && !orderAdoption(s, order), 'Choose an unadopted imported PO', 409);
-    requireThat(!order.procurify || ['purchased', 'reopened'].includes(order.sourceStatus) && order.procurify.active !== false
-        && order.procurify.fulfilmentStatus !== 'full', 'Only an open Procurify PO can be adopted', 409);
+    if (order.procurify) requireThat(order.procurify.adoptionHold === null,
+        order.procurify.adoptionHold || 'Review the original Procurify export before adopting this order', 409);
     requireThat(!all(s, 'order').some(other => other.id !== order.id && other.number === order.number), 'Original PO number collides with another order; reconcile the source before adopting', 409);
     const sourceRequest = get(s, 'request', order.request), business = get(s, 'business', 'main');
     const counterparty = supplier(s, order.supplier);
@@ -31,7 +31,7 @@ function adoptionReview(s: State, a: Actor, input: Data) {
     const lines = order.lines.map((line: Data) => {
         const received = all(s, 'receipt').filter(receipt => receipt.imported && receipt.order === order.id && receipt.line === line.id).reduce((sum, receipt) => sum + receipt.q, 0);
         requireThat(received <= line.q, 'Imported received quantity exceeds ordered quantity; reconcile the source', 409);
-        if (order.procurify) requireThat(line.accepted !== '' && Number(line.accepted) * 1000 === received, 'Reconcile the source PO line with its complete receiving history before adopting', 409);
+        if (order.procurify) requireThat(line.accepted === qty(received), 'Reconcile the source PO line with its complete receiving history before adopting', 409);
         const project = line.project || (order.procurify ? input.project : line.project);
         requireThat((!budget?.project || budget.project === project) && business.projects.includes(project) && (policy.project === '*' || policy.project === project) && (policy.category === '*' || policy.category === line.category), 'Map every adopted line to this budget and configured project');
         return { ...line, project, carriedAccepted: received, carriedCancelled: 0 };

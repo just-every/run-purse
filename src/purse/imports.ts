@@ -1,6 +1,6 @@
 import { planD1Import, createD1ImportJob, applyD1ImportBatches, resumeD1Import, undoD1Import, readD1ImportJob, readD1ImportOriginals, readD1ImportUndoReport, type D1ImportContext } from '../modules/import-kit/src/d1/index';
 import { supplierPublicValue } from './supplier-identity';
-import { targets } from './import-target';
+import { procurifyTargets, targets } from './import-target';
 import { historicalReport } from './procurify-lines';
 import { coupaNamespace, coupaSupplierConflicts, coupaSupplierFormat, coupaSupplierSource } from './coupa-supplier-import';
 import { mappedSource } from './import-mapping';
@@ -15,7 +15,7 @@ export async function imports(db: D1Database, s: State, a: Actor, op: string, b:
     can(s, a, 'owner');
     // Import-kit writes bypass store.save, including restored-batch reversal.
     if (['commit', 'resume', 'undo'].includes(op)) await ensureSearchStorage(db);
-    const context = (version: string, namespace = 'procurify'): D1ImportContext => ({ destination: 'main', reversalPolicy:'preserve-conflicts', namespace, mappingVersion: version, storage: { database: db as any, targets }, authorization: { principalId: a.id, predicate: () => authority(a, true) }, batchSize: 20, maxBatches: 2 });
+    const context = (version: string, namespace = 'procurify'): D1ImportContext => ({ destination: 'main', reversalPolicy:'preserve-conflicts', namespace, mappingVersion: version, storage: { database: db as any, targets: namespace === procurifyNamespace ? procurifyTargets : targets }, authorization: { principalId: a.id, predicate: () => authority(a, true) }, batchSize: 20, maxBatches: 2 });
     if (op === 'preview' || op === 'commit') {
         const coupa = b.format === coupaSupplierFormat;
         const procurify = b.format === procurifyFormat;

@@ -32,6 +32,12 @@ uses Procurify's published layout and synthetic supplier data.
 
 ## Procurify REST JSON files
 
+Procurify’s standard [user export](https://success.procurify.com/en/articles/9001875-how-to-export-a-list-of-users-in-procurify),
+[purchase order items export](https://success.procurify.com/en/articles/9001878-how-to-export-a-list-of-purchase-orders)
+and [receiving log export](https://success.procurify.com/en/articles/9386894-receiving-log-export)
+download CSV files. Direct import of those files remains open. The JSON path
+requires separately saved responses from the documented REST endpoints.
+
 Use saved, read-only JSON responses. Purse never connects to Procurify or follows
 links in a response. Supply each file as `{endpoint, filename, json}`, where
 `json` is the unchanged response text and `endpoint` is the documented path.
@@ -53,7 +59,10 @@ Map only roles whose authority you have reviewed for this installation. A
 `null` mapping preserves account status with no purchasing grants. The roster
 import issues no session, confirmation or invitation, and sends no mail. It
 keeps the review and input digests in audit and does not store a second copy of
-the entire people file. Existing accounts and locally edited memberships are
+the entire people file. Source restrictions on legal entities and locations require separate review
+before a purchasing role can be granted. The native owner can match once by
+email. Purse retains the source ID for later reconciliation. Other existing
+accounts and locally edited memberships are
 left for explicit reconciliation. The import does not move credentials, SSO
 bindings or custom authorization policies. Users use the destination's normal
 sign-in when they next need access.
@@ -76,10 +85,17 @@ to 100 files, 350 top-level records and 1 MB. Use complete, nonoverlapping expor
 queries as packets and keep a request with its item list. Move vendors and
 requests before dependent POs, and POs before receipts when using separate packets.
 
+Finish all receipt jobs before adopting their POs. If an adoption overtakes a
+queued receipt, the stale page is refused. Preview the remaining source rows
+again to obtain their individual exceptions.
+
 Review open orders under **Adopt this imported open PO** to enable receiving.
 Purse checks accepted quantities against the source PO and its receipts, uses
 the reviewed native budget/coding/receiver, and keeps the original PO number.
-Closed, cancelled and fully received POs are historical. Reconcile outstanding
+Closed, cancelled and fully received POs are historical. Superseded revisions,
+source billing evidence, inactive lines, recurring or blanket items and
+amount-based receiving also hold native adoption. Entity-scoped purchases and
+restricted vendors require source-to-destination entity mapping before import. Reconcile outstanding
 bills, deposits and other unsupported balance evidence before adoption.
 
 Bills, payment and credit records, budgets, standalone coding directories,

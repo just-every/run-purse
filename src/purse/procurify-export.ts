@@ -29,7 +29,7 @@ function assertNoProtectedFields(value: unknown) {
     if (!object(value)) return;
     for (const [field, item] of Object.entries(value)) {
         if (item === null || item === '' || Array.isArray(item) && !item.length) continue;
-        if (/^(?:creditcards?|payment_methods?|default_payment_method|bank_.*|.*routing_number|.*tax_id|vendor_tax_id_masked|tin|ssn|card_number)$/i.test(field)) {
+        if (/^(?:creditcards?|payment_methods?|default_payment_method|tax_documents|access_token|refresh_token|api_key|client_secret|password|bank_.*|.*routing_number|.*tax_id|vendor_tax_id_masked|tin|ssn|card_number)$/i.test(field)) {
             // API output may include a non-sensitive numeric method reference.
             requireThat(Number.isSafeInteger(item) && /^(?:creditcard|default_payment_method|payment_method)$/.test(field),
                 'Export includes protected data. Use a response with those fields excluded before uploading.');
@@ -112,7 +112,9 @@ export function groupExportRows(rows: ExportRow[], exceptions: Exception[]) {
     return unique;
 }
 
-export function exportReport(rows: ExportRow[], exceptions: Exception[], carried: Map<string, string>) {
+export type TargetLink = { targetId: string; parentId?: string };
+
+export function exportReport(rows: ExportRow[], exceptions: Exception[], carried: Map<string, TargetLink>) {
     const counts: Record<string, { input: number; carried: number; notCarried: number }> = {};
     const failures = new Set(exceptions.map(row => canonicalJson([row.kind, row.file, row.row, row.sourceId])));
     const records = [];
@@ -120,10 +122,10 @@ export function exportReport(rows: ExportRow[], exceptions: Exception[], carried
         const count = counts[row.kind] ??= { input: 0, carried: 0, notCarried: 0 };
         count.input++;
         if (failures.has(canonicalJson([row.kind, row.file, row.index, row.sourceId]))) { count.notCarried++; continue; }
-        const targetId = carried.get(identity(row.kind, row.sourceId));
-        requireThat(targetId, 'Unreconciled Procurify record', 500);
+        const link = carried.get(identity(row.kind, row.sourceId));
+        requireThat(link, 'Unreconciled Procurify record', 500);
         count.carried++;
-        records.push({ kind: row.kind, sourceId: row.sourceId, targetId });
+        records.push({ kind: row.kind, sourceId: row.sourceId, ...link });
     }
     return { counts, exceptions, records };
 }
