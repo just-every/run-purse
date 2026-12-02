@@ -1,8 +1,8 @@
 {
-  "version": "0.2.3",
+  "version": "0.2.4",
   "previousVersion": "0.2.2",
-  "publicReleaseNotes": "Notification, digest and saved-report email subjects, and the exception mark on approvals, use the installation name from src/branding.json (the signed-in top bar and title already do).\n\nThere are no migrations.",
-  "migrations": [],
+  "publicReleaseNotes": "rer 0.2.175: setup finishes inside an agent sandbox that refuses ps. Notification, digest and saved-report email subjects, and the exception mark on approvals, use the installation name from src/branding.json (the signed-in top bar and title already do).\n\nThere are no migrations.",
+  "migrations": ["0051_saved_report_schedules.sql", "0052_supplier_onboarding.sql"],
   "breaking": false,
-  "agentUpdateInstructions": "Update Purse 0.2.2 in place with the pinned rer; there are no migrations and no data change. Preserve src/branding.json."
+  "agentUpdateInstructions": "Back up the installation, update to the tagged source, and rebuild. Apply the listed forward migrations. Preserve src/branding.json."
 }
