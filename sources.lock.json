@@ -228,7 +228,7 @@
       "executable": false
     },
     "management/integration/deployment-spec.json": {
-      "sha256": "d36310b852991f5414259c7ddd864b83c0cb13bc24030eadfcb5e7e46ea7178a",
+      "sha256": "89d29955b2a1757b1d74c63faf431959338ffbd3e8b913280ffceab4d2a7919e",
       "executable": false
     },
     "migrations/core/0001_operator_auth.sql": {
@@ -435,7 +435,7 @@
       "sha256": "4566bb4c18875feeb6c05f09b4002da255a4f4dfe99fa5ac4e31b4474cde5547",
       "executable": false
     },
-    "migrations/core/0051_supplier_onboarding.sql": {
+    "migrations/core/0052_supplier_onboarding.sql": {
       "sha256": "d04a0175426e29fb9f7a679161e54e4c18e89874974aa5d9d5b7562e299f32b4",
       "executable": false
     },
@@ -3716,7 +3716,7 @@
       "executable": false
     },
     "src/purse/cash-requirements.ts": {
-      "sha256": "b835795f2b75c60d5e9b7afc65b2e8397ebd460648bef263f3035d026331e1a7",
+      "sha256": "c54997b784b3efe93f42fb23ee5b9a40d98d12fc1574046a557b5c766ecb7e3e",
       "executable": false
     },
     "src/purse/catalogue-access.ts": {
@@ -4360,7 +4360,7 @@
       "executable": false
     },
     "src/purse/recurring-scenarios.ts": {
-      "sha256": "091335186ed7030162520cca0748879c55e4e9caf143a5cf4d029f6e5894f5c3",
+      "sha256": "04d79a8c43b4e22e96c5ab55f3aabcd3df6e40576830ebcfd66a548ddab3a043",
       "executable": false
     },
     "src/purse/recurring-schedule.ts": {

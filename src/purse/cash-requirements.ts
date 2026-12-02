@@ -3,6 +3,7 @@ import { invoiceCreditApplied } from './invoices';
 import { adoptionDeposits, currentOperationalOrder, operationalOrder } from './adoption-position';
 import { confirmedInvoiceSource, openInvoiceFlags } from './invoice-status';
 import { all, extended, get, type Actor, type Data, type State } from './types';
+import { sameOrderLineage } from './order-sources';
 import { discrepancies, hasMatchingException, linePosition } from './orders';
 import { weekOf } from './payment-terms';
 import { allowed, requirePermission } from './access';
@@ -53,7 +54,7 @@ export function cashRequirementsFromRecords(s:State,accepts:(record:Data)=>boole
         const active = o.lines.reduce((n: number, l: Data) => { const p = linePosition(s, o.id, l); return n + extended(Math.max(0, l.q - p.cancelled - p.closed), l.unitMinor); }, 0);
         const liability = poFaceShare(o, active);
         // Supplier groups are independent POs. Other POs can carry bills from earlier revisions.
-        const lineage = o.supplierGroup ? [o] : all(s, 'order').filter(p => p.request === o.request
+        const lineage = o.supplierGroup ? [o] : all(s, 'order').filter(p => sameOrderLineage(o, p)
             && p.currency === o.currency && operationalOrder(s, p) && accepts(p));
         const billed = lineage.reduce((total, source) => {
             const amounts = coverage.get(source.id);

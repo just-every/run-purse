@@ -319,7 +319,7 @@
     },
     {
       "binding": "DB",
-      "name": "0051_supplier_onboarding.sql",
+      "name": "0052_supplier_onboarding.sql",
       "sha256": "d04a0175426e29fb9f7a679161e54e4c18e89874974aa5d9d5b7562e299f32b4",
       "sql": "CREATE TABLE p_supplier_onboarding_links (\n    hash TEXT PRIMARY KEY,\n    proposal TEXT NOT NULL UNIQUE,\n    proposal_revision TEXT NOT NULL,\n    supplier_revision TEXT NOT NULL,\n    expires_at INTEGER NOT NULL,\n    consumed_at INTEGER\n);\n"
     }
