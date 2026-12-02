@@ -69,6 +69,32 @@ test('Only the current author can recover a deleted saved view at its original I
  assert.ok((await h.state()).data.audit.some(row => row.record===original.id && row.action==='saved-report-restore'));
 });
 
+test('A new installation can import a backup taken after a saved view was recovered', async t => {
+ const source = await savedReportFixture();
+ t.after(() => source.close());
+ const {h, finance} = source;
+ const path = '/api/purse/saved-reports';
+ const saved = await source.save({department:'Operations', groupBy:'glAccount'}, 'Recovered spend');
+ assert.equal(saved.status, 200);
+ const {id, version, name, filters} = saved.value;
+ assert.equal((await h.send(path, {id, version, remove:true}, finance)).status, 200);
+ const recovered = await h.send(path+'/'+id+'/restore', {version, name, filters}, finance);
+ assert.equal(recovered.status, 200);
+ const later = await source.save({groupBy:'supplier'}, 'Later spend');
+ assert.equal(later.status, 200);
+
+ const archive = join(h.dir, 'after-report-recovery.rer');
+ const service = await createPortability({db:h.db, buckets:{ORIGINALS:h.originals}, policy:portability});
+ await exportArchive(service, archive, []);
+ const scratch = await harness();
+ t.after(() => scratch.close());
+ const target = await createPortability({db:scratch.db, buckets:{ORIGINALS:scratch.originals}, policy:portability});
+ await importArchive(target, archive, []);
+ const {results} = await scratch.db.prepare("SELECT value FROM p_records WHERE kind='savedReport' ORDER BY id").all();
+ assert.deepEqual(results.map(row => JSON.parse(row.value)), [recovered.value, later.value].sort((a, b) => a.id.localeCompare(b.id)));
+ assert.equal((await scratch.db.prepare('SELECT count(*) n FROM p_saved_report_schedules').first()).n, 0);
+});
+
 test('Saved definitions never restore authority and refuse revoked scope, foreign members and erased identity',async t=>{
  const f=await savedReportFixture();t.after(()=>f.close());const {h,cmd}=f;
  const auditor=await h.member(reportMail(4126),['auditor']);assert.equal((await f.save({},'synthetic-purse-4127',auditor)).status,403);assert.equal((await h.send('/api/purse/saved-reports',undefined,auditor)).value.maySave,false);

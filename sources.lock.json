@@ -1176,7 +1176,7 @@
       "executable": false
     },
     "scripts/installer/restore-saved-reports.mjs": {
-      "sha256": "5fde73900dda7d38c5ac75d0fd4d1f356d1e73e84bcec2296377720d3a807471",
+      "sha256": "8474beac5e2e37c456acca813859eacc9e9588afeaf06fd466e2877a7b5999f5",
       "executable": false
     },
     "scripts/installer/restore-scim.mjs": {
@@ -6312,7 +6312,7 @@
       "executable": false
     },
     "tests/saved-reports.test.mjs": {
-      "sha256": "7c593450c9ea9cae680ab065e2e53de3b20b8c9fab3e74cea450baad1537901d",
+      "sha256": "0267830122dd7e15f417e8f3ede4c99dd4c3824f7e72b7651c4193bc655293fe",
       "executable": false
     },
     "tests/scim.test.mjs": {
