@@ -14,7 +14,7 @@ Purse reads the documented CSV layout: choose **Download documented example CSV*
 Your agent can review and load saved Procurify JSON for people, vendors,
 requests, purchase orders and receiving history. See the response formats,
 role review, reconciliation and resume steps in
-[Moving purchasing history into Purse](../IMPORTING.md#procurify-rest-json-files).
+[the repository’s import guide](https://github.com/just-every/run-purse/blob/main/IMPORTING.md).
 
 ## Bring suppliers from Coupa
 

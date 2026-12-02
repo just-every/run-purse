@@ -16,7 +16,8 @@ export const ids = {
 };
 export async function files() {
     const inputs = await Promise.all((await readdir(fixture)).sort().map(async filename => ({
-        filename, endpoint: endpoints[filename] ?? '/api/v2/purchase_orders/' + filename.slice(3, -5) + '/',
+        filename, endpoint: endpoints[filename] ?? (filename.startsWith('vendor-')
+            ? '/api/v3/vendors/' + filename.slice(7, -5) + '/' : '/api/v2/purchase_orders/' + filename.slice(3, -5) + '/'),
         json: await readFile(new URL(filename, fixture), 'utf8'),
     })));
     return { people: inputs.filter(input => input.endpoint.startsWith('/api/v3/users/?')), purchasing: inputs.filter(input => !input.endpoint.startsWith('/api/v3/users/?')) };

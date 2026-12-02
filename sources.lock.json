@@ -172,7 +172,7 @@
       "executable": false
     },
     "docs/move-in.md": {
-      "sha256": "6e135ae18da14caee463d36f7572a726721f028f2ccc4ffb919a162e4cb87d36",
+      "sha256": "978c231b5659766f8594539f5e58d5ca19a62d2c75cff7b41975b200ddc1fa0c",
       "executable": false
     },
     "docs/orders.md": {
@@ -220,7 +220,7 @@
       "executable": false
     },
     "IMPORTING.md": {
-      "sha256": "d26a3d4a730f813e11730dd8a01e890d1d3b56d5062c66032c0a074eef972e55",
+      "sha256": "ae2d27fdbab6ed093f0a7816acb442de43e0cb2a2d9f9792e82b047b3aa36eb3",
       "executable": false
     },
     "LICENSE": {
@@ -4228,7 +4228,7 @@
       "executable": false
     },
     "src/purse/procurify-export.ts": {
-      "sha256": "8ad84b6e4e17402c84d66318be0207a09c076ca084689eadc91ebcbdb0cc901e",
+      "sha256": "b7bcc5b10d8b26ba42a3f0fc9e16dcfe3ffc456c6d9ee42dd2ed7dfe4529238e",
       "executable": false
     },
     "src/purse/procurify-lines.ts": {
@@ -6191,8 +6191,16 @@
       "sha256": "23417d0393d9b668d40f2f1451d92db08116b0d777cdb71b6370630f5975518f",
       "executable": false
     },
+    "tests/fixtures/procurify-export/vendor-4003.json": {
+      "sha256": "9a29ca7b909bb70618deca9d555460e51f4250aedcdb38bbafd32ac70f2ddfdf",
+      "executable": false
+    },
+    "tests/fixtures/procurify-export/vendor-4021.json": {
+      "sha256": "b2de8ac6dbb706a1abb88536bc08dab46d892425fe931a0b6ecf8e19741898ff",
+      "executable": false
+    },
     "tests/fixtures/procurify-export/vendors.json": {
-      "sha256": "55ac4b1a7bb9726fa9b8477d34836156f5633015b31e581cd3ccf4dfd30cbee6",
+      "sha256": "72fc0fb8d797a08e4b16ce87f22c3b4761a387a8df8b2c90e81fcdd0dbd63fb5",
       "executable": false
     },
     "tests/fixtures/procurify-vendors.csv": {
@@ -6368,7 +6376,7 @@
       "executable": false
     },
     "tests/procurify-export-fixture.mjs": {
-      "sha256": "1ffb41af079aadbc4172bcb80790ad43e89e4c1a33276f3ac185bdd1ba60f029",
+      "sha256": "250468c419fbd065f51d881e32c23a227282e98abbf910751d9b3fc88757b304",
       "executable": false
     },
     "tests/procurify-export.test.mjs": {

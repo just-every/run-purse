@@ -43,7 +43,7 @@ cancelled history. Preserve a restore point and the source archive before applyi
 | --- | --- |
 | `/api/v3/users/?pending_invite=false` | Active/inactive native member and owner-visible roster. Exact source user ID, name, role label, department, location, position and phone remain on the roster. |
 | `/api/v3/users/?pending_invite=true` | Reported as pending invitations. No invitations are reproduced. |
-| `/api/v3/vendors/` | Supplier and contacts. Source vendor ID, active state, external ID, terms, notes and address evidence are retained. Inactive vendors are blocked. Active vendors go through normal Purse screening before new purchasing. |
+| `/api/v3/vendors/` and `/api/v3/vendors/{id}/` for historical inactive vendor IDs | Supplier and contacts. Source vendor ID, active state, external ID, terms, notes and address evidence are retained. Inactive vendors are blocked. Active vendors go through normal Purse screening before new purchasing. |
 | `/api/v2/global/orders/` and `/api/v3/order-items/` | Historical requests and their lines, matched by exact request and item IDs. The migrated requester sees their records through their own membership. |
 | `/api/v2/purchase_orders/{id}/` | Historical POs with the original number, active/status and fulfilment states, revision, timestamp, line IDs and amounts. Supply a detail response for each PO in the export. |
 | `/api/v3/receipt/items/` | Historical accepted quantity, linked by exact PO item, with original timestamps, source receiver and rejected quantity as evidence. |

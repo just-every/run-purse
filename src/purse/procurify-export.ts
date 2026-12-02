@@ -29,7 +29,7 @@ function assertNoProtectedFields(value: unknown) {
     if (!object(value)) return;
     for (const [field, item] of Object.entries(value)) {
         if (item === null || item === '' || Array.isArray(item) && !item.length) continue;
-        if (/^(?:creditcards?|payment_methods?|default_payment_method|bank_.*|.*routing_number|.*tax_id|tin|ssn|card_number)$/i.test(field)) {
+        if (/^(?:creditcards?|payment_methods?|default_payment_method|bank_.*|.*routing_number|.*tax_id|vendor_tax_id_masked|tin|ssn|card_number)$/i.test(field)) {
             // API output may include a non-sensitive numeric method reference.
             requireThat(Number.isSafeInteger(item) && /^(?:creditcard|default_payment_method|payment_method)$/.test(field),
                 'Export includes protected data. Use a response with those fields excluded before uploading.');
@@ -48,8 +48,10 @@ export function readProcurifyFiles(files: unknown, roster: boolean) {
             && file.filename !== procurifyReceiptFile && !names.has(file.filename) && typeof file.endpoint === 'string' && typeof file.json === 'string',
             'Each file requires a unique JSON filename, source endpoint and original response text');
         names.add(file.filename);
-        const detail = /^\/api\/v2\/purchase_orders\/([^/?#]+)\/$/.exec(file.endpoint);
-        const kind = detail ? 'order' : endpoints[file.endpoint as keyof typeof endpoints];
+        const orderDetail = /^\/api\/v2\/purchase_orders\/([^/?#]+)\/$/.exec(file.endpoint);
+        const vendorDetail = /^\/api\/v3\/vendors\/(\d+)\/$/.exec(file.endpoint);
+        const detail = orderDetail ?? vendorDetail;
+        const kind = orderDetail ? 'order' : vendorDetail ? 'vendor' : endpoints[file.endpoint as keyof typeof endpoints];
         requireThat(typeof kind === 'string' && (kind === 'user') === roster, 'Unsupported Procurify endpoint for this import door');
         const bytes = new TextEncoder().encode(file.json);
         size += bytes.length;
@@ -78,7 +80,7 @@ export function readProcurifyFiles(files: unknown, roster: boolean) {
         for (const [index, row] of records.entries()) {
             requireThat(object(row), 'Expected a Procurify record in ' + file.filename);
             const id = sourceId(kind === 'order' ? row.procurify_PO : kind === 'request' ? row.num : row.id);
-            requireThat(!detail || detail[1] === id || detail[1] === row.uuid, 'Purchase order response ID differs from its endpoint');
+            requireThat(!detail || detail[1] === id || orderDetail && detail[1] === row.uuid, 'Response ID differs from its endpoint');
             rows.push({ kind, sourceId: id || 'missing:' + file.filename + ':' + (index + 1), row, file: file.filename, index: index + 1, hash, pending: file.endpoint === '/api/v3/users/?pending_invite=true' });
         }
     }
