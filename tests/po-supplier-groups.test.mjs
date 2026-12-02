@@ -95,7 +95,7 @@ test('Native supplier groups reconcile source lines, frozen originals, separate 
 
 });
 
-test('Supplier group conversion fences complete-request variance, required budget owners, stale authority and concurrent once-only issuance',async t=>{
+test('Supplier group conversion fences complete-request variance, required budget owners, stale authority and concurrent once-only issuance, and an approver line supplier correction reserves and issues the exact tax for each line budget',async t=>{
  const h=await harness();t.after(()=>h.close());const f=await supplierGroupsFixture(h,{budgetMinor:100000,absoluteMinor:5000}),{cmd,buyer}=f;
  const r=await f.create(),edit=f.edits(r,{lines:[{id:r.lines[0].id,unitMinor:64000},{id:r.lines[1].id,supplier:f.suppliers[1].id,unitMinor:44000}]});
  const pending=await f.convert(r,{conversionEdits:edit,issue:true});assert.equal(pending.status,'pending');assert.equal(pending.buyerConversion.withinLimit,false);assert.equal((await h.state()).data.order.length,0);await cmd('convert',{id:r.id,revision:2,issue:true},buyer,409);
@@ -127,9 +127,10 @@ test('Supplier group conversion fences complete-request variance, required budge
  for(const supplier of [blocked.id,proposal.fields.supplier]){const before=(await h.state()).data;await cmd('convert',{id:refused.id,revision:1,conversionEdits:f.edits(refused,{lines:[{id:refused.lines[1].id,supplier}]})},buyer,409);assert.deepEqual((await h.state()).data,before);}
  const held=await f.create(),heldOrders=(await f.convert(held)).supplierOrders;const sourceBefore=(await h.state()).data;await cmd('issue',{id:heldOrders[0].id,revision:1,reason:'Stale group revision refused'},buyer,409);assert.deepEqual((await h.state()).data,sourceBefore);await cmd('member',{email:groupMail(8102),name:'Revoked purchase approver',roles:['requester'],active:true});const revoked=(await h.state()).data;await cmd('issue',{id:heldOrders[0].id,revision:2,reason:'Revoked approval cannot issue any group'},buyer,409);assert.deepEqual((await h.state()).data,revoked);await cmd('member',{email:groupMail(8102),name:'Current purchase approver',roles:['approver'],active:true});await cmd('member',{email:groupMail(8103),name:'Revoked buyer',roles:['requester'],active:true});const unchanged=(await h.state()).data;await cmd('issue',{id:heldOrders[0].id,revision:2,reason:'Revoked issue refused'},buyer,403);await cmd('convert',{id:refused.id,revision:1,conversionEdits:f.edits(refused)},buyer,403);assert.deepEqual((await h.state()).data,unchanged);
  assert.equal(validatePurchasingArchive((await h.db.prepare('SELECT * FROM p_records').all()).results),true);
+ await lineSupplierTaxCorrection(t);
 });
 
-test('An approver line supplier correction reserves and issues the exact tax for each line budget', async t => {
+async function lineSupplierTaxCorrection(t) {
  const h=await harness(); t.after(()=>h.close());
  const {cmd,draft,policies,suppliers,requester,approver,buyer}=await supplierGroupsFixture(h);
  await cmd('policy',{...policies[0],editRules:{goods:{allowed:['supplier']}}});
@@ -156,4 +157,4 @@ test('An approver line supplier correction reserves and issues the exact tax for
   [[suppliers[0].id,6000,66000,'issued'],[suppliers[1].id,0,40000,'issued']]);
  assert.deepEqual(await positions(),[[0,66000],[0,40000]]);
  assert.equal(validatePurchasingArchive((await h.db.prepare('SELECT * FROM p_records').all()).results),true);
-});
+}
