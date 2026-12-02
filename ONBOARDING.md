@@ -23,6 +23,8 @@ The Purse edition owns:
 Use a private answers file with `OWNER_EMAIL` and a `company` object.
 The owner address grants the local first owner access. The company name,
 currency and IANA time zone initialize **Settings → Business and authority**.
+Company setup requires a currency with two minor-unit digits for Purse's
+fixed two-decimal money arithmetic.
 Set `company.email` to a mailbox the company wants to publish for supplier
 and purchasing questions. It appears as **Contact purchasing** on the
 signed-out lobby. Keep private addresses and credentials out of `company`.

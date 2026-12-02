@@ -440,7 +440,7 @@
       "executable": false
     },
     "ONBOARDING.md": {
-      "sha256": "c01649ea22b7452ca257a7ed8c0a245cdcf79cfce9502d0fc502b650d0df86cb",
+      "sha256": "92cacf7a1c8801a61f71787910729d0e1806aaacfb98baa23b5e704f838e0e7b",
       "executable": false
     },
     "OPERATIONS.json": {
@@ -780,7 +780,7 @@
       "executable": false
     },
     "RUN-LOCALLY.md": {
-      "sha256": "59e67cfb357a5812c1e4e7fae3d5f97aeca5dd1abca12709c574a708c8d2d738",
+      "sha256": "2e5b8ff57cf81879dae59144a49f8a10d580e922cf4029797d67fe9e0dce2f56",
       "executable": false
     },
     "scripts/build-deployment-spec.mjs": {
@@ -1064,7 +1064,7 @@
       "executable": false
     },
     "scripts/installer/restore-history.mjs": {
-      "sha256": "3b6cfbba8e5aa70f9910fb85615213f4d5a582ed44f7fc23c36ff337f6d8f63e",
+      "sha256": "12835cde27d77e7a29b7dadb12e529c271e360d301ee2066ff5e90456d0c4638",
       "executable": false
     },
     "scripts/installer/restore-intake.mjs": {
@@ -3848,7 +3848,7 @@
       "executable": false
     },
     "src/purse/erasure-history.ts": {
-      "sha256": "1a9c2793ac301d1d27e8b1ba35373937cb7c02121042e5a1c00143ca5bc268f0",
+      "sha256": "0bc1d125f56fbfb3e2942171de99b8f7ff809f0e2306b31f6332cec7e3c70eb4",
       "executable": false
     },
     "src/purse/erasure-journal.d.mts": {
@@ -3888,7 +3888,7 @@
       "executable": false
     },
     "src/purse/first-run.ts": {
-      "sha256": "195937862d66e7c6611236185f1adf63f4e9ac341225a0c0ec98ece58f37480b",
+      "sha256": "109d48f7931742947b1a72e4d1379b6956387e81a2c8dcc2e129fa4e087b5444",
       "executable": false
     },
     "src/purse/gsa-rates.ts": {
@@ -6048,7 +6048,7 @@
       "executable": false
     },
     "tests/first-run.test.mjs": {
-      "sha256": "2fb506af1e7b44512ed90d64626c9795e0cf73b2e1792da51b85fa3e5b8c2dd0",
+      "sha256": "91540aee69b932f652bc9d0b3a772c70b34b820445507844c1c983dfea13c94d",
       "executable": false
     },
     "tests/fixtures/boulder-logo.png": {

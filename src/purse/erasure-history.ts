@@ -13,7 +13,7 @@ export async function isEmptyForRestore(db: D1Database): Promise<boolean> {
 /** How this installation's erasure history was established, read from the installation-local restore report. */
 export async function erasureHistory(db: D1Database): Promise<Data> {
  const row = await db.prepare("SELECT * FROM p_restore_history WHERE id='main'").first<Data>();
- if (!row) return { state: 'native', label: null };
+ if (!row || (!row.restored_at && !row.acknowledged_at)) return { state: 'native', label: null };
  if (!row.restored_at) return { state: 'acknowledged', label: null, acknowledgedBy: row.acknowledged_by, acknowledgedAt: row.acknowledged_at };
  if (row.journal_supplied === 1) return { state: 'journal-supplied', label: 'Restored with the latest archive supplied as the erasure journal', journalSupplied: true, archiveAt: row.archive_at, restoredAt: row.restored_at };
  return { state: 'unverified', label: unverifiedHistory, journalSupplied: false, acknowledgedBy: row.acknowledged_by, acknowledgedAt: row.acknowledged_at, archiveAt: row.archive_at, restoredAt: row.restored_at };

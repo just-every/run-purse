@@ -1,7 +1,13 @@
 import assert from 'node:assert/strict';
+import { join } from 'node:path';
 import test from 'node:test';
 import { build } from 'esbuild';
 import { withFirstRun } from '@runeditrun/rer/modules/first-run';
+import { createPortability } from '@runeditrun/rer/modules/portability';
+import { exportArchive, importArchive } from '@runeditrun/rer/modules/portability/files';
+import portability from '../scripts/installer/portability.mjs';
+import { unverifiedHistory } from '../scripts/installer/restore-history.mjs';
+import { reauthenticateErasure } from './erasure-flow.mjs';
 import { harness } from './purse-harness.mjs';
 
 const { outputFiles } = await build({
@@ -15,6 +21,18 @@ const company = {
     purchaseCategories: [{ name: 'Lighting components', purchaseType: 'goods' }],
 };
 
+const start = (h, content, env = {}) => withFirstRun({ fetch: () => new Response('OK') }, { content, apply: applyFirstRun })
+    .fetch(new Request(h.origin), { DB: h.db, ...env });
+
+test('company setup refuses currencies outside Purse’s two-decimal money model before writing any records', async t => {
+    const h = await harness();
+    t.after(() => h.close());
+    for (const currency of ['JPY', 'KWD', 'ZZZ']) {
+        await assert.rejects(applyFirstRun({ DB: h.db }, { ...company, currency }), { status: 400 });
+        assert.equal((await h.db.prepare("SELECT COUNT(*) AS count FROM p_records WHERE business='main'").first()).count, 0);
+    }
+});
+
 test('company setup writes one audited set of native settings and forms and preserves subsequent edits', async t => {
     const h = await harness();
     t.after(() => h.close());
@@ -23,14 +41,12 @@ test('company setup writes one audited set of native settings and forms and pres
     assert.equal((await h.state()).data.business.length, 0);
     assert.equal(await companySetupComplete(h.db), false);
 
-    const start = (content, env = {}) => withFirstRun({ fetch: () => new Response('OK') }, { content, apply: applyFirstRun })
-        .fetch(new Request(h.origin), { DB: h.db, ...env });
-    await start(company, { RER_DEMO: '1' });
+    await start(h, company, { RER_DEMO: '1' });
     assert.equal(await companySetupComplete(h.db), false);
     const snapshot = () => h.db.prepare('SELECT kind, id, revision, value FROM p_records ORDER BY kind, id').all();
-    await Promise.all([start(company), start(company)]);
+    await Promise.all([start(h, company), start(h, company)]);
     const initial = await snapshot();
-    await start(company);
+    await start(h, company);
     assert.deepEqual((await snapshot()).results, initial.results);
 
     const { data } = await h.state();
@@ -60,7 +76,7 @@ test('company setup writes one audited set of native settings and forms and pres
     await h.command('intake-form', { ...data.intakeForm[0], name: 'Owner-edited components', active: false, consent: true });
     await h.command('business', { ...data.business[0], name: 'Owner-edited studio' });
     const edited = await snapshot();
-    await start({ ...company, name: 'Different setup name', currency: 'USD' });
+    await start(h, { ...company, name: 'Different setup name', currency: 'USD' });
     assert.deepEqual((await snapshot()).results, edited.results);
 });
 
@@ -75,4 +91,40 @@ test('company setup preserves an existing owner-configured workspace', async t =
     const { data } = await h.state();
     assert.deepEqual(data.business, [existing]);
     assert.deepEqual(data.intakeForm, []);
+});
+
+test('a held journal-less restore stays empty through owner setup and restores the original forms and audit', async t => {
+    const source = await harness(), target = await harness();
+    t.after(() => Promise.all([source.close(), target.close()]));
+    const previousSignal = process.env.PURSE_RESTORE_JOURNAL;
+    process.env.PURSE_RESTORE_JOURNAL = 'none';
+    t.after(() => {
+        if (previousSignal === undefined) delete process.env.PURSE_RESTORE_JOURNAL;
+        else process.env.PURSE_RESTORE_JOURNAL = previousSignal;
+    });
+    const service = h => createPortability({ db: h.db, buckets: { ORIGINALS: h.originals }, policy: portability });
+    const records = h => h.db.prepare("SELECT kind, id, value FROM p_records WHERE kind <> 'supplierMatchingKey' ORDER BY kind, id").all();
+    await start(source, company);
+    const archive = join(source.dir, 'company.rer');
+    await exportArchive(await service(source), archive, []);
+    const expected = await records(source);
+
+    const restore = await service(target);
+    await assert.rejects(importArchive(restore, archive, []), /erasure_history_unacknowledged/);
+    await start(target, { ...company, name: 'Destination defaults' });
+    const before = await target.send('/api/purse/erasure', undefined, target.owner);
+    assert.equal(before.status, 200);
+    assert.equal(before.value.empty, true);
+    assert.equal(before.value.history.state, 'native');
+    await reauthenticateErasure(target);
+    const acknowledgment = await target.send('/api/purse/erasure/history', {
+        revision: before.value.revision, acknowledgment: unverifiedHistory,
+    }, target.owner);
+    assert.equal(acknowledgment.status, 200);
+    await importArchive(restore, archive, []);
+    await start(target, company);
+    assert.deepEqual((await records(target)).results, expected.results);
+    const matching = await target.db.prepare("SELECT value FROM p_records WHERE kind='supplierMatchingKey'").first();
+    assert.deepEqual(JSON.parse(matching.value), { id: 'main', secret: null, notRestored: true });
+    assert.equal(await companySetupComplete(target.db), true);
 });

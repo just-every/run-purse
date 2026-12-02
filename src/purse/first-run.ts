@@ -9,7 +9,8 @@ export const companyContent = (declaration as { content?: FirstRunContent }).con
 
 const installer = 'installer';
 const event = 'company-first-run';
-const fresh = "NOT EXISTS (SELECT 1 FROM p_records WHERE business = 'main')";
+const fresh = `NOT EXISTS (SELECT 1 FROM p_records WHERE business = 'main')
+    AND NOT EXISTS (SELECT 1 FROM p_restore_history WHERE id = 'main')`;
 
 function codes(input: unknown, label: string) {
     requireThat(Array.isArray(input), `company.${label} must be a list of names`);
@@ -18,10 +19,16 @@ function codes(input: unknown, label: string) {
 
 export async function applyFirstRun({ DB }: { DB: D1Database }, content: FirstRunContent) {
     if (!await DB.prepare(`SELECT 1 WHERE ${fresh}`).first()) return;
+    const currency = text(content.currency, 'Company currency');
+    requireThat(
+        Intl.supportedValuesOf('currency').includes(currency)
+            && new Intl.NumberFormat('en', { style: 'currency', currency }).resolvedOptions().maximumFractionDigits === 2,
+        'Company setup requires an ISO currency with two minor-unit digits',
+    );
     const business = businessSettings({
         name: content.name,
         timezone: text(content.timeZone, 'Company time zone'),
-        currencies: [content.currency],
+        currencies: [currency],
         locations: codes(content.locations, 'locations'),
         costCentres: codes(content.costCentres, 'costCentres'),
         projects: codes(content.projects, 'projects'),
