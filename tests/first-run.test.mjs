@@ -49,6 +49,11 @@ test('company setup writes one audited set of native settings and forms and pres
     assert.deepEqual(audit.value.events.map(event => [event.actor, event.actorLabel, event.forms]), [
         ['installer', 'Purse setup', [data.intakeForm[0].id]],
     ]);
+    const publication = await h.send('/api/purse/audit?action=intake-form', undefined, h.owner);
+    assert.equal(publication.status, 200);
+    assert.deepEqual(publication.value.events.map(event => [event.actor, event.record, event.version, event.consent]), [
+        ['installer', data.intakeForm[0].id, 1, true],
+    ]);
     assert.equal(await companySetupComplete(h.db), true);
     assert.equal((await h.send('/api/purse/state')).status, 401);
 

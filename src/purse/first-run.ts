@@ -3,7 +3,7 @@ import declaration from '../first-run.json';
 import { businessSettings } from './admin';
 import { intakeFormDefinition } from './intake-forms';
 import { initializeSupplierMatching } from './supplier-identity';
-import { put, requireThat, text, type State } from './types';
+import { put, requireThat, text, uid, type State } from './types';
 
 export const companyContent = (declaration as { content?: FirstRunContent }).content;
 
@@ -44,10 +44,16 @@ export async function applyFirstRun({ DB }: { DB: D1Database }, content: FirstRu
         }, installer);
     });
     requireThat(new Set(forms.map(form => form.name.toLowerCase())).size === forms.length, 'Use distinct purchase category names');
-    for (const form of forms) put(state, 'intakeForm', form.id, form);
+    const attribution = { actor: installer, actorLabel: 'Purse setup', email: '', at: new Date().toISOString() };
+    for (const form of forms) {
+        put(state, 'intakeForm', form.id, form);
+        // Retain the publication of this form version under the installer identity.
+        put(state, 'audit', uid(), {
+            ...attribution, action: 'intake-form', record: form.id, version: form.version, consent: true, source: event,
+        });
+    }
     put(state, 'audit', event, {
-        actor: installer, actorLabel: 'Purse setup', email: '', action: event, record: 'main',
-        at: new Date().toISOString(), forms: forms.map(form => form.id),
+        ...attribution, action: event, record: 'main', forms: forms.map(form => form.id),
     });
     // One write holds the freshness check, business, forms and audit together.
     await DB.prepare(`INSERT INTO p_records (business, kind, id, revision, value)

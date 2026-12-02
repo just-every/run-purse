@@ -3888,7 +3888,7 @@
       "executable": false
     },
     "src/purse/first-run.ts": {
-      "sha256": "dfe31c3906b7f1b51468e8eaf163d7f527c755055a36666eef135c80cc277c71",
+      "sha256": "195937862d66e7c6611236185f1adf63f4e9ac341225a0c0ec98ece58f37480b",
       "executable": false
     },
     "src/purse/gsa-rates.ts": {
@@ -6048,7 +6048,7 @@
       "executable": false
     },
     "tests/first-run.test.mjs": {
-      "sha256": "9132ee26082e3af1cb9399b8ba0c519308ea638a9fd0b9e48cd7a588cba76697",
+      "sha256": "2fb506af1e7b44512ed90d64626c9795e0cf73b2e1792da51b85fa3e5b8c2dd0",
       "executable": false
     },
     "tests/fixtures/boulder-logo.png": {
