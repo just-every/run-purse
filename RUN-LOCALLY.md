@@ -247,6 +247,11 @@ destination empty, as import requires. Import restores the saved domain data;
 setup then establishes the owner and private local configuration excluded from
 the archive. Start development to use the restored installation.
 
+Start the import before setup in a recovery destination. If the import is held
+for erasure-history acknowledgment, the hold keeps the purchasing workspace
+empty while the owner runs setup and acknowledges it in Settings. Stop the app
+and retry the import after acknowledgment.
+
 Other supported operations are `rer verify`, `rer deploy` and `rer describe`.
 
 Use `rer dev --stop` or `rer preview --stop` (or Ctrl-C) before `rer build`,

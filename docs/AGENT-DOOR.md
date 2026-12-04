@@ -86,8 +86,8 @@ Structured protected fields are refused during classification, before a pending
 approval or review can retain them. The native conformance fixture additionally proves one-effect preparation, order issue, receipt and invoice replay, changed-argument conflicts, stale native versions and receiving positions, unchanged witnesses on self approval refusal, ignored caller authority flags, current native target identity, and matching native activity and door audit. Its independent requester joins through the real membership, invitation, accepted mail and confirmation lifecycle. The decision history and request thread show the agent for its sponsor; company approvers remain separately named.
 
 The additive migrations are 0042 (Business settings), 0043 (Business person
-bindings) and 0044 (agent door). Runtime modules and the CLI are pinned to Base
-`2135c394939f4a737adabdc8003b0e667b31ac5a`, released as rer 0.2.91. Existing
+bindings) and 0044 (agent door). The original door adoption used rer 0.2.91. Purse 0.2.5 moves the door to
+Base `125433419f539aba1f49128403c7529ee4e62c25` with rer 0.2.190. Existing
 applied migrations are unchanged. `agent-surface.json` is the executable
 conformance declaration used by normal `rer verify`; its fixtures use only
 public native doors and the declared network edge. The production Worker keeps

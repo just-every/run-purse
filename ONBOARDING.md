@@ -16,7 +16,36 @@ The Purse edition owns:
   migration, start, health, owner, sign-in, deployment and portability behavior;
 - `scripts/installer/ui/seed.mjs` and its background artwork, which describe
   the product presentation for setup surfaces;
-- `src/branding.json`, the tracked seed defaults.
+- `src/branding.json` and `src/first-run.json`, the tracked seed defaults.
+
+## Company first run
+
+Use a private answers file with `OWNER_EMAIL` and a `company` object.
+The owner address grants the local first owner access. The company name,
+currency and IANA time zone initialize **Settings → Business and authority**.
+Company setup requires a currency with two minor-unit digits for Purse's
+fixed two-decimal money arithmetic.
+Set `company.email` to a mailbox the company wants to publish for supplier
+and purchasing questions. It appears as **Contact purchasing** on the
+signed-out lobby. Keep private addresses and credentials out of `company`.
+RER writes company content and shared branding details to tracked source.
+
+For company-specific coding, provide `locations`, `costCentres` and
+`projects` as lists of names. They default to Main, General and General.
+`purchaseCategories` takes up to 50 objects with a `name` and `purchaseType`
+of `goods`, `services`, `software`, `contractors` or `equipment`. Goods and
+Services are the default forms. Each form prefills the requested category and
+currency. Coding with a single choice is prefilled. For dimensions with several
+choices, staff choose the applicable code.
+
+Submitting company setup answers authorizes publication of the initial forms
+and any supplied public contact. The first run inserts the profile and forms
+atomically into a fresh workspace and records a **Purse setup** event in Audit. The same setup can be run again
+without replacing purchasing records. Native sign-in and purchasing permissions
+still govern access. The owner uses Settings to grant staff capabilities and
+configure approval rules, and uses Suppliers or Imports to review known
+suppliers. Supplier offers and invitations continue to use Purse's existing
+link-based flows.
 
 ## Installation branding
 

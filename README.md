@@ -31,9 +31,16 @@ It uses an installed matching runtime or a checksum-verified copy cached under
 `~/.rer/node/`; it does not change global Node installations. See
 `RUN-LOCALLY.md` for runtime selection and recovery.
 
+For an agent setting up a company, pass its details with
+`rer setup --answers PATH --non-interactive`. Purse starts with the company's
+purchasing settings and request forms, and the staff workspace opens after
+sign-in. Suppliers can find the company's purchasing contact at `/` when
+provided. See [company first run](ONBOARDING.md#company-first-run).
+
 After `RER_READY`, `dev` prints `RER_SIGNED_IN EMAIL` and `RER_OPEN URL`.
-Open that URL in a browser on the machine running Purse. It signs in the owner
-and takes them to `/setup` to finish first-run setup. Both the human-readable
+Open that URL in a browser on the machine running Purse. It signs in the owner.
+Without company first-run content, the owner finishes setup at `/setup`.
+Both the human-readable
 link and `RER_OPEN` carry a credential. Keep dev output private.
 `dev --as PERSONA` starts as a persona or signed out. Local sign-in is one
 click; mail is silently suppressed and no inbox is shown. Until first-run

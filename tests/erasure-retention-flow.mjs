@@ -6,6 +6,7 @@ import {createPortability} from '@runeditrun/rer/modules/portability';
 import {exportArchive,importArchive} from '@runeditrun/rer/modules/portability/files';
 import portability from '../scripts/installer/portability.mjs';
 import {harness} from './purse-harness.mjs';
+import {company, companyStart} from './first-run-flow.mjs';
 import {reauthenticateErasure} from './erasure-flow.mjs';
 
 const yearsAgo=n=>{const d=new Date();d.setUTCFullYear(d.getUTCFullYear()-n);return d.toISOString().slice(0,10)};
@@ -86,7 +87,9 @@ export async function retentionFlow(t){
 }
 export async function restoreHoldFlow(t){
  const source=await harness();t.after(()=>source.close());
- await source.command('business',{name:'synthetic-purse-720',currencies:['USD'],locations:['Denver'],costCentres:['Operations'],projects:['Equipment']});
+ const {start, companySetupComplete} = await companyStart();
+ await start(source);
+ const installed = (await source.state()).data;
  const requester=await source.member('synthetic-purse-721@example.test',['requester']);void requester;
  const service=await createPortability({db:source.db,buckets:{ORIGINALS:source.originals},policy:portability}),archive=join(source.dir,'synthetic-purse-fresh.rer');await exportArchive(service,archive,[]);
  const fresh=await harness({empty:true});t.after(()=>fresh.close());
@@ -94,7 +97,9 @@ export async function restoreHoldFlow(t){
  const target=await createPortability({db:fresh.db,buckets:{ORIGINALS:fresh.originals},policy:portability}),rows=async()=>(await fresh.db.prepare('SELECT COUNT(*) AS n FROM p_records').first()).n;
  const signal=process.env.PURSE_RESTORE_JOURNAL;process.env.PURSE_RESTORE_JOURNAL='none';t.after(()=>{process.env.PURSE_RESTORE_JOURNAL=signal});
  // Held: no later journal and no acknowledgment, so nothing is restored.
- await assert.rejects(importArchive(target,archive,[]),/erasure_history_unacknowledged/);assert.equal(await rows(),0);
+ await assert.rejects(importArchive(target,archive,[]),/erasure_history_unacknowledged/);
+ await start(fresh, {...company, name:'Destination defaults'});
+ assert.equal(await rows(),0);
  // The current native owner acknowledges the exact limit with fresh proof; a buyer-grade or unproven attempt cannot.
  let meta=(await fresh.send('/api/purse/erasure',undefined,owner)).value;assert.equal(meta.history.state,'native');
  const ack=(body,cookie=owner)=>fresh.send('/api/purse/erasure/history',{revision:meta.revision,...body},cookie);
@@ -104,6 +109,17 @@ export async function restoreHoldFlow(t){
  const acknowledged=await ack({acknowledgment:unverified});assert.equal(acknowledged.status,200,JSON.stringify(acknowledged.value));assert.equal(acknowledged.value.state,'acknowledged');
  assert.equal(await rows(),0,'The acknowledgment is not a business record, so the destination stays empty');
  await importArchive(target,archive,[]);assert.ok(await rows()>0);
+ await start(fresh);
+ assert.equal(await companySetupComplete(fresh.db),true);
+ const restored = (await fresh.state(owner)).data;
+ assert.deepEqual(restored.business, installed.business);
+ assert.deepEqual(restored.intakeForm, installed.intakeForm);
+ const publication = await fresh.send('/api/purse/audit?action=intake-form', undefined, owner);
+ assert.equal(publication.status,200);
+ assert.deepEqual(publication.value.events.map(event=>[event.actor,event.record,event.version,event.consent]),
+  [['installer',installed.intakeForm[0].id,1,true]]);
+ const matching=await fresh.db.prepare("SELECT value FROM p_records WHERE kind='supplierMatchingKey'").first();
+ assert.deepEqual(JSON.parse(matching.value),{id:'main',secret:null,notRestored:true});
  meta=(await fresh.send('/api/purse/erasure',undefined,owner)).value;
  assert.equal(meta.history.state,'unverified');assert.equal(meta.history.label,unverified);assert.equal(meta.history.journalSupplied,false);assert.equal(meta.history.acknowledgedBy,'owner@example.test');assert.ok(Date.parse(meta.history.archiveAt)<=Date.parse(meta.history.restoredAt));
  // A restore that supplies the latest archive as its journal needs no acknowledgment and says so.

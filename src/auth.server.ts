@@ -12,6 +12,7 @@ import { identitySettingsPath, identitySettingsResponse } from './purse/identity
 import { samlProviders } from './purse/saml-config'
 import { samlResponse } from './purse/saml'
 import { samlControls } from './purse/saml-control'
+import { companyContent, companySetupComplete } from './purse/first-run'
 
 // The edition's declared theme (public/rer-theme.css), as Base frames link it.
 const theme = { href: themePath, productName: branding.name, accentColor: branding.primaryColor }
@@ -106,7 +107,8 @@ export async function authResponse(request: Request, original: Bindings): Promis
  }
  if (url.pathname.startsWith('/auth/')) return fontDocumentResponse(await createAuthHandler(operatorAuth(env))(request))
  if (url.pathname === '/setup' || url.pathname === '/app' || url.pathname.startsWith('/app/')) {
-  const setup = await firstRunResponse(request, env, operatorAuth(env), { theme })
+  const defaultsApplied = companyContent && env.RER_DEMO !== '1' ? companySetupComplete : undefined
+  const setup = await firstRunResponse(request, env, operatorAuth(env), { theme, defaultsApplied })
   if (setup) return setup
  }
 
