@@ -5,7 +5,8 @@ import { themeFrame } from './base/theme-frame'
 import { createOperatorAuth, createAuthHandler, createSignInHandler, devNotFound, securityHeaders, type AuthConfig } from './modules/operator-auth/index.mjs'
 import { createOwnerMailProofHandler } from '@runeditrun/rer/modules/operator-auth'
 import { operatorMail } from './mail.server.mjs'
-import { createOwnerClaimHandler } from './modules/owner-claim/index.mjs'
+import { createIdpOwnerClaimHandler, createOwnerClaimHandler } from './modules/owner-claim/index.mjs'
+import { createDependencies } from './modules/dependencies/index.mjs'
 import branding, { themePath } from './branding'
 import { scimIdentityAdmission } from './purse/identity-scim'
 import { identityProviderConfiguration, type IdentityBindings } from './purse/identity-config'
@@ -41,6 +42,9 @@ export interface Bindings extends IdentityBindings {
  /** Retain during owner rotation until all ciphertext has been checked. */
  PROTECTED_DATA_PREVIOUS_KEY?: string
  SESSION_SECRET: string
+ INSTALLATION_KEY?: string
+ INSTALLATION_KEY_PREVIOUS?: string
+ IDENTITY_PROVIDER?: string
  SETUP_TOKEN?: string
  MAIL_PROVIDER?: 'none' | 'development' | 'resend' | 'sendgrid' | 'cloudflare' | 'rer'
  MAIL_RELAY_URL?: string
@@ -58,14 +62,25 @@ export interface Bindings extends IdentityBindings {
 }
 
 export const runtimeBindings = (env: Bindings): Bindings => env.RER_DEV_ORIGIN && env.AUTH_LOCAL === 'true' ? { ...env, AUTH_ORIGIN: env.RER_DEV_ORIGIN } : env
-export const authConfig = (env: Bindings): AuthConfig => ({ origin: env.AUTH_ORIGIN, local: env.AUTH_LOCAL === 'true', OWNER_EMAIL: env.OWNER_EMAIL, SESSION_SECRET: env.SESSION_SECRET, SETUP_TOKEN: env.SETUP_TOKEN, MAIL_FROM: env.MAIL_FROM, ...identityProviderConfiguration(env), branding: { productName: branding.name, accentColor: branding.primaryColor, signInPath: '/signin', theme: theme.href } })
+export function authConfig(env: Bindings): AuthConfig {
+ const identity = identityProviderConfiguration(env)
+ return {
+  ...identity, origin: env.AUTH_ORIGIN, local: env.AUTH_LOCAL === 'true', OWNER_EMAIL: env.OWNER_EMAIL,
+  SESSION_SECRET: env.SESSION_SECRET, SETUP_TOKEN: env.SETUP_TOKEN, MAIL_FROM: env.MAIL_FROM,
+  INSTALLATION_KEY: env.INSTALLATION_KEY, INSTALLATION_KEY_PREVIOUS: env.INSTALLATION_KEY_PREVIOUS,
+  // Existing installations can keep a statically configured provider named auth.
+  dependencies: Boolean(env.INSTALLATION_KEY) && !identity.providers?.some(provider => provider.id === 'auth'),
+  branding: { productName: branding.name, accentColor: branding.primaryColor, signInPath: '/signin', theme: theme.href },
+ }
+}
+const clientIp = (request: Request) => request.headers.get('CF-Connecting-IP') ?? ''
 const authMailSender = (env: Bindings) => env.MAIL_PROVIDER === 'none' ? undefined : operatorMail(env)
 const ownerMail = createOwnerMailProofHandler((env: Bindings) => ({
  db: env.DB, config: authConfig(env), mailSender: authMailSender(env), mailProofDeployment: env,
 }))
 
 export function operatorAuth(env: Bindings) {
- const auth = scimIdentityAdmission(createOperatorAuth({ db: env.DB, config: authConfig(env), mailSender: authMailSender(env), clientIp: request => request.headers.get('CF-Connecting-IP') ?? '' }), env.DB)
+ const auth = scimIdentityAdmission(createOperatorAuth({ db: env.DB, config: authConfig(env), mailSender: authMailSender(env), clientIp }), env.DB)
  return samlProviders(env).length ? samlControls(auth,env.DB,env.AUTH_ORIGIN) : auth
 }
 
@@ -79,6 +94,22 @@ async function html(body: string) {
 export async function authResponse(request: Request, original: Bindings): Promise<Response | null> {
  const env = runtimeBindings(original), url = new URL(request.url)
  if (url.pathname.startsWith('/__dev/')) return devNotFound()
+ if (url.pathname.startsWith('/.well-known/rer-') || url.pathname.startsWith('/auth/dependencies/')) {
+  const config = authConfig(env)
+  if (config.dependencies) {
+   const claim = createIdpOwnerClaimHandler({ db: env.DB, authConfig: config, clientIp: () => clientIp(request) })
+   const linked = await createDependencies({
+    db: env.DB, INSTALLATION_KEY: env.INSTALLATION_KEY, INSTALLATION_KEY_PREVIOUS: env.INSTALLATION_KEY_PREVIOUS,
+    origin: config.origin, local: config.local, name: branding.name, provider: env.IDENTITY_PROVIDER,
+    auth: operatorAuth(env),
+    claimOwner: token => claim(new Request(config.origin + '/auth/owner-claim', {
+     method: 'POST', headers: { Host: url.host, Origin: config.origin, 'Content-Type': 'application/json' },
+     body: JSON.stringify({ token }),
+    })),
+   }).handle(request)
+   if (linked) return linked
+  }
+ }
  if (url.pathname === identitySettingsPath) return identitySettingsResponse(request, env, operatorAuth(env), html)
  if (url.pathname.startsWith('/auth/saml/')) return samlResponse(request, env, operatorAuth, html)
  // Base pin replacement has no edition transaction fence yet. Keep these
@@ -108,8 +139,12 @@ export async function authResponse(request: Request, original: Bindings): Promis
  }
  // Base's signed owner claim, served only where its public keys are configured.
  if (url.pathname === '/auth/owner-claim' && env.RER_OWNER_CLAIM_PUBLIC_KEYS) {
-  const claim = createOwnerClaimHandler({ db: env.DB, authConfig: authConfig(env), clientIp: request => request.headers.get('CF-Connecting-IP') ?? '', issuer: env.RER_OWNER_CLAIM_ISSUER ?? '', installationId: env.RER_OWNER_CLAIM_INSTALLATION_ID ?? '', appOrigin: env.AUTH_ORIGIN, expectedEmail: env.OWNER_EMAIL.toLowerCase(), publicKeys: JSON.parse(env.RER_OWNER_CLAIM_PUBLIC_KEYS) })
+  const claim = createOwnerClaimHandler({ db: env.DB, authConfig: authConfig(env), clientIp, issuer: env.RER_OWNER_CLAIM_ISSUER ?? '', installationId: env.RER_OWNER_CLAIM_INSTALLATION_ID ?? '', appOrigin: env.AUTH_ORIGIN, expectedEmail: env.OWNER_EMAIL.toLowerCase(), publicKeys: JSON.parse(env.RER_OWNER_CLAIM_PUBLIC_KEYS) })
   return fontDocumentResponse((await claim(request))!)
+ }
+ if (url.pathname === '/auth/owner-claim') {
+  const config = authConfig(env)
+  if (config.dependencies) return createIdpOwnerClaimHandler({ db: env.DB, authConfig: config, clientIp })(request)
  }
  if (url.pathname.startsWith('/auth/')) {
   const proof = await ownerMail(request, env)

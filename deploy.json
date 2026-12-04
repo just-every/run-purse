@@ -14,7 +14,8 @@
   "publicSettings": [
     "MAIL_PROVIDER",
     "MAIL_FROM",
-    "MAIL_RELAY_URL"
+    "MAIL_RELAY_URL",
+    "IDENTITY_PROVIDER"
   ],
   "vars": {
     "AUTH_LOCAL": "false",
@@ -30,6 +31,15 @@
     {
       "binding": "SESSION_SECRET",
       "environment": "SESSION_SECRET"
+    },
+    {
+      "binding": "INSTALLATION_KEY",
+      "environment": "INSTALLATION_KEY"
+    },
+    {
+      "binding": "INSTALLATION_KEY_PREVIOUS",
+      "environment": "INSTALLATION_KEY_PREVIOUS",
+      "optional": true
     },
     {
       "binding": "SETUP_TOKEN",

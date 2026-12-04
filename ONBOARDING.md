@@ -48,6 +48,19 @@ staff capabilities and configure approval rules, and uses Suppliers or Imports t
 suppliers. Supplier offers and invitations continue to use Purse's existing
 link-based flows.
 
+## Linked Auth and the verified owner
+
+Use `IDENTITY_PROVIDER` to link an approved Auth installation through the
+`oidc-provider@1` dependency. Keep the generated `INSTALLATION_KEY` in the
+installation's private settings. An Auth link uses the `auth` provider ID.
+Use a separate ID for any additional static OIDC provider.
+
+On a fresh installation, an Auth approval that carries a verified owner grant
+records that grant with the native owner and session. The linked Auth button on
+`/signin` also accepts that grant during the first sign-in. A signed native
+owner claim opens the owner's session with native authority. The managed relay
+requires the provider-verified mailbox recorded by linked Auth.
+
 ## Installation branding
 
 Set `APP_NAME`, `PRIMARY_COLOR` (a six-digit hex colour) and optional

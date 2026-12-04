@@ -3,11 +3,11 @@
 ## 0.2.5 (4 Dec 2026)
 
 - Pin rer 0.2.191 and refresh the Base agent door. Signed Business agents discover the existing Purse MCP tools through the declared surface.
-- Use Purse's configured sender for the deployment-signed owner-mail check in `rer smoke`.
+- Use Purse's configured sender for the deployment-signed owner-mail check in `rer smoke`. A linked Auth owner claim records verified ownership for the managed relay.
 - Set up a named purchasing workspace with company coding and private category drafts from `rer setup --answers`. An intake administrator confirms publication in Settings.
 - Follow the shared Base agent instructions for company setup, adaptation and upgrades.
 
-No SQL migrations are added since v0.2.4.
+Migration `0053_dependency_key_custody.sql` adds sealed dependency-key custody metadata.
 
 ## 0.2.4 (2 Dec 2026)
 

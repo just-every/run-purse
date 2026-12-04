@@ -1,8 +1,10 @@
 {
   "version": "0.2.5",
   "previousVersion": "0.2.4",
-  "publicReleaseNotes": "Purse pins rer 0.2.191 and uses its configured sender for the deployment-signed owner-mail check in rer smoke. A company’s agent can start with its own purchasing settings and private category drafts, use the existing MCP tools on the refreshed Base door, and follow the shared setup and upgrade instructions. An intake administrator confirms publication of the forms. This release adds no SQL migrations since v0.2.4.",
-  "migrations": [],
+  "publicReleaseNotes": "Purse pins rer 0.2.191 and uses its configured sender for the deployment-signed owner-mail check in rer smoke. A company’s agent can start with its own purchasing settings and private category drafts, use the existing MCP tools on the refreshed Base door, and follow the shared setup and upgrade instructions. An intake administrator confirms publication of the forms. Linked Auth records verified ownership for the managed mail check. Migration 0053 adds sealed dependency-key custody metadata.",
+  "migrations": [
+    "0053_dependency_key_custody.sql"
+  ],
   "breaking": false,
   "agentUpdateInstructions": "Save a private installation export and keep the source that made it before updating. Preserve src/branding.json, any company content in src/first-run.json and applied migration history. Rebuild from the updated source. Workspace records and owner edits survive first-run replay."
 }

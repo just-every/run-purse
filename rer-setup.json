@@ -65,6 +65,17 @@
       "group": "owner"
     },
     {
+      "name": "INSTALLATION_KEY",
+      "label": "Installation key",
+      "help": "Seals the linked identity provider key. Keep it in private installation settings.",
+      "kind": "secret",
+      "required": true,
+      "ownerVisible": false,
+      "input": "managed",
+      "generate": "hex",
+      "group": "owner"
+    },
+    {
       "name": "SETUP_TOKEN",
       "label": "Setup token",
       "kind": "secret",
@@ -83,6 +94,15 @@
       "input": "managed",
       "generate": "hex",
       "group": "owner"
+    },
+    {
+      "name": "IDENTITY_PROVIDER",
+      "label": "Linked Auth installation",
+      "help": "Optional Auth installation URL. Use an approved provider link to claim a verified owner.",
+      "kind": "url",
+      "required": false,
+      "default": "",
+      "group": "identity"
     },
     {
       "name": "SAML_PROVIDERS",
@@ -298,5 +318,17 @@
         "member": "member"
       }
     }
-  }
+  },
+  "dependencies": [
+    {
+      "interface": "oidc-provider@1",
+      "optional": true,
+      "cardinality": 1,
+      "address": "IDENTITY_PROVIDER",
+      "paths": [
+        "/auth/oidc/auth/callback",
+        "/auth/oidc/auth/logout"
+      ]
+    }
+  ]
 }
