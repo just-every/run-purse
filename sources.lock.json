@@ -112,7 +112,7 @@
       "executable": false
     },
     "API.md": {
-      "sha256": "ec8547954173a0e7fef6d95db0cce66a0d577381773701f87b8857f6e33267d4",
+      "sha256": "29fee36834e4def6d1662fdcf2af8f16b606e39ebe58de8a1f4e740b0a3fd0e0",
       "executable": false
     },
     "base-copies.json": {
@@ -120,7 +120,7 @@
       "executable": false
     },
     "CHANGELOG.md": {
-      "sha256": "364d0baf95eea66146288e4d2837720de9cac203b08a305aabfd8c67ad91a3d5",
+      "sha256": "fb1a1f86571b0aca2788313f11c793de2c2e795e17145186e892e1bcc598c256",
       "executable": false
     },
     "CLAUDE.md": {
@@ -444,7 +444,7 @@
       "executable": false
     },
     "ONBOARDING.md": {
-      "sha256": "7381f4fe0a18c4d4dd68c4a762cc58305c64f20c962c4bdf8289a86313d741a8",
+      "sha256": "f244642a238839d04a569ad6b74ed4e6e7736800ce80c26f8373d013bb90ae13",
       "executable": false
     },
     "OPERATIONS.json": {
@@ -756,7 +756,7 @@
       "executable": false
     },
     "README.md": {
-      "sha256": "132aedc86efeaa3e446b522d6410ce95a71828a527152b13ea463cd39c9e7e38",
+      "sha256": "2e99319af828a94d6030a8e91130726d86e59fae869f89322db6c3332351dbf8",
       "executable": false
     },
     "release-history/0.1.0.json": {
@@ -772,7 +772,7 @@
       "executable": false
     },
     "RELEASE.json": {
-      "sha256": "140bbcd1eb8cbf58b82173f4b5d102b5f74e3baa8f9da3b8ff6d6c5788fbbcb6",
+      "sha256": "e7af502b6049c6cd33e1e46f47869b0c5911379107744aaa7ccd13b9f8712644",
       "executable": false
     },
     "rer-project.json": {
@@ -1072,7 +1072,7 @@
       "executable": false
     },
     "scripts/installer/restore-intake.mjs": {
-      "sha256": "a20a2b9656e71d3c6e5f08c03b50fd689ba862a9dc0664928d13f622b38810e3",
+      "sha256": "7483f590ce97bec193b72086da3eb9a06e8829fa80ae9e0e781aeba2d8940e56",
       "executable": false
     },
     "scripts/installer/restore-invoice-evidence.mjs": {
@@ -1432,7 +1432,7 @@
       "executable": false
     },
     "src/first-run.json": {
-      "sha256": "a95717b50e386c4447587b663a7da5d96f893c1dc0d751914b4093cc713eef86",
+      "sha256": "60dd27470d7824e4799f6d4a7a49bce3f2b183b3d6bbb8089687995de5ed260b",
       "executable": false
     },
     "src/foundation/runtime/icon-head.ts": {
@@ -3892,7 +3892,7 @@
       "executable": false
     },
     "src/purse/first-run.ts": {
-      "sha256": "109d48f7931742947b1a72e4d1379b6956387e81a2c8dcc2e129fa4e087b5444",
+      "sha256": "faa22f1b2548ef2508ea946b0a78ec3b3e4ccefd6750f2ef7bcf63ca4d8a57b0",
       "executable": false
     },
     "src/purse/gsa-rates.ts": {
@@ -3944,7 +3944,7 @@
       "executable": false
     },
     "src/purse/intake-forms.ts": {
-      "sha256": "44e1d3d02a78984456317c11a153acb4c868e6ef9a40b31ac44ce6176a9631b4",
+      "sha256": "824666114e8b2d14637559eb3b76ac722f2d3443f609f56633e87afa5f6a6415",
       "executable": false
     },
     "src/purse/integration-audit.ts": {
@@ -6048,11 +6048,11 @@
       "executable": false
     },
     "tests/erasure-retention-flow.mjs": {
-      "sha256": "ca238c7d8363e3b7a913c951791a4eaae3ba518fb7eb1441a34315d702784284",
+      "sha256": "6517e6978c9a5a76509be4ffc7d6e88808bd29be20563db831c8ee23eca5c729",
       "executable": false
     },
     "tests/first-run-flow.mjs": {
-      "sha256": "e2a3924577b60639a0c2e4cd7e3fbee033122239f16d89a89c4242e644402249",
+      "sha256": "3d6aaa62a92a3b2780a710d5dc21d73d590dc34319f9458a73134cf9124a4606",
       "executable": false
     },
     "tests/fixtures/boulder-logo.png": {

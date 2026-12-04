@@ -645,7 +645,10 @@ approval or supplier send is fabricated.
 ## Category intake forms and unfinished drafts (INTAKE-001)
 
 `intake-form` requires unrestricted native `intake.admin` permission and
-`consent:true`. It takes `{id?,version?,name,purchaseType,active,questions,
+`consent:true`. Category drafts from company setup are visible to unrestricted
+intake administrators. The same command publishes a draft for requesters when
+an operator submits its current version with `active:true` and `consent:true`.
+It takes `{id?,version?,name,purchaseType,active,questions,
 headerFields,lineFields,requiredFiles,defaults}`. Purchase types are `goods`,
 `software`, `services`, `contractors` and `equipment`. Each field is
 `{id,label,type:"text"|"choice"|"number"|"date"|"boolean",options?,inactiveOptions?,required,active,when?:{field,equals}}`;

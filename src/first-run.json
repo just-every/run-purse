@@ -1,11 +1,11 @@
 {
-  "opens": "the purchasing workspace with request forms at /app and a supplier contact at / when supplied",
+  "opens": "the purchasing workspace with private category drafts in Settings and a supplier contact at / when supplied",
   "takes": {
     "locations": { "label": "purchasing locations", "default": ["Main"] },
     "costCentres": { "label": "purchasing cost centres", "default": ["General"] },
     "projects": { "label": "purchasing projects", "default": ["General"] },
     "purchaseCategories": {
-      "label": "purchase request forms",
+      "label": "purchase category drafts",
       "default": [
         { "name": "Goods", "purchaseType": "goods" },
         { "name": "Services", "purchaseType": "services" }

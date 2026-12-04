@@ -88,7 +88,11 @@ export async function retentionFlow(t){
 export async function restoreHoldFlow(t){
  const source=await harness();t.after(()=>source.close());
  const {start, companySetupComplete} = await companyStart();
- await start(source);
+ await start(source, {...company, purchaseCategories:[...company.purchaseCategories,{name:'Studio maintenance',purchaseType:'services'}]});
+ const initial = await source.state();
+ const draft = initial.data.intakeForm.find(form=>form.name==='Lighting components');
+ const ready = initial.data.intakeForm.find(form=>form.name==='Studio maintenance');
+ const published = await source.command('intake-form',{...ready,active:true,consent:true});
  const installed = (await source.state()).data;
  const requester=await source.member('synthetic-purse-721@example.test',['requester']);void requester;
  const service=await createPortability({db:source.db,buckets:{ORIGINALS:source.originals},policy:portability}),archive=join(source.dir,'synthetic-purse-fresh.rer');await exportArchive(service,archive,[]);
@@ -96,6 +100,11 @@ export async function restoreHoldFlow(t){
  const boot=await fresh.send('/auth/bootstrap',{token:'synthetic-local-test-bootstrap-token-0123456789',displayName:'Owner'});assert.equal(boot.status,303);const owner=boot.cookie;
  const target=await createPortability({db:fresh.db,buckets:{ORIGINALS:fresh.originals},policy:portability}),rows=async()=>(await fresh.db.prepare('SELECT COUNT(*) AS n FROM p_records').first()).n;
  const signal=process.env.PURSE_RESTORE_JOURNAL;process.env.PURSE_RESTORE_JOURNAL='none';t.after(()=>{process.env.PURSE_RESTORE_JOURNAL=signal});
+ const receipt = join(source.dir,'synthetic-unapproved-form.rer');
+ await source.db.prepare("UPDATE p_records SET value=json_set(value,'$.active',json('true')) WHERE kind='intakeForm' AND id=?").bind(draft.id).run();
+ await exportArchive(service,receipt,[]);
+ await assert.rejects(importArchive(target,receipt,[]),/intake_form_publication/);
+ assert.equal(await rows(),0);
  // Held: no later journal and no acknowledgment, so nothing is restored.
  await assert.rejects(importArchive(target,archive,[]),/erasure_history_unacknowledged/);
  await start(fresh, {...company, name:'Destination defaults'});
@@ -119,7 +128,7 @@ export async function restoreHoldFlow(t){
  const publication = await fresh.send('/api/purse/audit?action=intake-form', undefined, owner);
  assert.equal(publication.status,200);
  assert.deepEqual(publication.value.events.map(event=>[event.actor,event.record,event.version,event.consent]),
-  [['installer',installed.intakeForm[0].id,1,true]]);
+  [[initial.actor.id,published.id,published.version,true]]);
  const matching=await fresh.db.prepare("SELECT value FROM p_records WHERE kind='supplierMatchingKey'").first();
  assert.deepEqual(JSON.parse(matching.value),{id:'main',secret:null,notRestored:true});
  meta=(await fresh.send('/api/purse/erasure',undefined,owner)).value;

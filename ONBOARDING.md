@@ -34,16 +34,17 @@ For company-specific coding, provide `locations`, `costCentres` and
 `projects` as lists of names. They default to Main, General and General.
 `purchaseCategories` takes up to 50 objects with a `name` and `purchaseType`
 of `goods`, `services`, `software`, `contractors` or `equipment`. Goods and
-Services are the default forms. Each form prefills the requested category and
+Services are the default drafts. Each draft prefills the requested category and
 currency. Coding with a single choice is prefilled. For dimensions with several
 choices, staff choose the applicable code.
 
-Submitting company setup answers authorizes publication of the initial forms
-and any supplied public contact. The first run inserts the profile and forms
-atomically into a fresh workspace and records a **Purse setup** event in Audit. The same setup can be run again
-without replacing purchasing records. Native sign-in and purchasing permissions
-still govern access. The owner uses Settings to grant staff capabilities and
-configure approval rules, and uses Suppliers or Imports to review known
+First run saves the profile and inactive category drafts together and records
+a **Purse setup** event in Audit. An authorized operator reviews a draft in
+**Settings → Category forms**, selects **Active** and **Publish for requesters**,
+and submits **Publish category form**. That confirmation records the operator's
+publication consent and makes the form available to requesters. Setup can run
+again without replacing purchasing records. The owner uses Settings to grant
+staff capabilities and configure approval rules, and uses Suppliers or Imports to review known
 suppliers. Supplier offers and invitations continue to use Purse's existing
 link-based flows.
 

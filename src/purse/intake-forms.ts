@@ -68,6 +68,6 @@ export function requesterIntakeForms(s: State, a: Actor, forms: Data[]) {
 export function visibleIntakeForms(s: State, a: Actor) {
     const mayConfigureIntake = unrestrictedPermission(s, a, 'intake.admin');
     const forms = all(s, 'intakeForm');
-    const intakeForm = mayConfigureIntake ? forms : requesterIntakeForms(s, a, forms);
+    const intakeForm = mayConfigureIntake ? forms : requesterIntakeForms(s, a, forms.filter(form => form.active));
     return { intakeForm, mayConfigureIntake };
 }
