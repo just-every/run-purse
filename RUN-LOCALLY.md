@@ -278,6 +278,11 @@ For a Business without an email provider, use `MAIL_PROVIDER=none rer deploy
 key. Its owner uses `rer signin` for a one-time sign-in link. Email delivery
 reports `mail_off`, and invitations and email sign-in are unavailable.
 
+`rer smoke` uses the deployment's ordinary sender for its signed owner-mail
+check. It reports the provider's acceptance ID for the bound owner address.
+An explicit `MAIL_PROVIDER=none` skips that check. A production relay requires
+an eligible verified owner, and the check sends no sign-in link.
+
 `rer describe` reads the current checkout's actual verbs,
 flags, aliases, pins, effects and local state without installing or running
 project commands. New verbs accept `--help`, `--cwd PATH`, `--non-interactive`

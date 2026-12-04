@@ -69,7 +69,7 @@ approval or review can retain them. The native conformance fixture additionally 
 
 The additive migrations are 0042 (Business settings), 0043 (Business person
 bindings) and 0044 (agent door). The original door adoption used rer 0.2.91. Purse 0.2.5 moves the door to
-Base `125433419f539aba1f49128403c7529ee4e62c25` with rer 0.2.190. Existing
+Base `9adaa7ddd1b59e660a05511798ed5ade659ce205` with rer 0.2.191. Existing
 applied migrations are unchanged. `agent-surface.json` is the executable
 conformance declaration used by normal `rer verify`; its fixtures use only
 public native doors and the declared network edge. The production Worker keeps

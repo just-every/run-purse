@@ -17,8 +17,8 @@ Run `rer install`, then `rer setup --answers PATH --non-interactive` with
 a private mode-0600 JSON file keyed by `rer-setup.json`. Use the company's
 approved details and owner mailbox. Keep answers, credentials and sign-in
 links out of Git and logs. Use `rer dev` to check setup and sign-in locally.
-Follow [bring-it-up](https://github.com/runeditrun/agent-harness/blob/main/skills/bring-it-up/SKILL.md)
-for handover and owner approvals.
+Follow the [company setup guide](ONBOARDING.md#company-first-run) for the
+answers Purse takes and the operator's publication approval.
 
 ## Change, deploy and prove
 
@@ -32,8 +32,8 @@ and payments.
 
 ## Take an update
 
-Follow [take-update](https://github.com/runeditrun/agent-harness/blob/main/skills/take-update/SKILL.md)
-to merge the release tag and rehearse schema changes on restored data.
+Follow [backup and upgrade](OPERATIONS.md#backup-and-upgrade) to prepare an
+update and rehearse schema changes on restored data.
 For a rer pin move, run `node /path/to/base/foundation/pin-move.mjs --to VERSION`
 from the seed root. Review the reported migrations and run the door tests.
 Regenerate the edition source lock after the last source or documentation change.
@@ -49,7 +49,7 @@ Keep applied migrations byte-for-byte and put schema changes in new numbered
 files. Back up before destructive work and rehearse restore in an empty
 destination. Use the product’s signed-in move-in flow to review and reconcile
 incoming records. Keep exports private and follow
-[backup-and-restore](https://github.com/runeditrun/agent-harness/blob/main/skills/backup-and-restore/SKILL.md).
+[backup and restore](docs/backup-and-restore.md).
 List new Markdown in `docs/site.json` as a page or GitHub-only file.
 
 <!-- The sections above are Base's, regenerated from Base's foundation/template/AGENTS.md. Everything below is this seed's own and is kept as it is. -->

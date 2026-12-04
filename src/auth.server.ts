@@ -3,6 +3,7 @@ import { fontHead } from './base/font-head'
 import { fontDocumentResponse } from './base/font-response'
 import { themeFrame } from './base/theme-frame'
 import { createOperatorAuth, createAuthHandler, createSignInHandler, devNotFound, securityHeaders, type AuthConfig } from './modules/operator-auth/index.mjs'
+import { createOwnerMailProofHandler } from '@runeditrun/rer/modules/operator-auth'
 import { operatorMail } from './mail.server.mjs'
 import { createOwnerClaimHandler } from './modules/owner-claim/index.mjs'
 import branding, { themePath } from './branding'
@@ -21,6 +22,7 @@ export interface Bindings extends IdentityBindings {
  ASSETS?: { fetch(request: Request): Promise<Response> }
  RER_DEPLOY_SOURCE?: string
  RER_DEPLOY_FINGERPRINT?: string
+ RER_DEPLOY_VERSION?: string
  RER_VERSION?: { id: string }
  ORIGINALS: R2Bucket
  DB: D1Database
@@ -57,9 +59,13 @@ export interface Bindings extends IdentityBindings {
 
 export const runtimeBindings = (env: Bindings): Bindings => env.RER_DEV_ORIGIN && env.AUTH_LOCAL === 'true' ? { ...env, AUTH_ORIGIN: env.RER_DEV_ORIGIN } : env
 export const authConfig = (env: Bindings): AuthConfig => ({ origin: env.AUTH_ORIGIN, local: env.AUTH_LOCAL === 'true', OWNER_EMAIL: env.OWNER_EMAIL, SESSION_SECRET: env.SESSION_SECRET, SETUP_TOKEN: env.SETUP_TOKEN, MAIL_FROM: env.MAIL_FROM, ...identityProviderConfiguration(env), branding: { productName: branding.name, accentColor: branding.primaryColor, signInPath: '/signin', theme: theme.href } })
+const authMailSender = (env: Bindings) => env.MAIL_PROVIDER === 'none' ? undefined : operatorMail(env)
+const ownerMail = createOwnerMailProofHandler((env: Bindings) => ({
+ db: env.DB, config: authConfig(env), mailSender: authMailSender(env), mailProofDeployment: env,
+}))
+
 export function operatorAuth(env: Bindings) {
- const mailSender = env.MAIL_PROVIDER === 'none' ? undefined : operatorMail(env)
- const auth = scimIdentityAdmission(createOperatorAuth({ db: env.DB, config: authConfig(env), mailSender, clientIp: request => request.headers.get('CF-Connecting-IP') ?? '' }), env.DB)
+ const auth = scimIdentityAdmission(createOperatorAuth({ db: env.DB, config: authConfig(env), mailSender: authMailSender(env), clientIp: request => request.headers.get('CF-Connecting-IP') ?? '' }), env.DB)
  return samlProviders(env).length ? samlControls(auth,env.DB,env.AUTH_ORIGIN) : auth
 }
 
@@ -105,7 +111,11 @@ export async function authResponse(request: Request, original: Bindings): Promis
   const claim = createOwnerClaimHandler({ db: env.DB, authConfig: authConfig(env), clientIp: request => request.headers.get('CF-Connecting-IP') ?? '', issuer: env.RER_OWNER_CLAIM_ISSUER ?? '', installationId: env.RER_OWNER_CLAIM_INSTALLATION_ID ?? '', appOrigin: env.AUTH_ORIGIN, expectedEmail: env.OWNER_EMAIL.toLowerCase(), publicKeys: JSON.parse(env.RER_OWNER_CLAIM_PUBLIC_KEYS) })
   return fontDocumentResponse((await claim(request))!)
  }
- if (url.pathname.startsWith('/auth/')) return fontDocumentResponse(await createAuthHandler(operatorAuth(env))(request))
+ if (url.pathname.startsWith('/auth/')) {
+  const proof = await ownerMail(request, env)
+  if (proof) return proof
+  return fontDocumentResponse(await createAuthHandler(operatorAuth(env))(request))
+ }
  if (url.pathname === '/setup' || url.pathname === '/app' || url.pathname.startsWith('/app/')) {
   const defaultsApplied = companyContent && env.RER_DEMO !== '1' ? companySetupComplete : undefined
   const setup = await firstRunResponse(request, env, operatorAuth(env), { theme, defaultsApplied })

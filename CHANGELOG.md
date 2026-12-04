@@ -2,7 +2,8 @@
 
 ## 0.2.5 (4 Dec 2026)
 
-- Pin rer 0.2.190 and refresh the Base agent door. Signed Business agents discover the existing Purse MCP tools through the declared surface.
+- Pin rer 0.2.191 and refresh the Base agent door. Signed Business agents discover the existing Purse MCP tools through the declared surface.
+- Use Purse's configured sender for the deployment-signed owner-mail check in `rer smoke`.
 - Set up a named purchasing workspace with company coding and private category drafts from `rer setup --answers`. An intake administrator confirms publication in Settings.
 - Follow the shared Base agent instructions for company setup, adaptation and upgrades.
 
