@@ -111,7 +111,9 @@ export async function restoreHoldFlow(t){
  await importArchive(target,archive,[]);assert.ok(await rows()>0);
  await start(fresh);
  assert.equal(await companySetupComplete(fresh.db),true);
- const restored = (await fresh.state(owner)).data;
+ const state = await fresh.send('/api/purse/state',undefined,owner);
+ assert.equal(state.status,200);
+ const restored = state.value.data;
  assert.deepEqual(restored.business, installed.business);
  assert.deepEqual(restored.intakeForm, installed.intakeForm);
  const publication = await fresh.send('/api/purse/audit?action=intake-form', undefined, owner);
