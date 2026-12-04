@@ -18,27 +18,9 @@ submission, independently authorized native decisions, PO conversion and issuanc
 proposal does not execute its proposed purchase. The sponsor must be the current designated approver or delegate for a native decision, and self approval is refused even when company policy is autonomous. Issuance is a separate explicit tool; conversion cannot smuggle an issue flag. There is no supplier send, payment, ledger post, protected-data reveal, erasure or grant administration in this registry. Those remain their existing native doors. Target-only card,
 provider and connector capabilities are not advertised.
 
-| Tool | Classes | Native clauses |
-| --- | --- | --- |
-| `purse.suppliers.upsert` | standard | PUR-002, SUPPLIER-003, SUPPLIER-007 |
-| `purse.catalogue.upsert` | standard | PUR-003, CATALOG-001 |
-| `purse.requests.create` | standard | PUR-004, INTAKE-001 |
-| `purse.requests.amend_draft` | standard | PUR-004 |
-| `purse.quotes.record` | standard | PUR-005 |
-| `purse.quotes.compare` | standard | PUR-005 |
-| `purse.requests.submit` | standard | PUR-006 |
-| `purse.requests.awaiting_decision` | standard, sensitive | PUR-007, PUR-017 |
-| `purse.requests.decide` | standard for return/reject; money and commitment for approval | PUR-007, PUR-006 |
-| `purse.orders.convert` | standard | PUR-008 |
-| `purse.orders.issue` | money, commitment | PUR-009 |
-| `purse.orders.position` | standard | PUR-010, PUR-017 |
-| `purse.receipts.record` | standard | PUR-010 |
-| `purse.invoices.capture` | standard | PUR-011, INVOICE-003 |
-| `purse.preparations.create` | standard | AGENT-001, AGENT-002, AGENT-004, AGENT-009, AGENT-010 |
-| `purse.preparations.edit` | standard | AGENT-010 |
-| `purse.preparations.propose` | standard | AGENT-010 |
-| `purse.workspace.snapshot` | standard | PUR-017, AUDIT-001 |
-| `purse.records.list`, `purse.records.read` | standard, sensitive | PUR-017, SECURITY-001 |
+See the declared tools, scopes and native clauses in the [MCP tool list](agents.md).
+For `purse.requests.decide`, returns and rejections use the standard class.
+Approval uses the money and commitment classes.
 
 All mutations require `purchasing:write`; purchasing reads require
 `purchasing:read`. Scope

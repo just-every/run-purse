@@ -25,7 +25,21 @@ for(const id of selected){
     acceptance=lines.join('\n');
 }
 const claims='# Purse clause status\n\nGenerated from `CONTRACT.md` by `node scripts/contract-docs.mjs write <clause IDs>`. '+heading+'\n\n| Clause | Title | Status |\n| --- | --- | --- |\n'+contract.clauses.map(clause=>'| `'+clause.id+'` | '+clause.title+' | '+clause.status+' |').join('\n')+'\n';
-for(const [path,value] of [['CONTRACT.md',source],['ACCEPTANCE.md',acceptance],['docs/CLAIMS.md',claims]]){
+const {tools}=JSON.parse(readFileSync('agent-surface.json','utf8'));
+const agentRows=tools.map(tool =>
+    '| `'+tool.name+'` | `'+tool.scope+'` | '+tool.classes.join(', ')+' | '+tool.clauses.join(', ')+' |'
+);
+const agents=[
+    '# Purse MCP tools',
+    '',
+    'Generated from `agent-surface.json`. For sign-in, grants and approval rules, see [Company agents in Purse](AGENT-DOOR.md).',
+    '',
+    '| Tool | Scope | Classes | Native clauses |',
+    '| --- | --- | --- | --- |',
+    ...agentRows,
+    '',
+].join('\n');
+for(const [path,value] of [['CONTRACT.md',source],['ACCEPTANCE.md',acceptance],['docs/CLAIMS.md',claims],['docs/agents.md',agents]]){
     if(mode==='write'){if(path.startsWith('docs/'))mkdirSync('docs',{recursive:true});writeFileSync(path,value);}
     else if(readFileSync(path,'utf8')!==value)throw Error('Stale generated contract documentation: '+path);
 }

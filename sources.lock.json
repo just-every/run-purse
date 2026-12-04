@@ -148,7 +148,11 @@
       "executable": false
     },
     "docs/AGENT-DOOR.md": {
-      "sha256": "0bcb55c43b10b5faa592f3d50fcb8be3f8c046143d32b8febc91b75d6381787b",
+      "sha256": "c2f1bc1c62918e7c4a8ada9af3ec0808b73bbf7771ca050a87c47df306ea4b88",
+      "executable": false
+    },
+    "docs/agents.md": {
+      "sha256": "88569513493b6e3453939dc7cbb198ac64fb3eec91444bdb1aaada00a14904c9",
       "executable": false
     },
     "docs/backup-and-restore.md": {
@@ -808,7 +812,7 @@
       "executable": false
     },
     "scripts/contract-docs.mjs": {
-      "sha256": "c33dc7489b149ce564c1e087268efd0aa96ff012ffe1b95f47f269314f673056",
+      "sha256": "766c7db6fea88e1a719deb3f20bdf71f41eac8b2d4ad519b498b5d91d271d4df",
       "executable": false
     },
     "scripts/delivery/base/artifact.mjs": {
