@@ -6,6 +6,15 @@ as the saved owner with realistic data. Its title and marked nav label read
 **Run <Seed>** opens the canonical run site’s `/run` chooser. There is no injected
 bar or outbox.
 
+The exit uses only spare space beside or directly below the label and truncates its own text.
+It stays out of the host layout, preserving sibling rectangles and document
+width relative to the same header with the Demo suffix but no exit. It never
+repairs an already overflowing host header. With no readable room it remains
+a keyboard stop; keyboard focus reveals the full link above clipping ancestors.
+The full name is also its accessible name and title. The host keeps ownership
+of its responsive layout.
+
+
 Invite another person through the app, then choose **Sign in as <name>** in
 operator access or at `/signin`. Owners and invited people use the same one-click
 path to `/app`, with their assigned roles. Local demos require the checkout's
@@ -116,7 +125,8 @@ ended page with "Start a new demo".
    demo settings. Secrets and front-owned settings cannot be supplied there.
 3. Copy `run-demo.yml` to `.github/workflows/run-demo.yml`. It installs the seed's
    locked dependencies and invokes `rer deploy --demo`; Docker is unnecessary.
-   Set `RUN_DEMO_DEPLOY=true` to deploy on pushes to main. The manual `test_only`
+   It deploys the demo at the release tag each time a release is published; a
+   manual run deploys the ref it is dispatched on. The manual `test_only`
    input targets `demo.test.<domain>` in the separate `demo-test` environment,
    using Turnstile's always-passing test keys. It moves the declaration's domain
    to `test.<domain>` and every `settings` host under `demo.<domain>` (such as
@@ -134,7 +144,7 @@ ended page with "Start a new demo".
    Edit, Zone: Read and Workers Routes: Edit for the run site zone. New native
    hosts need no Containers permission.
 
-`rer deploy --demo --dry-run` builds `.rer/demo-host/` with no provider requests.
+`rer deploy --demo --dry-run` builds `.rer/demo-host/` and bundles it with `wrangler deploy --dry-run`, with no provider requests.
 The bundle excludes private local settings. Deploy waits for the custom-domain
 certificate; the workflow also waits for DNS and the public start page.
 
@@ -154,8 +164,8 @@ notice; remove them from the declaration when next editing it.
 ### Removing a hosted demo
 
 ```sh
-rer deploy --demo --remove --yes
-rer deploy --demo --remove --yes --environment demo-test
+rer deploy --demo --remove
+rer deploy --demo --remove --environment demo-test
 ```
 
 For the test command, set the declaration's domain to `test.<domain>`, as the

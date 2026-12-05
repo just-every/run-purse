@@ -1,0 +1,15 @@
+{
+  "opens": "Requests with a draft supplier visit, or private category forms in Settings when company answers are supplied",
+  "takes": {
+    "locations": { "label": "purchasing locations", "default": ["Main"] },
+    "costCentres": { "label": "purchasing cost centres", "default": ["General"] },
+    "projects": { "label": "purchasing projects", "default": ["General"] },
+    "purchaseCategories": {
+      "label": "purchase category drafts",
+      "default": [
+        { "name": "Goods", "purchaseType": "goods" },
+        { "name": "Services", "purchaseType": "services" }
+      ]
+    }
+  }
+}

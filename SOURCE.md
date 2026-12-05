@@ -5,7 +5,7 @@ Its package remains `@procurement/purse` and its seed identifier remains `purse`
 The durable project and archive-product identity is unchanged in the machine configuration.
 The public release is a clean source snapshot; its earlier authoring history is not included.
 
-The adopted application source is Run Edit Run Base; every recorded copy now pins tag `rer-v0.2.30`
+The original application adoption used Run Edit Run Base tag `rer-v0.2.30`
 (`d434ea67989fe10b6ddff01daba8bb350975e54a`). `base-copies.json` records the original
 paths, immutable revision, file digests and modes for byte-exact copies in Base's
 copy-inventory format. That format identifies source by commit and content,
@@ -77,7 +77,7 @@ checksum check.
 
 ## Demo runtime
 
-All seven vendored modules (`demo`, `operator-auth`, `owner-claim`, `mail`, `dependencies`, `import-kit` and its `d1-transport` dependency) are refreshed together from tag `rer-v0.2.30` (`d434ea67989fe10b6ddff01daba8bb350975e54a`), with the `src/base` runtime copies, `src/client.tsx`, `src/router.tsx`, the installer seed and fonts, and `.github/workflows/run-demo.yml`. Their runtime bytes are recorded in `base-copies.json`; applied migrations retain their historical bytes. Demo labels and effects use Base unchanged. Base mail silently suppresses demo delivery and auth accepts its success result; Purse needs no demo mail wrapper and serves no captured-mail viewer. See `DEMO.md`.
+Seven vendored modules (`demo`, `operator-auth`, `owner-claim`, `mail`, `dependencies`, `import-kit` and its `d1-transport` dependency) were refreshed together at tag `rer-v0.2.30` (`d434ea67989fe10b6ddff01daba8bb350975e54a`), with the `src/base` runtime copies, `src/client.tsx`, `src/router.tsx`, the installer seed and fonts, and `.github/workflows/run-demo.yml`. Their runtime bytes are recorded in `base-copies.json`; applied migrations retain their historical bytes. Demo labels and effects use Base unchanged. Base mail silently suppresses demo delivery and auth accepts its success result; Purse needs no demo mail wrapper and serves no captured-mail viewer. See `DEMO.md`.
 
 Migration `0022_import_kit_progress.sql` materializes the tag’s additive preparation-step and erasure-progress schema arrays. Earlier applied migrations are unchanged.
 
@@ -85,7 +85,7 @@ Migration `0022_import_kit_progress.sql` materializes the tag’s additive prepa
 
 `src/modules/agent-door`, `src/modules/business-settings`,
 `src/modules/operator-auth` and the Business theme/icon dependencies in
-`src/foundation/runtime` are recorded from released Base
+`src/foundation/runtime` were adopted from released Base
 `2135c394939f4a737adabdc8003b0e667b31ac5a` (rer-v0.2.91). Donor tests and
 test signer fixtures are excluded from these runtime copies. The command
 dependency is pinned separately in `package.json` and `pnpm-lock.yaml`. Migrations 0042–0044
@@ -96,3 +96,12 @@ The development toolchain also applies the recorded
 for synchronous RPC message delivery after notification while retaining the
 message-identity assertion. The pnpm lock binds this patch for the CLI, Wrangler
 and native verification fixtures.
+
+## Purse 0.2.5
+
+The first-content build uses public `@runeditrun/rer@0.2.199` and Base tag
+`rer-v0.2.199` (`977b80bc5c4a75966e7c185b6a2bc2545e3c9b88`).
+The edition-authoring inventory records each refreshed copy and local adaptation.
+Purse retains its approved run and contract pages. Migrations 0053–0055 add
+Base's owner mailbox proof, local mail authority and installer-grant ledger.
+0056 records Purse's installation-local first-content decision.
