@@ -322,30 +322,6 @@
       "name": "0052_supplier_onboarding.sql",
       "sha256": "d04a0175426e29fb9f7a679161e54e4c18e89874974aa5d9d5b7562e299f32b4",
       "sql": "CREATE TABLE p_supplier_onboarding_links (\n    hash TEXT PRIMARY KEY,\n    proposal TEXT NOT NULL UNIQUE,\n    proposal_revision TEXT NOT NULL,\n    supplier_revision TEXT NOT NULL,\n    expires_at INTEGER NOT NULL,\n    consumed_at INTEGER\n);\n"
-    },
-    {
-      "binding": "DB",
-      "name": "0053_owner_mailboxes.sql",
-      "sha256": "5f3c2150c47fe1388a4682a4ad690d4849e86efcaad50e06415558ed3e4da3f9",
-      "sql": "-- A verified mailbox belongs to this installation's original active owner.\n-- Existing installations record proof on the next verified sign-in.\nCREATE TABLE oa_owner_mailboxes (\n operator_id TEXT PRIMARY KEY REFERENCES oa_operators(id) ON DELETE CASCADE,\n operator_version INTEGER NOT NULL,\n email TEXT NOT NULL\n);\nCREATE TRIGGER oa_owner_mailbox_address_changed AFTER UPDATE OF email ON oa_operators\n WHEN NEW.email<>OLD.email\n BEGIN DELETE FROM oa_owner_mailboxes WHERE operator_id=NEW.id; END;\nCREATE VIEW oa_mail_proof_owner AS\n SELECT o.id,o.version,o.email FROM oa_bootstrap b JOIN oa_operators o ON o.id=b.claim_id\n WHERE o.role='owner' AND o.status='active';\n"
-    },
-    {
-      "binding": "DB",
-      "name": "0054_local_mail_authority.sql",
-      "sha256": "06c952e8b55cfed24e12ed1bb8f6652e5544dec0c4bc2175ddaa87a94dc68f8f",
-      "sql": "-- Installation-local proof of the current owner mailbox. Never backfill\n-- this table from a consumed claim or grant ledger. Apply after owner-mailboxes.\nCREATE TABLE IF NOT EXISTS oa_local_mail_authority (\n operator_id TEXT PRIMARY KEY REFERENCES oa_owner_mailboxes(operator_id) ON DELETE CASCADE,\n operator_version INTEGER NOT NULL\n);\n"
-    },
-    {
-      "binding": "DB",
-      "name": "0055_agent_installer_grants.sql",
-      "sha256": "9fe617e3df02d7d9ac895376e509b206449c9ce0661529f2825b38c086c0a8a6",
-      "sql": "-- Installer-issued agent grants: the installing agent's own scoped, revocable grant, minted under install\n-- authority (a key ring only the deployer can set). Installation authority: never archived, exported or restored.\nCREATE TABLE IF NOT EXISTS agent_door_installer_grants (\n  id TEXT PRIMARY KEY, token_hash TEXT NOT NULL UNIQUE, request_jti TEXT NOT NULL UNIQUE, kid TEXT NOT NULL,\n  agent TEXT NOT NULL, agent_name TEXT NOT NULL, job TEXT NOT NULL, scopes TEXT NOT NULL, sponsor TEXT NOT NULL,\n  issued_at INTEGER NOT NULL, expires_at INTEGER NOT NULL, revoked_at INTEGER, revoked_by TEXT, revoked_person TEXT\n);\nCREATE INDEX IF NOT EXISTS agent_door_installer_grants_agent ON agent_door_installer_grants(agent,job);\n"
-    },
-    {
-      "binding": "DB",
-      "name": "0056_first_content.sql",
-      "sha256": "ce7b0adfe6795ec82b43dddbde7b584cbb30c577d53b645dd297e5203a17d76f",
-      "sql": "-- Installation-local decision. Health admits a fresh DB before an owner exists.\n-- Only the original signed-in owner can consume the pending decision.\nCREATE TABLE p_first_content (\n id INTEGER PRIMARY KEY CHECK (id=1),\n pending INTEGER NOT NULL CHECK (pending IN (-1,0,1))\n);\nINSERT INTO p_first_content(id,pending) VALUES(1,-1);\n"
     }
   ],
   "compatibilityDate": "2026-09-08",

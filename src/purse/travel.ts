@@ -24,7 +24,7 @@ export function travelGuard(s: State, op: string, input: Data) {
     const forbidden = ['request', 'amend', 'submit', 'decision', 'convert', 'need-date-edit', 'approver-edit', 'request-again-preview', 'request-again', 'quote', 'quote-award', 'agreement-award', 'rfq', 'rfq-create', 'rfq-award', 'need-date-edit', 'quote-extract', 'quote-reading-propose'];
     requireThat(!forbidden.includes(op) && !op.startsWith('rfq-') && !op.startsWith('quote-reading-'), 'Use the travel request actions; booking and expense processing happen in the travel or expense tool', 409);
 }
-export function travelCommands(s: State, a: Actor, op: string, input: Data, source?: 'installer'): Data | undefined {
+export function travelCommands(s: State, a: Actor, op: string, input: Data): Data | undefined {
     if (op === 'travel-request' || op === 'travel-amend') {
         const previous = input.id ? travelRequest(s, input.id) : undefined;
         requireThat(op !== 'travel-amend' || previous, 'Existing travel request required');
@@ -56,7 +56,7 @@ export function travelCommands(s: State, a: Actor, op: string, input: Data, sour
             for (const balance of balances.values()) if (balance.amountMinor) ledger(s, a, { ...previous, policy: balance.policy, currency: balance.currency }, -balance.amountMinor, 'travel-amendment-release');
         }
         put(s, 'request', id, request); put(s, 'revision', id + ':' + revision, { ...request, request: id });
-        audit(s, a, op, id, { ...(source ? { actor: 'installer', actorLabel: 'Purse setup', email: '', source: 'starter-first-run' } : {}), revision, reason: previous ? text(input.reason, 'Amendment reason') : 'Created', travelerEmail: travel.travelerEmail });
+        audit(s, a, op, id, { revision, reason: previous ? text(input.reason, 'Amendment reason') : 'Created', travelerEmail: travel.travelerEmail });
         return request;
     }
     if (op !== 'travel-submit' && op !== 'travel-decision') return;

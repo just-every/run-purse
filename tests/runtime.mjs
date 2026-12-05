@@ -10,9 +10,6 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { readBranding } from '../scripts/installer/branding.mjs'
 
-import { companyFirstContent, nativeFirstContent } from './first-content-flow.mjs'
-
-const setupToken = randomBytes(32).toString('hex')
 const socket = createServer()
 await new Promise(resolve => socket.listen(0, '127.0.0.1', resolve))
 const port = socket.address().port
@@ -22,8 +19,7 @@ const directory = await mkdtemp(join(tmpdir(), 'purse-runtime-'))
 await writeFile(join(directory, 'local.env'), [
   `AUTH_ORIGIN=${origin}`,
   'AUTH_LOCAL=true',
-  'OWNER_EMAIL=morgan@cedarquay.example',
-  `SETUP_TOKEN=${setupToken}`,
+  'OWNER_EMAIL=owner@example.test',
   `SESSION_SECRET=${randomBytes(32).toString('hex')}`,
   '',
 ].join('\n'), { mode: 0o600 })
@@ -67,7 +63,6 @@ try {
   for (const path of ['/missing', '/health/extra', '/api', '/api/missing']) {
     assert.equal((await fetch(`${origin}${path}`)).status, 404, path)
   }
-  await nativeFirstContent(origin, setupToken)
   console.log('HTTP-001 passed against emitted local Worker: deployment health, branded lobby and sign-in, HTTP and document 404s')
 } finally {
   worker.kill('SIGTERM')
@@ -76,5 +71,3 @@ try {
   // wrangler dev keeps its scratch (.wrangler/tmp) beside the config it runs, which here is the emitted Worker; the artifact producer refuses that folder in dist/server, so leave the build output as rer build wrote it.
   await rm('dist/server/.wrangler', { recursive: true, force: true })
 }
-
-await companyFirstContent()

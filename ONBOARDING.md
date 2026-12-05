@@ -91,20 +91,3 @@ For command flags, reset inventory, transfer exclusions, account credentials,
 managed foreground server lifecycle, and verification boundaries, follow
 `RUN-LOCALLY.md` and `SEED-COMMAND-CONTRACT.md`. Local checks do not prove
 provider delivery or hosted acceptance.
-
-## First purchasing content
-
-On a newly migrated installation, first health checks the native tables,
-including the migration-created search data, before admitting first content.
-The original owner opens Requests to receive a draft supplier visit with a
-$25 ground transport estimate. The owner can open the request and amend its
-dates, destinations and estimates. Submission uses the existing approval flow.
-
-With explicit company answers, setup uses the declared business codes and
-currency and prepares private purchasing categories in Settings. An intake
-administrator reviews each draft and confirms publication. A supplied company
-contact email is public on the signed-out lobby. Owner authentication, local
-mail settings and the restore acknowledgment still use their native paths.
-For archive recovery, start the import on the empty destination before opening
-Requests. A journal-less import hold lets the owner sign in to acknowledge it
-without installing a starter.

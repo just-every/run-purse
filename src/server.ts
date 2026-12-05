@@ -1,9 +1,5 @@
 import { runNotificationDeliveries } from './purse/notification-delivery'
 import { withDemo } from './modules/demo/index.mjs'
-import { withFirstRun } from '@runeditrun/rer/modules/first-run'
-import { firstContentPlan } from './purse/first-content-occupancy'
-import { companyContact, companyContent } from './purse/company-first-content'
-import { openFirstContent } from './purse/first-run'
 import start from '@tanstack/react-start/server-entry'
 import { api } from './purse/api'
 import { dispatch } from './base/dispatch'
@@ -11,7 +7,7 @@ import { brandingStyles } from './branding'
 import { staticAssetResponse } from './base/static-assets'
 import { lobbyResponse } from './base/lobby'
 import { setupStateResponse } from './base/setup-state'
-import { authResponse, operatorAuth, runtimeBindings, type Bindings } from './auth.server'
+import { authResponse, runtimeBindings, type Bindings } from './auth.server'
 import { identity } from './identity'
 import { seedDemo } from './demo'
 import { purseAgentDoor, purseBusinessSettings } from './agent-door/index.server'
@@ -35,17 +31,13 @@ const worker = {
     if (asset) return asset
     const state = await setupStateResponse(request, runtimeBindings(env))
     if (state) return state
-    const visitor = companyContent && env.RER_DEMO !== '1' ? {
-      line: 'Staff can sign in to request, approve and track purchases.', contact: companyContact(companyContent),
-    } : undefined
-    const lobby = await lobbyResponse(request, bindings, identity, undefined, req => operatorAuth(bindings).getSession(req), visitor)
+    const lobby = await lobbyResponse(request, runtimeBindings(env), identity)
     if (lobby) return lobby
     const auth = await authResponse(request, env)
     if (auth) return auth
-    await openFirstContent(request, bindings)
     return dispatch(request, () => api.fetch(request, env, execution), async () => noTransform(await start.fetch(request)))
   },
 } satisfies ExportedHandler<Bindings>
 
 // Demo mode only under RER_DEMO=1 (`rer demo`, a hosted demo); otherwise the worker is unchanged.
-export default withDemo(withFirstRun<Bindings, typeof worker>(worker, firstContentPlan()), { seed: seedDemo })
+export default withDemo(worker, { seed: seedDemo })

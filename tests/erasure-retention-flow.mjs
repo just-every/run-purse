@@ -86,19 +86,15 @@ export async function retentionFlow(t){
 }
 export async function restoreHoldFlow(t){
  const source=await harness();t.after(()=>source.close());
- await source.command('business',{name:'Cedar Quay Studio',currencies:['USD'],locations:['Denver'],costCentres:['Operations'],projects:['Equipment']});
+ await source.command('business',{name:'synthetic-purse-720',currencies:['USD'],locations:['Denver'],costCentres:['Operations'],projects:['Equipment']});
  const requester=await source.member('synthetic-purse-721@example.test',['requester']);void requester;
  const service=await createPortability({db:source.db,buckets:{ORIGINALS:source.originals},policy:portability}),archive=join(source.dir,'synthetic-purse-fresh.rer');await exportArchive(service,archive,[]);
- const fresh=await harness({empty:true,worker:'tests/first-run-worker.ts'});t.after(()=>fresh.close());
- const boot=await fresh.claimOwner('Morgan Bell');assert.equal(boot.status,303);const owner=boot.cookie;
+ const fresh=await harness({empty:true});t.after(()=>fresh.close());
+ const boot=await fresh.send('/auth/bootstrap',{token:'synthetic-local-test-bootstrap-token-0123456789',displayName:'Owner'});assert.equal(boot.status,303);const owner=boot.cookie;
  const target=await createPortability({db:fresh.db,buckets:{ORIGINALS:fresh.originals},policy:portability}),rows=async()=>(await fresh.db.prepare('SELECT COUNT(*) AS n FROM p_records').first()).n;
  const signal=process.env.PURSE_RESTORE_JOURNAL;process.env.PURSE_RESTORE_JOURNAL='none';t.after(()=>{process.env.PURSE_RESTORE_JOURNAL=signal});
  // Held: no later journal and no acknowledgment, so nothing is restored.
  await assert.rejects(importArchive(target,archive,[]),/erasure_history_unacknowledged/);assert.equal(await rows(),0);
- assert.equal(await fresh.db.prepare("SELECT 1 FROM p_restore_history WHERE id='main'").first(),null);
- assert.equal(await fresh.db.prepare("SELECT pending FROM p_first_content WHERE id=1").first("pending"),0);
- assert.equal((await fresh.send('/app',undefined,owner)).status,204);
- assert.equal(await rows(),0,'Opening Settings to acknowledge the hold cannot seed the destination');
  // The current native owner acknowledges the exact limit with fresh proof; a buyer-grade or unproven attempt cannot.
  let meta=(await fresh.send('/api/purse/erasure',undefined,owner)).value;assert.equal(meta.history.state,'native');
  const ack=(body,cookie=owner)=>fresh.send('/api/purse/erasure/history',{revision:meta.revision,...body},cookie);

@@ -35,17 +35,10 @@ export function validateIntake(all,get,check) {
    check(exact(first)||exact(amounts),'intake_split_amounts');
   }
  };
- const events=all('audit');
- const firstRun=events.find(event=>event.id==='company-first-run'&&event.action==='company-first-run'&&event.actor==='installer'&&event.record==='main'&&Array.isArray(event.forms));
- const published=all('intakeForm');
- const drafts=all('intakeFormDraft');
- for(const form of [...published,...drafts]){
+ for(const form of all('intakeForm')){
   check(Number.isSafeInteger(form.version)&&form.version>0&&typeof form.name==='string'&&['goods','software','services','contractors','equipment'].includes(form.purchaseType),'intake_form');
   check(fields(form.questions)&&fields(form.headerFields,true)&&fields(form.lineFields,true)&&Array.isArray(form.requiredFiles)&&form.requiredFiles.every(x=>typeof x==='string')&&object(form.defaults),'intake_form_fields');shares(form.defaults.allocations);
-  if(drafts.includes(form)){
-   check(form.active===false&&form.version===1&&form.updatedBy==='installer'&&firstRun?.forms.includes(form.id)
-    &&!published.some(row=>row.id===form.id)&&[form.questions,form.headerFields,form.lineFields,form.reviews,form.requiredFiles,form.defaults.allocations].every(list=>Array.isArray(list)&&list.length===0),'intake_setup_draft');
-  }else check(events.some(e=>e.action==='intake-form'&&e.record===form.id&&e.version===form.version&&e.actor!=='installer'&&e.consent===true),'intake_form_publication');
+  check(all('audit').some(e=>e.action==='intake-form'&&e.record===form.id&&e.version===form.version&&e.consent===true),'intake_form_publication');
  }
  for(const invoice of all('invoice'))if(invoice.intakeForm){
   const order=get('order',invoice.order);

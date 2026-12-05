@@ -7,28 +7,18 @@ import { accessAdministration, requireAdministrativeEdit } from './access-admin'
 import { hasSupplierReviewHold, initializeSupplierMatching } from './supplier-identity';
 import { moneyInput } from './money';
 import { allowed, all, audit, can, get, put, requireThat, text, uid, type Actor, type Data, type State } from './types';
-
-export function businessSettings(b: Data, before?: Data) {
-    const currencies = (b.currencies ?? ['AUD']).map((c: unknown) => text(c, 'Currency'));
-    requireThat(currencies.length && currencies.every((c: string) => /^[A-Z]{3}$/.test(c)), 'Use ISO currency codes');
-    for (const field of ['locations', 'costCentres', 'projects']) {
-        requireThat(Array.isArray(b[field]) && b[field].length > 0 && b[field].length <= 100, field + ' requires 1–100 codes');
-        requireThat(b[field].every((v: unknown) => typeof v === 'string' && v.trim().length > 0 && v.length <= 200), field + ' must contain nonempty names');
-        requireThat(new Set(b[field]).size === b[field].length, field + ' contains duplicates');
-    }
-    const timezone = Object.hasOwn(b, 'timezone') ? b.timezone || undefined : before?.timezone;
-    try { if (timezone) new Intl.DateTimeFormat('en-US', { timeZone: timezone }).format(); }
-    catch { requireThat(false, 'Use a valid IANA installation timezone'); }
-    return { timezone, name: text(b.name, 'Business name'), currencies, locations: b.locations, costCentres: b.costCentres, projects: b.projects,
-        invoiceVarianceLimits: before?.invoiceVarianceLimits };
-}
-
 export function administration(s: State, a: Actor, op: string, b: Data): Data | undefined {
     const access = accessAdministration(s, a, op, b); if (access) return access;
     if (op === 'business') {
-        const before = s.get('business:main')?.value, next = businessSettings(b, before);
-        requireAdministrativeEdit(s, a, before, next);
-        if (before?.timezone !== next.timezone) pauseTravelReleaseRule(s, 'Business calendar changed; renew timed release consent');
+        const currencies = (b.currencies ?? ['AUD']).map((c: unknown) => text(c, 'Currency'));
+        requireThat(currencies.length && currencies.every((c: string) => /^[A-Z]{3}$/.test(c)), 'Use ISO currency codes');
+        for(const field of ['locations','costCentres','projects']){requireThat(Array.isArray(b[field])&&b[field].length>0&&b[field].length<=100,field+' requires 1–100 codes');requireThat(b[field].every((v:unknown)=>typeof v==='string'&&v.trim().length>0&&v.length<=200),field+' must contain nonempty names');requireThat(new Set(b[field]).size===b[field].length,field+' contains duplicates')}
+        const timezone = Object.hasOwn(b, 'timezone') ? b.timezone || undefined : s.get('business:main')?.value.timezone;
+        try { if (timezone) new Intl.DateTimeFormat('en-US',{timeZone:timezone}).format(); } catch { requireThat(false,'Use a valid IANA installation timezone'); }
+        const next = { timezone, name: text(b.name, 'Business name'), currencies, locations: b.locations ?? [], costCentres: b.costCentres ?? [], projects: b.projects ?? [],
+            invoiceVarianceLimits: s.get('business:main')?.value.invoiceVarianceLimits };
+        requireAdministrativeEdit(s, a, s.get('business:main')?.value, next);
+        if (s.get('business:main')?.value.timezone !== timezone) pauseTravelReleaseRule(s, 'Business calendar changed; renew timed release consent');
         put(s, 'business', 'main', next);
         initializeSupplierMatching(s);
         audit(s, a, op, 'main');

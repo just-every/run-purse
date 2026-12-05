@@ -1,11 +1,5 @@
 # Changelog
 
-## 0.2.5
-
-The first owner can edit a supplier-visit estimate in Requests. Explicit company answers prepare private intake categories. Purse uses rer 0.2.199. Migrations 0053–0056 add installation-local mailbox proof, installer grant storage and the first-content decision.
-
-Includes main’s approval-time line supplier corrections and supplier-group budget allocation checks.
-
 ## 0.2.4 (2 Dec 2026)
 
 - rer 0.2.177: setup finishes inside an agent sandbox that refuses ps. Notification, digest and saved-report email subjects, and the exception mark on approvals, use the installation name from src/branding.json (the signed-in top bar and title already do).
