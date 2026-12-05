@@ -27,14 +27,31 @@ export function supplierMerge(s: State, a: Actor, op: string, b: Data): Data | u
     return { id, source: b.source, target: b.target };
 }
 export function supplierFamilies(s: State) {
-    return all(s, 'supplier').filter(v => !v.mergedInto).map(target => {
-        const members = all(s, 'supplier').filter(v => canonicalSupplier(s, v.id) === target.id), ids = new Set(members.map(v => v.id));
-        const orders = all(s, 'order').filter(o => ids.has(o.supplier)), orderIds = new Set(orders.map(o => o.id));
-        return { supplier: target.id, members: members.map(supplierPublicValue),
-            requests: all(s, 'request').filter(r => ids.has(r.supplier)), orders,
-            invoices: all(s, 'invoice').filter(i => ids.has(i.supplier) || orderIds.has(i.order)),
-            attachments: all(s, 'attachment').filter(f => f.kind === 'supplier' && ids.has(f.record)).map(({ base64, ...value }) => value),
-            audit: all(s, 'audit').filter(e => ids.has(e.record) || e.source && ids.has(e.source) || e.target && ids.has(e.target)),
-            merges: all(s, 'supplierMerge').filter(m => ids.has(m.source) || ids.has(m.target)) };
-    });
+    const suppliers = all(s, 'supplier'), surviving = suppliers.filter(row => !row.mergedInto);
+    if (!surviving.length) return [];
+    const roots = new Map<string, string>(suppliers.map(row => [row.id, row.mergedInto ? canonicalSupplier(s, row.id) : row.id]));
+    const orders = all(s, 'order'), orderRoots = new Map(orders.map(row => [row.id, roots.get(row.supplier)]));
+    // Visit the scoped rows in their original order. A row can belong to more
+    // than one family, but contributes at most once to each of them.
+    const group = (rows: Data[], families: (row: Data) => (string | undefined)[]) => {
+        const grouped = new Map<string, Data[]>();
+        for (const row of rows) for (const root of new Set(families(row))) {
+            if (root === undefined) continue;
+            const members = grouped.get(root);
+            if (members) members.push(row);
+            else grouped.set(root, [row]);
+        }
+        return grouped;
+    };
+    const members = group(suppliers, row => [roots.get(row.id)]);
+    const requests = group(all(s, 'request'), row => [roots.get(row.supplier)]);
+    const familyOrders = group(orders, row => [orderRoots.get(row.id)]);
+    const invoices = group(all(s, 'invoice'), row => [roots.get(row.supplier), orderRoots.get(row.order)]);
+    const attachments = group(all(s, 'attachment').filter(row => row.kind === 'supplier'), row => [roots.get(row.record)]);
+    const audit = group(all(s, 'audit'), row => [roots.get(row.record), row.source ? roots.get(row.source) : undefined, row.target ? roots.get(row.target) : undefined]);
+    const merges = group(all(s, 'supplierMerge'), row => [roots.get(row.source), roots.get(row.target)]);
+    return surviving.map(({ id }) => ({ supplier: id, members: members.get(id)!.map(supplierPublicValue),
+        requests: requests.get(id) ?? [], orders: familyOrders.get(id) ?? [], invoices: invoices.get(id) ?? [],
+        attachments: (attachments.get(id) ?? []).map(({ base64, ...value }) => value),
+        audit: audit.get(id) ?? [], merges: merges.get(id) ?? [] }));
 }

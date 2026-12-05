@@ -7,6 +7,8 @@ export const journalSignal = 'PURSE_RESTORE_JOURNAL';
 export async function recordRestoreHistory({ db, manifest, check, env = process.env }) {
  const supplied = env[journalSignal] === 'supplied', row = await db.prepare("SELECT * FROM p_restore_history WHERE id='main'").first();
  const native = Boolean(row?.acknowledged_at);
+ // Leave the destination empty while the native owner starts the app to acknowledge the hold.
+ if (!supplied && !native) await db.prepare('UPDATE p_first_content SET pending=0 WHERE id=1 AND pending!=0').run();
  check(supplied || native, 'erasure_history_unacknowledged');
  const at = new Date().toISOString();
  await db.prepare(`INSERT INTO p_restore_history(id,acknowledged_by,acknowledged_at,acknowledgment,journal_supplied,archive_at,source_identity,restored_at) VALUES('main',?,?,?,?,?,?,?)

@@ -1,25 +1,41 @@
+import { readRawSource } from './raw.ts';
 import { randomUUID } from 'node:crypto';
 import { canonicalJson, sha256 } from '../provenance/identity.ts';
 import { readFileSource } from '../readers/file.ts';
 import { planD1Import } from '../d1/jobs.ts';
+import { jsonChunks } from '../d1/sets.ts';
 import { erasedSourcePredicates } from '../d1/erasure-claims.ts';
 import type { ImportPlan, MappingResult, SourceBundle } from '../types.ts';
 import type { DoorPlanRow, DoorRecord, DoorRequest, DoorSnapshot } from './types.ts';
 import { kitContext } from './authority.ts';
-import { importedTargets, recordKey } from './inventory.ts';
+import { importedTargets } from './inventory.ts';
+import { recordKey } from './record-writes.ts';
+import { gonePage, previousRecords } from './record-reads.ts';
 import { DoorError } from './protocol.ts';
-import { assertion, lineage, loadSnapshot, planRow, saveSnapshot, sql, statement, transact } from './store.ts';
+import { assertion, lineage, loadSnapshot, planRow, saveSnapshot, snapshotHeld, sql, statement, transact } from './store.ts';
 import { bundleBytes, text, uploadRow, type UploadRow } from './uploads.ts';
 import { sourceRefusal } from './refusals.ts';
+import { intakeState } from './intake-policy.ts';
 
-export function preview(snapshot: DoorSnapshot) {
+export function preview(snapshot: DoorSnapshot, created: boolean) {
   const {plan,differences} = snapshot;
-  return {planId:snapshot.id,fingerprint:plan.fingerprint,bundleSha256:snapshot.bundleSha256,
-    summary:{sourceRecords:snapshot.sourceCount,created:differences.additions.length,updated:differences.replacements.length,unchanged:differences.unchanged.length,gone:differences.gone.length},
+  return {planId:snapshot.id,fingerprint:plan.fingerprint,bundleSha256:snapshot.bundleSha256,created,
+    summary:{sourceRecords:snapshot.sourceCount,created:differences.additions.length,updated:differences.replacements.length,unchanged:differences.unchanged.length,gone:snapshot.indexed?.gone ?? differences.gone.length},
     counts:plan.counts,rejected:plan.entries.filter(e=>e.rejection).map(e=>({kind:e.source.kind,sourceId:e.source.sourceId,reason:e.rejection})),
     diagnostics:plan.diagnostics,differences};
 }
 export async function plan(request: DoorRequest, input: Record<string, unknown>) {
+  if (request.options.indexedLineage && input.goneCursor !== undefined) {
+    if (Object.keys(input).some(key=>key!=='planId'&&key!=='goneCursor')) throw new DoorError('invalid_plan_input',400);
+    const row=await planRow(request,text(input.planId,'plan_id'));
+    if (row.record_delta!==1) throw new DoorError('invalid_plan_input',400);
+    const held=snapshotHeld(row.id);
+    if (!(await statement(request.options.database,sql(`SELECT 1 WHERE ${held.sql}`,...held.params!)).first())) {
+      throw new DoorError('snapshot_withdrawn',410,{planId:row.id});
+    }
+    const {gone,next}=await gonePage(request,row,input.goneCursor);
+    return {planId:row.id,gone,...next?{goneCursor:next}:{}};
+  }
   if (Object.keys(input).some(k=>!['uploadId','catchup'].includes(k)) || (input.catchup !== undefined && typeof input.catchup !== 'boolean')) throw new DoorError('invalid_plan_input',400);
   const upload = await uploadRow(request,text(input.uploadId,'upload_id'));
   try { return await planUpload(request,input,upload); }
@@ -61,11 +77,12 @@ async function planUpload(request: DoorRequest, input: Record<string, unknown>, 
   if (existing) {
     if (!existing.complete) throw new DoorError('plan_staging_interrupted_cancel_and_replan',409,{planId:existing.id});
     const snapshot = await loadSnapshot(request,existing);
+    if (canonicalJson(snapshot.plan.source.intake ?? null) !== canonicalJson(intakeState(upload.intake_json)?.custody ?? null)) throw new DoorError('plan_intake_changed_use_new_namespace',409);
     if (snapshot.sourceCount > request.access.maxRecords) throw new DoorError('plan_exceeds_grant_quota');
     if (snapshot.plan.mappingVersion !== request.options.mapping.version) throw new DoorError('snapshot_mapping_changed_use_new_namespace',409);
     if (request.access.catchup === 'bounded' && (!snapshot.standingApproval || snapshot.standingApproval.id !== request.access.approvalRecordId || snapshot.standingApproval.at !== request.access.approvedAt)) throw new DoorError('standing_approval_mismatch');
     await dropCredentialBytes(request,snapshot,upload);
-    return preview(snapshot);
+    return planPreview(request,existing,snapshot,false);
   }
   if (current.pending_id) throw new DoorError('namespace_has_pending_import',409);
   // An erasure withdrew the live import's snapshot, so nothing can be compared
@@ -77,25 +94,29 @@ async function planUpload(request: DoorRequest, input: Record<string, unknown>, 
     retired = head;
     head = null;
   }
-  const previous = head ? await loadSnapshot(request,head) : null;
-  if (previous && input.catchup !== true) throw new DoorError('catchup_required',409);
-  if (!previous && (input.catchup === true || request.access.catchup === 'bounded')) throw new DoorError('catchup_requires_baseline',409);
-  // A catch-up reads the destination's whole native set, which a large destination
-  // refuses (413); an upload holding an erased record is refused and goes first.
-  if (previous) await screen(request,upload);
-  const planId = randomUUID(), options = request.options, {kitNamespace,source,retainedFrom} = await readUpload(request,upload,planId);
-  const prior = new Map((previous?.records ?? []).map(r=>[recordKey(r),r]));
+  const previous = head && !request.options.indexedLineage ? await loadSnapshot(request,head) : null;
+  if (head && input.catchup !== true) throw new DoorError('catchup_required',409);
+  if (!head && (input.catchup === true || request.access.catchup === 'bounded')) throw new DoorError('catchup_requires_baseline',409);
+  const planId = randomUUID(), options = request.options, uploadSource = await readUpload(request,upload,planId);
+  const {kitNamespace,source,retainedFrom} = uploadSource;
+  // Give erased records precedence over a conflict encountered comparing a catch-up.
+  if (head) await screen(request,upload,uploadSource);
+  const index = head && options.indexedLineage ? await previousRecords(request,head,source.records.map(recordKey)) : null;
+  const prior = index?.records ?? new Map((previous?.records ?? []).map(r=>[recordKey(r),r]));
+  const previousMapping = index?.mappingVersion ?? previous?.plan.mappingVersion;
   const revisions = new Map<string,{revision:string;matches:boolean}>();
-  const priorTargets = [...prior.values()].flatMap(record=>record.targets), found = await importedTargets(request,priorTargets);
+  // The index returns just the overlap. Legacy mounts retain their full check.
+  const priorTargets = [...prior.values()].flatMap(record=>record.targets);
+  const found = await importedTargets(request,priorTargets);
   priorTargets.forEach((target,i)=>revisions.set(canonicalJson([target.kind,target.id]),{revision:found[i].provenance.appliedRevision,matches:found[i].matches}));
   const snapshot: DoorSnapshot = {id:planId,namespace:request.access.namespace,bundleSha256:upload.bundle_sha256,kitNamespace,
-    previous:previous?.id ?? null,records:[],sourceCount:0,plan:{} as ImportPlan,
+    previous:head?.id ?? null,records:[],sourceCount:0,plan:{} as ImportPlan,
     differences:{additions:[],replacements:[],unchanged:[],gone:[],conflicts:[]},
     standingApproval:request.access.catchup==='bounded'?{id:request.access.approvalRecordId!,at:request.access.approvedAt!}:null};
   const mapping = {version:options.mapping.version,map(record:typeof source.records[number]):MappingResult {
     const key = recordKey(record), old = prior.get(key);
     let result: MappingResult;
-    if (old && (old.targets.length || old.explanation) && old.sourceHash === record.payloadHash && previous?.plan.mappingVersion === options.mapping.version) {
+    if (old && (old.targets.length || old.explanation) && old.sourceHash === record.payloadHash && previousMapping === options.mapping.version) {
       result = {effects:[],unmapped:[{reason:'Unchanged source; previous imported targets retained.'}]};
       snapshot.differences.unchanged.push(key);
     } else {
@@ -106,7 +127,7 @@ async function planUpload(request: DoorRequest, input: Record<string, unknown>, 
         if (canonicalJson(keys)!==canonicalJson(oldKeys)) result = {effects:[],rejection:'Changed target set requires a separate owner proposal; previous targets retained.'};
         else if (keys.some(k=>!revisions.get(k)?.matches)) result = {effects:[],rejection:'Native edit conflict; previous imported targets preserved.'};
         else result = {...result,effects:result.effects.map(e=>({...e,expectedRevision:revisions.get(canonicalJson([e.targetKind,e.targetId]))!.revision}))};
-      } else if (previous && result.effects.some(e=>e.expectedRevision!==undefined)) {
+      } else if (head && result.effects.some(e=>e.expectedRevision!==undefined)) {
         result = {effects:[],rejection:'Catch-up additions cannot replace records outside this import.'};
       }
       if (result.rejection) snapshot.differences.conflicts.push(key);
@@ -127,31 +148,49 @@ async function planUpload(request: DoorRequest, input: Record<string, unknown>, 
     snapshot.records.push(record);
   }
   snapshot.sourceCount = seen.size;
-  for (const [key,old] of prior) if (!seen.has(key)) {
+  if (options.indexedLineage) snapshot.indexed={records:seen.size+(index?.gone??0),gone:index?.gone??0};
+  else for (const [key,old] of prior) if (!seen.has(key)) {
     snapshot.differences.gone.push(key);
     snapshot.records.push({...old,explanation:'Absent from source snapshot; retained in the seed. No deletion proposed.'});
   }
-  if (request.access.catchup === 'bounded') assertBounded(snapshot,previous!);
+  if (request.access.catchup === 'bounded') {
+    assertBounded(snapshot, index ?? previous!, options.fullSizeCatchupNamespaces?.includes(request.access.namespace));
+  }
   await refuseErased(request,upload,snapshot.plan);
   if (retired) await retire(request,retired,snapshot.plan);
   await saveSnapshot(request,snapshot,upload,retainedFrom);
   await dropCredentialBytes(request,snapshot,upload);
-  return preview(snapshot);
+  return planPreview(request,snapshot.indexed ? await planRow(request,snapshot.id) : undefined,snapshot,true);
 }
+async function planPreview(request: DoorRequest, row: DoorPlanRow | undefined, snapshot: DoorSnapshot, created: boolean) {
+  const base=preview(snapshot,created);
+  if (!row || !snapshot.indexed?.gone) return base;
+  const {gone,next}=await gonePage(request,row);
+  return {...base,differences:{...base.differences,gone},...next?{goneCursor:next}:{}};
+}
+
 /** Retire an erasure-withdrawn live import as the namespace's baseline. The kit
  * never lets a new import write a record another live import holds, so while an
  * earlier import of this source still holds one the new plan writes, the plan is
  * refused now, by name, rather than its apply failing later; nothing is retired. */
 async function retire(request: DoorRequest, head: DoorPlanRow, plan: ImportPlan): Promise<void> {
-  const db = request.options.database, writes = new Set(plan.entries.flatMap(entry=>entry.effects.map(e=>canonicalJson([e.targetKind,e.targetId]))));
-  const {results} = await db.prepare(`SELECT d.id AS plan_id,p.target_kind,p.target_id FROM ik_provenance p JOIN ik_door_plans d ON d.job_id=p.job_id
-    WHERE p.reversed=0 AND d.installation_id=? AND d.namespace=?`).bind(request.access.installationId,request.access.namespace).all<{plan_id:string;target_kind:string;target_id:string}>();
-  const holders = [...new Set(results.filter(row=>writes.has(canonicalJson([row.target_kind,row.target_id]))).map(row=>row.plan_id))];
-  if (holders.length) throw new DoorError('earlier_import_holds_records',409,{planIds:holders,
+  const db=request.options.database, holders=new Set<string>();
+  const writes=plan.entries.flatMap(entry=>entry.effects.map(e=>[e.targetKind,e.targetId]));
+  for (const chunk of jsonChunks(writes)) {
+    const {results}=await db.prepare(`SELECT d.id AS plan_id FROM json_each(?) k CROSS JOIN ik_provenance p
+      JOIN ik_jobs j ON j.id=p.job_id JOIN ik_door_plans d ON d.id=substr(j.operation_key,6) AND d.job_id=j.id
+      WHERE p.reversed=0 AND p.destination=? AND p.target_kind=json_extract(k.value,'$[0]') AND p.target_id=json_extract(k.value,'$[1]')
+      AND d.installation_id=? AND d.namespace=?`).bind(chunk,request.options.destination,request.access.installationId,request.access.namespace).all<{plan_id:string}>();
+    for (const row of results) holders.add(row.plan_id);
+  }
+  if (holders.size) throw new DoorError('earlier_import_holds_records',409,{planIds:[...holders],
     reason:'An earlier import of this source, whose snapshot an erasure withdrew, still holds records this plan would write. Undo the earlier import first, then plan again.'});
   await transact(db,request.authority,[
     assertion(sql('NOT EXISTS(SELECT 1 FROM ik_door_plan_chunks WHERE plan_id=?)',head.id)),
-    sql('UPDATE ik_door_namespaces SET head_id=NULL WHERE installation_id=? AND namespace=? AND head_id=? AND pending_id IS NULL',request.access.installationId,request.access.namespace,head.id),
+    ...request.options.indexedLineage ? [sql(`DELETE FROM ik_door_live_records WHERE installation_id=? AND namespace=?
+      AND EXISTS(SELECT 1 FROM ik_door_namespaces WHERE installation_id=? AND namespace=? AND head_id=? AND pending_id IS NULL)`,
+      request.access.installationId,request.access.namespace,request.access.installationId,request.access.namespace,head.id)] : [],
+    sql(`UPDATE ik_door_namespaces SET head_id=NULL${request.options.indexedLineage?',record_head=NULL':''} WHERE installation_id=? AND namespace=? AND head_id=? AND pending_id IS NULL`,request.access.installationId,request.access.namespace,head.id),
   ]);
 }
 /** The reader removed credential values: the saved plan holds none and withholds
@@ -166,12 +205,17 @@ const dropChunks = (request: DoorRequest, upload: UploadRow) => transact(request
  * meets the failed job's kit namespace. */
 async function readUpload(request: DoorRequest, upload: UploadRow, planId: string) {
   const options = request.options;
+  const intake = intakeState(upload.intake_json)?.custody;
   const kitNamespace = 'door:' + sha256(canonicalJson([request.access.namespace,upload.bundle_sha256,planId]));
   const retained = await retainedSource(request,upload);
   if (retained) return {kitNamespace,retainedFrom:retained.planId,source:{...retained.source,records:retained.source.records.map(record=>({...record,namespace:kitNamespace}))}};
   // Credential values are removed per record, never imported, and never refuse a record.
-  const source = await readFileSource({namespace:kitNamespace,name:upload.name,bytes:await bundleBytes(request,upload),format:options.format,parse:options.parse,credentials:'remove'},
-    {...options.limits,maxBytes:Math.min(options.limits?.maxBytes ?? request.access.maxBytes,request.access.maxBytes),maxRecords:Math.min(options.limits?.maxRecords ?? request.access.maxRecords,request.access.maxRecords)});
+  const bytes = await bundleBytes(request,upload);
+  const limits = {...options.limits,maxBytes:Math.min(options.limits?.maxBytes ?? request.access.maxBytes,request.access.maxBytes),maxRecords:Math.min(options.limits?.maxRecords ?? request.access.maxRecords,request.access.maxRecords)};
+  const source = options.format === 'raw'
+    ? await readRawSource(options,upload,bytes,kitNamespace,limits)
+    : await readFileSource({namespace:kitNamespace,name:upload.name,bytes,format:intake ? 'ndjson' : options.format,parse:options.parse,credentials:'remove'},limits);
+  if (intake) source.intake = intake;
   return {kitNamespace,source,retainedFrom:undefined};
 }
 /** An upload whose bytes went because the reader removed credential values
@@ -182,13 +226,15 @@ async function readUpload(request: DoorRequest, upload: UploadRow, planId: strin
  * uploads the bundle again. */
 async function retainedSource(request: DoorRequest, upload: UploadRow): Promise<{planId: string; source: SourceBundle} | null> {
   const db = request.options.database;
+  if (upload.total_bytes === 0 && intakeState(upload.intake_json)) return null;
   if ((await db.prepare('SELECT 1 FROM ik_door_chunks WHERE upload_id=? LIMIT 1').bind(upload.id).first()) !== null) return null;
   const {results} = await db.prepare('SELECT * FROM ik_door_plans WHERE installation_id=? AND namespace=? AND bundle_sha256=? AND complete=1 ORDER BY rowid DESC')
     .bind(request.access.installationId,request.access.namespace,upload.bundle_sha256).all<DoorPlanRow>();
   for (const row of results) {
     const snapshot = await loadSnapshot(request,row).catch(error => { if (error instanceof DoorError && error.code === 'snapshot_withdrawn') return null; throw error; });
     // Records parsed under another mapping version are not reused.
-    if (!snapshot || !withheldCredentials(snapshot.plan.source) || snapshot.plan.mappingVersion !== request.options.mapping.version) continue;
+    if (!snapshot || !withheldCredentials(snapshot.plan.source) || snapshot.plan.mappingVersion !== request.options.mapping.version
+      || canonicalJson(snapshot.plan.source.intake ?? null) !== canonicalJson(intakeState(upload.intake_json)?.custody ?? null)) continue;
     if (snapshot.plan.source.records.length > request.access.maxRecords) throw new DoorError('plan_exceeds_grant_quota');
     return {planId:row.id,source:snapshot.plan.source};
   }
@@ -207,15 +253,15 @@ const forget = (request: DoorRequest, upload: UploadRow) => transact(request.opt
   [sql('DELETE FROM ik_door_chunks WHERE upload_id=?', upload.id), sql('DELETE FROM ik_door_uploads WHERE id=?', upload.id)]);
 /** The upload planned on its own with the plain mapping: one holding an erased
  * record is refused and goes. Answers whether the reader removed credential values. */
-async function screen(request: DoorRequest, upload: UploadRow): Promise<boolean> {
-  const id = randomUUID(), {kitNamespace,source} = await readUpload(request,upload,id), mapping = request.options.mapping;
+async function screen(request: DoorRequest, upload: UploadRow, decoded?: Awaited<ReturnType<typeof readUpload>>): Promise<boolean> {
+  const id = randomUUID(), {kitNamespace,source} = decoded ?? await readUpload(request,upload,id), mapping = request.options.mapping;
   await refuseErased(request,upload,await planD1Import(source,mapping,kitContext(request,{id,kitNamespace,plan:{mappingVersion:mapping.version} as ImportPlan})));
   return withheldCredentials(source);
 }
-export function assertBounded(snapshot: DoorSnapshot, previous: DoorSnapshot): void {
+export function assertBounded(snapshot: DoorSnapshot, previous: Pick<DoorSnapshot,'sourceCount'>, fullSizeCatchup = false): void {
   const d = snapshot.differences, changed = d.additions.length + d.replacements.length;
-  const refused = !previous.sourceCount ? 'empty_baseline' : d.gone.length ? 'source_records_gone' : d.conflicts.length ? 'native_or_mapping_conflict'
+  const refused = !previous.sourceCount ? 'empty_baseline' : (snapshot.indexed?.gone ?? d.gone.length) ? 'source_records_gone' : d.conflicts.length ? 'native_or_mapping_conflict'
     : snapshot.plan.counts.rejected || snapshot.records.some(r=>!r.targets.length && !d.unchanged.includes(recordKey(r))) ? 'rejected_or_unmapped_records'
-    : changed * 100 >= previous.sourceCount * 5 ? 'change_must_be_under_five_percent' : null;
+    : !fullSizeCatchup && changed * 100 >= previous.sourceCount * 5 ? 'change_must_be_under_five_percent' : null;
   if (refused) throw new DoorError('catchup_requires_proposal:' + refused,409);
 }

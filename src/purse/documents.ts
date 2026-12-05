@@ -4,7 +4,7 @@ import { requireInvoiceExceptionAgentDownload } from './invoice-exception-agent'
 import { visibleEntities } from './entities';
 import { mayChooseSupplier } from './supplier-proposals';
 import { mayViewSupplierReview, proposalView, requestSupplierReview, vendorApprovalPolicyView, visibleSupplierOnboarding } from './supplier-review';
-import { supplierTaxView } from './supplier-tax';
+import { supplierTaxViews } from './supplier-tax';
 import { visibleSupplierCredits } from './supplier-credits';
 import { reviewView } from './cross-team-reviews';
 import { visibleBudgetAlerts } from './budget-alerts';
@@ -148,7 +148,7 @@ export function visible(s: State, a: Actor, protectedViews?: Map<string, Data>) 
     data.orderChaseEvidence = all(s, 'supplierOrderEvidence').filter(evidence => orderIds.has(evidence.order));
     data.supplierIssue = all(s, 'supplierIssue').filter(issue => orderIds.has(issue.order)
         && ['procurement.manage', 'performance.read'].some(permission => allowed(s, a, permission, get(s, 'order', issue.order))));
-    data.supplierTax = a.owner ? all(s,'supplier').filter(supplier => !supplier.mergedInto).map(supplier => supplierTaxView(s,a,supplier.id)) : [];
+    data.supplierTax = a.owner ? supplierTaxViews(s, a) : [];
     const supplierDocumentIds = new Set<string>();
     data.supplierDocument = all(s, 'supplierDocument').filter(document => canReadRecord(s, a, 'supplierDocument', document))
         .map(document => { supplierDocumentIds.add(document.id); return { ...document, compliance: supplierDocumentStatus(s, document) }; });
@@ -161,10 +161,15 @@ export function visible(s: State, a: Actor, protectedViews?: Map<string, Data>) 
     data.audit = scopeAuditRows(s, a, data);
     data.supplierMerge = globalProcurement ? all(s, 'supplierMerge').map(merge => ({ ...merge, links: projectPurchaseLinks(data, merge.links ?? {}) })) : [];
     const safeState = analyticState(s, data);
-    data.supplierScorecards = allowed(s, a, 'procurement.manage') ? supplierScorecards(safeState, a) : [];
-    data.supplierFamilies = allowed(s, a, 'procurement.manage') ? supplierFamilies(safeState).map(family => ({ ...family,
-        members: family.members.map((member: Data) => data.supplier.find((supplier: Data) => supplier.id === member.id)),
-        invoices: family.invoices.map((invoice: Data) => publicEvidence(invoice)) })) : [];
+    const registerAnalytics = allowed(s, a, 'procurement.manage');
+    data.supplierScorecards = registerAnalytics ? supplierScorecards(safeState, a) : [];
+    data.supplierFamilies = [];
+    if (registerAnalytics) {
+        const visibleSuppliers = new Map<string, Data>(data.supplier.map((supplier: Data) => [supplier.id, supplier]));
+        data.supplierFamilies = supplierFamilies(safeState).map(family => ({ ...family,
+            members: family.members.map(member => visibleSuppliers.get(member.id)),
+            invoices: family.invoices.map(invoice => publicEvidence(invoice)) }));
+    }
     data.registerAnalyticsScoped = !globalProcurement;
     data.accessRole = all(s, 'accessRole').filter(role => allowed(s, a, 'access.manage', role));
     data.buyerRoleLimit = all(s, 'buyerRoleLimit').filter(limit => allowed(s, a, 'access.manage', limit));

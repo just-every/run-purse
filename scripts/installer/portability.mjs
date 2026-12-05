@@ -9,6 +9,7 @@ export default {
  product: 'just-every/procurement-purse',
  replaceableTables: ['p_meta'],
  excludeTables: [
+  'p_first_content', 'agent_door_installer_grants', 'oa_owner_mailboxes', 'oa_local_mail_authority',
   'agent_door_relay', 'agent_door_retired_refs', 'bs_retired', 'p_saved_report_schedules',
   'p_agent_artifact_revision','p_budget_disposition_authority','p_saml_pins','p_saml_transactions','p_saml_limits','p_deposit_rule_authority','p_supplier_tax_authority','p_cross_review_authority','p_comment_search','p_restore_history','p_order_thread_routes','p_pantry_credentials', 'p_order_send_links', 'p_scim_links', 'p_scim_authority', 'p_supplier_protected', 'p_search_fts', 'p_search_fts_data', 'p_search_fts_idx', 'p_search_fts_docsize', 'p_search_fts_config', 'p_search_fold', 'p_search_drop', 'p_integration_tokens', 'p_integration_requests', 'p_import_custody', 'p_supplier_document_links', 'p_supplier_onboarding_links', 'p_rfq_links',
  ],

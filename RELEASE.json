@@ -1,8 +1,13 @@
 {
-  "version": "0.2.4",
-  "previousVersion": "0.2.2",
-  "publicReleaseNotes": "rer 0.2.177: setup finishes inside an agent sandbox that refuses ps. Notification, digest and saved-report email subjects, and the exception mark on approvals, use the installation name from src/branding.json (the signed-in top bar and title already do).\n\nThis release adds 0051_saved_report_schedules.sql and 0052_supplier_onboarding.sql since v0.2.2.",
-  "migrations": ["0051_saved_report_schedules.sql", "0052_supplier_onboarding.sql"],
+  "version": "0.2.5",
+  "previousVersion": "0.2.4",
+  "publicReleaseNotes": "Purse opens a fresh owner workspace with an editable supplier-visit estimate. Explicit company setup prepares private category forms instead. Includes the approval-time line supplier corrections and supplier-group budget allocation checks already on main. Uses rer 0.2.199.",
+  "migrations": [
+    "0053_owner_mailboxes.sql",
+    "0054_local_mail_authority.sql",
+    "0055_agent_installer_grants.sql",
+    "0056_first_content.sql"
+  ],
   "breaking": false,
   "agentUpdateInstructions": "Back up the installation, update to the tagged source, and rebuild. Apply the listed forward migrations. Preserve src/branding.json."
 }
