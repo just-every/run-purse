@@ -22,3 +22,5 @@ jobs:
       - run: rer install
       - run: rer check --profile first-party
       - run: rer describe
+      - name: Verify a fresh installation retains token denials and requires new consent
+        run: node --test tests/agent-access-recovery.test.mjs

@@ -2,7 +2,7 @@
 
 ## 0.2.6 — 2026-12-12
 
-Business can verify the active Purse owner after setup and retire one agent access token without interrupting other sessions. This release uses rer 0.2.242.
+Business can verify the active Purse owner after setup and retire one agent access token without interrupting other sessions. This release uses rer 0.2.243.
 
 Apply migration 0057 to retain individual Business token denials. Existing purchasing data and settings stay in place.
 

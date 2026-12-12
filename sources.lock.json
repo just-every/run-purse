@@ -64,7 +64,7 @@
   ],
   "files": {
     ".github/workflows/installer.yml": {
-      "sha256": "a4bbf95ead6294b7391b38d4af7de4e6e30ea00c98e116918fe38716f7bc28e2",
+      "sha256": "ac4f24d23274329a2834747416aae8bf77d83e5991ed2e3db10c2ba1eb731463",
       "executable": false
     },
     ".github/workflows/rer-managed.yml": {
@@ -116,11 +116,11 @@
       "executable": false
     },
     "base-copies.json": {
-      "sha256": "6f28583082402cea9b3b4e236b2e5fdb2f0b5244c889a92843c0c19cfbbcf63a",
+      "sha256": "70cd843ccb55c717da9c03f7c51a6ec8eed1084e6be6454c205509f356a3021a",
       "executable": false
     },
     "CHANGELOG.md": {
-      "sha256": "d3eddd460dca68874eadb923264168737d306948bd4b378f516082498584b9ec",
+      "sha256": "21a79c19ca811af9b15d78717fd399c58e87835f340a86ae4bd60c59fe29661f",
       "executable": false
     },
     "CLAUDE.md": {
@@ -472,7 +472,7 @@
       "executable": false
     },
     "package.json": {
-      "sha256": "fd26f144d773e75f8bd5914c72894578744cf6fdc97527522904991689380de2",
+      "sha256": "3e6b1b5b3b95f973e2f3790e2f62dcfb4f1ede42f67a16181ef228b362391101",
       "executable": false
     },
     "packaging.json": {
@@ -488,7 +488,7 @@
       "executable": false
     },
     "pnpm-lock.yaml": {
-      "sha256": "01667bd0d640278a5fb938d5804a27158c2392f14c9e6503d7d761f20b368bb4",
+      "sha256": "646c624d319df3a4d1d268f97fe68033f7f96269a3712822c6902b396787afd8",
       "executable": false
     },
     "public/brand/apple-touch-icon.png": {
@@ -796,7 +796,7 @@
       "executable": false
     },
     "RELEASE.json": {
-      "sha256": "126184dfe74e927a4102b71972a68bb188a3b29b36357c09d481765389b15f74",
+      "sha256": "1bc2ba70a364a869eb158341ce8165af26a1ea3b2437cd8d129cfd4ffd71113d",
       "executable": false
     },
     "rer-project.json": {
