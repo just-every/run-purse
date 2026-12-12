@@ -70,6 +70,18 @@ health.
 
 ## Backup and upgrade
 
+Before reopening Business access after recovery, compare the unexpired entries in
+`agent_door_access_revocations` with the last live installation. Use a same-installation
+archive containing every outstanding denial and its original expiry. A newer journal
+alone cannot recover missing denials. If you cannot confirm the complete set, keep
+Business bearer access closed through the last possible expiry. Keep the enforcing
+Worker in service until then, including during a code rollback. Installer grants and
+local mailbox authority do not transfer.
+
+After a fresh recovery, claim the owner again. Purse keeps the sponsor on each
+restored agent record. A new native owner must authorize a new agent with fresh
+consent. Credentials tied to the original sponsor remain unusable.
+
 A pre-upgrade export restores only with the Purse release that made it. Restore it
 into an empty installation of that release, upgrade that installation’s source
 in place, run `rer install` and `rer setup`, then export again. Keep the original release

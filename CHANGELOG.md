@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.6 — 2026-12-12
+
+Business can verify the active Purse owner after setup and retire one agent access token without interrupting other sessions. This release uses rer 0.2.242.
+
+Apply migration 0057 to retain individual Business token denials. Existing purchasing data and settings stay in place.
+
+Back up before upgrading. Installer grant issuance remains closed. Restore with the exporting version and an archive containing all active denials. A newer journal alone cannot restore missing denials. Keep Business bearer access closed through the last missing expiry, including during rollback.
+
 ## 0.2.5
 
 The first owner can edit a supplier-visit estimate in Requests. Explicit company answers prepare private intake categories. Purse uses rer 0.2.199. Migrations 0053–0056 add installation-local mailbox proof, installer grant storage and the first-content decision.

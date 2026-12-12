@@ -1,13 +1,10 @@
 {
-  "version": "0.2.5",
-  "previousVersion": "0.2.4",
-  "publicReleaseNotes": "Purse opens a fresh owner workspace with an editable supplier-visit estimate. Explicit company setup prepares private category forms instead. Includes the approval-time line supplier corrections and supplier-group budget allocation checks already on main. Uses rer 0.2.199.",
+  "version": "0.2.6",
+  "previousVersion": "0.2.5",
+  "publicReleaseNotes": "Business can verify the active owner of Purse and revoke an individual agent access token. Uses rer 0.2.242.",
   "migrations": [
-    "0053_owner_mailboxes.sql",
-    "0054_local_mail_authority.sql",
-    "0055_agent_installer_grants.sql",
-    "0056_first_content.sql"
+    "0057_agent_access_revocations.sql"
   ],
   "breaking": false,
-  "agentUpdateInstructions": "Back up the installation, update to the tagged source, and rebuild. Apply the listed forward migrations. Preserve src/branding.json."
+  "agentUpdateInstructions": "Back up the installation and keep its matching source. Preserve settings and src/branding.json. Install the tagged dependencies, apply the listed migrations in order and rebuild. Restore only into an empty installation of the exporting version. Use an archive containing all outstanding token denials. If any are missing, keep Business bearer access closed until every missing denial expires. A newer journal alone is insufficient."
 }

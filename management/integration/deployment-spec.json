@@ -346,6 +346,12 @@
       "name": "0056_first_content.sql",
       "sha256": "ce7b0adfe6795ec82b43dddbde7b584cbb30c577d53b645dd297e5203a17d76f",
       "sql": "-- Installation-local decision. Health admits a fresh DB before an owner exists.\n-- Only the original signed-in owner can consume the pending decision.\nCREATE TABLE p_first_content (\n id INTEGER PRIMARY KEY CHECK (id=1),\n pending INTEGER NOT NULL CHECK (pending IN (-1,0,1))\n);\nINSERT INTO p_first_content(id,pending) VALUES(1,-1);\n"
+    },
+    {
+      "binding": "DB",
+      "name": "0057_agent_access_revocations.sql",
+      "sha256": "7f2df3cef0a5fe965b88a53c9a89787152f42ae1895d057062c9ef5b939674fe",
+      "sql": "CREATE TABLE IF NOT EXISTS agent_door_access_revocations (\n  issuer TEXT NOT NULL,\n  origin TEXT NOT NULL,\n  business TEXT NOT NULL,\n  installation_id TEXT NOT NULL,\n  token_id TEXT NOT NULL,\n  token_exp INTEGER NOT NULL,\n  PRIMARY KEY (issuer, origin, business, installation_id, token_id)\n);\nCREATE INDEX IF NOT EXISTS agent_door_access_revocations_expiry ON agent_door_access_revocations(token_exp);\n"
     }
   ],
   "compatibilityDate": "2026-09-08",
