@@ -1,7 +1,7 @@
 {
   "version": "0.2.6",
   "previousVersion": "0.2.5",
-  "publicReleaseNotes": "Business can verify the active owner of Purse and revoke an individual agent access token. Uses rer 0.2.243.",
+  "publicReleaseNotes": "Business can verify the active owner of Purse and revoke an individual agent access token. Native Preview and Demo Open links follow Purse’s owner sign-in destination with rer 0.2.245.",
   "migrations": [
     "0057_agent_access_revocations.sql"
   ],
