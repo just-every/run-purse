@@ -7,9 +7,40 @@ export function PoGeneration({data,mutate}:Props) {
         const group = groups.get(row.combineKey) ?? [];
         groups.set(row.combineKey, [...group, row]);
     }
-    return <section aria-label="Procure">
-        <h3>Procure</h3>
-        <p>Approved purchases awaiting internal PO generation or buyer review. Supplier sending uses a separate buyer action or an owner’s standing rule.</p>
+    const pending: D[] = [];
+    const generated = new Map<string, D[]>();
+    for (const row of queue) {
+        if (row.status !== 'generated' || row.available !== 0) {
+            pending.push(row);
+            continue;
+        }
+        const rows = generated.get(row.reason) ?? [];
+        rows.push(row);
+        generated.set(row.reason, rows);
+    }
+    function renderRows(rows: D[], history = false) {
+        return (
+            <Table heads={['Request','Amount','Generation','Action']} figures={['Amount']}>{rows.map(row =>
+                <tr key={row.id}>
+                    <td>{row.title} · revision {row.revision}</td>
+                    <td>{money(row.totalMinor,row.currency)}</td>
+                    <td>{row.status}{!history && <> · {row.reason}</>}{row.order && row.available > 0 && <p>{row.available} unallocated line(s)</p>}</td>
+                    <td>
+                        {row.order && <a href={'/app?receipt='+encodeURIComponent(row.order)}>Open purchase order</a>}
+                        {row.entity && row.available > 0
+                            ? <a href={'/app?tab=Requests&request='+encodeURIComponent(row.request)}>Review request</a>
+                            : row.mayConvert && row.available > 0 && <Form label={row.order ? 'Issue remaining lines for '+row.title : 'Review and issue '+row.title} initial={{id:row.request,revision:row.revision}} onSubmit={b=>mutate('po-generation-review',b)}>
+                                <p>Issue the available approved lines internally.</p>
+                            </Form>}
+                    </td>
+                </tr>)}</Table>
+        );
+    }
+    return <section aria-label="Procure" className="generation-queue">
+        {pending.length > 0 && <>
+            <h3>Procure · {pending.length}</h3>
+            <p>Approved purchases awaiting internal PO generation or buyer review. Supplier sending uses a separate buyer action or an owner’s standing rule.</p>
+        </>}
         {[...groups].filter(([, rows]) => rows.length >= 2).map(([key, rows]) => {
             const first = rows[0];
             const supplier = data.supplier?.find((supplier: D) => supplier.id === first.supplier);
@@ -33,20 +64,11 @@ export function PoGeneration({data,mutate}:Props) {
                 </Form>
             </Details>;
         })}
-        <Table heads={['Request','Amount','Generation','Action']} figures={['Amount']}>{queue.map(row =>
-            <tr key={row.id}>
-                <td>{row.title} · revision {row.revision}</td>
-                <td>{money(row.totalMinor,row.currency)}</td>
-                <td>{row.status} · {row.reason}{row.order && row.available > 0 && <p>{row.available} unallocated line(s)</p>}</td>
-                <td>
-                    {row.order && <a href={'/app?receipt='+encodeURIComponent(row.order)}>Open purchase order</a>}
-                    {row.entity && row.available > 0
-                        ? <a href={'/app?tab=Requests&request='+encodeURIComponent(row.request)}>Review request</a>
-                        : row.mayConvert && row.available > 0 && <Form label={row.order ? 'Issue remaining lines for '+row.title : 'Review and issue '+row.title} initial={{id:row.request,revision:row.revision}} onSubmit={b=>mutate('po-generation-review',b)}>
-                            <p>Issue the available approved lines internally.</p>
-                        </Form>}
-                </td>
-            </tr>)}</Table>
+        {pending.length > 0 && renderRows(pending)}
+        {[...generated].map(([reason, rows]) => <details key={reason} className="generation-history">
+            <summary>PO generation history · {rows.length}<span>{reason}</span></summary>
+            {renderRows(rows, true)}
+        </details>)}
     </section>;
 }
 function PolicyForm({policy,data,mutate}:{policy?:D;data:D;mutate:Props['mutate']}) {
