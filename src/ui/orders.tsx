@@ -68,6 +68,15 @@ function BarcodeReceiving({ order, mutate }: { order: D; mutate: (op: string, b:
     </section>;
 }
 
+// A split or combined PO may represent only part of its source requests.
+function purchaseDescription(order: D, requests: Map<string, D>) {
+    if (!order.supplierGroup && !order.sourceRequests) {
+        const title = requests.get(order.request)?.title?.trim();
+        if (title) return title;
+    }
+    return order.lines.map((line: D) => line.description).filter(Boolean).join(' · ');
+}
+
 export function Orders({ data, actor, mutate, reload }: {
     data: D;
     actor: D;
@@ -89,10 +98,13 @@ export function Orders({ data, actor, mutate, reload }: {
                 {[...counts].map(([value, count]) => <button key={value} className="filter-chip"
                     aria-pressed={active === value} onClick={() => setStatus(value)}>{value} · {count}</button>)}
             </div>
-            {orders.length ? <Table heads={['PO', 'Supplier', 'Status', 'Due', 'Amount', '']} figures={['Amount']}>
+            {orders.length ? <Table heads={['PO', 'Purchase and supplier', 'Status', 'Due', 'Amount', '']} figures={['Amount']}>
                 {orders.filter(order => !active || order.status === active).map(order => <tr key={order.id}>
                     <td className="record-id">{order.number}</td>
-                    <td>{order.supplierSnapshot?.name || '—'}</td>
+                    <td className="order-purchase">
+                        <strong>{purchaseDescription(order, requestLinks)}</strong>
+                        <span>{order.supplierSnapshot?.name}</span>
+                    </td>
                     <td><Chip>{order.status}</Chip></td>
                     <td className="figure-cell">{calendarDay(order.needDate)}</td>
                     <td className="figure">{money(order.totalMinor, order.currency)}</td>

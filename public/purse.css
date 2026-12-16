@@ -32,11 +32,14 @@ a:hover { color: var(--purse-blue-deep); }
 #workspace-links span { padding: 0 12px 6px; color: var(--purse-muted); font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
 .top-who { color: var(--purse-muted); font-size: 13px; overflow-wrap: anywhere; }
 @media (min-width: 1101px) {
-  .app:has(.top-row-nav) { display: grid; grid-template-columns: 224px minmax(0, 1fr); grid-template-rows: auto 1fr; --gutter: clamp(28px, 4vw, 64px); }
+  .app:has(.top-row-nav) { display: grid; --rail: 224px; grid-template-columns: var(--rail) minmax(0, 1fr);
+    background: linear-gradient(to right, #fbfcfe calc(var(--rail) - 1px), var(--purse-rule) calc(var(--rail) - 1px) var(--rail), transparent var(--rail)); grid-template-rows: auto 1fr; --gutter: clamp(28px, 4vw, 64px); }
   .top-bar:has(.top-row-nav) { display: contents; }
-  .top-bar:has(.top-row-nav) > :first-child { grid-column: 1 / -1; width: 100%; max-width: none; padding-left: 26px; border-bottom: 1px solid var(--purse-rule); }
+  .top-bar:has(.top-row-nav) > :first-child { grid-column: 1 / -1; width: 100%; max-width: none; padding-left: 26px; background: white; border-bottom: 1px solid var(--purse-rule); }
   .top-row-nav { display: block; position: sticky; top: 0; align-self: start; width: 100%; height: 100dvh; overflow: auto; padding: 22px 16px; border-right: 1px solid var(--purse-rule); background: #fbfcfe; }
-  .app-tabs { display: grid; gap: 2px; }
+  .app-tabs { display: grid; align-content: start; gap: 2px; }
+  .app-tabs button { min-height: 44px; }
+  #workspace-links > div { margin-top: 16px; }
   .app-tabs .nav-toggle { display: none; }
   .top-who { display: block; margin: 24px 12px; padding-top: 14px; border-top: 1px solid var(--purse-rule); }
 }
@@ -80,12 +83,22 @@ a:hover { color: var(--purse-blue-deep); }
 /* The Requests thread. */
 .workspace:is([data-tab=Requests], [data-tab=Orders]) > .panel[aria-label=Notifications]:has(> details:not([open])) { margin: 0; padding: 0; border: 0; box-shadow: none; font-size: 14px; }
 .workspace:is([data-tab=Requests], [data-tab=Orders]) > .panel[aria-label=Notifications] summary { width: fit-content; margin-left: auto; padding-block: 8px; color: var(--purse-muted); }
-.workspace[data-tab=Requests] { --page: 990px; }
+.workspace:is([data-tab=Requests], [data-tab=Orders]) { --page: 990px; min-width: 0; }
 .thread-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; margin: 4px 0 20px; }
 .feed-tools { padding: 8px 0 18px; margin-bottom: 26px; border-bottom: 1px solid var(--purse-rule); }
 .thread .thread-item + .thread-item { padding-top: 22px; border-top: 1px solid var(--purse-rule); }
 .thread .request-card { padding: 16px; box-shadow: none; }
-.thread .card-verbs { margin-top: 4px; }
+.thread .card-verbs:empty { display: none; }
+@media (min-width: 1101px) {
+  .thread .request-card { grid-template-columns: 30px minmax(0, 1fr) auto; }
+  .thread .card-verbs { grid-column: 3; max-width: 330px; }
+}
+.thread-fold { padding-block: 14px; border-block: 1px solid var(--purse-rule); }
+.workspace .supplier-link { margin: 16px 0; }
+.supplier-link a { display: inline-flex; align-items: center; min-height: 44px; }
+.thread-screen > .panel[aria-label="Guided purchase intake"] { padding: 0; margin-block: 20px; border: 0; box-shadow: none; }
+.thread-screen > .panel[aria-label="Guided purchase intake"] > .disclosure { margin: 0; }
+.thread-screen > .panel[aria-label="Guided purchase intake"] > h3 { margin-top: 20px; }
 .order-filters { display: flex; flex-wrap: wrap; gap: 8px; margin: 20px 0 14px; }
 .order-filters button:not(:first-child) { text-transform: capitalize; }
 .workspace .filter-toggle { display: none; }
@@ -93,6 +106,11 @@ a:hover { color: var(--purse-blue-deep); }
 .generation-history summary { padding: 12px 0; cursor: pointer; color: var(--purse-blue); font-weight: 600; }
 .generation-queue .record-table td { overflow-wrap: anywhere; }
 .order-list .record-table { box-shadow: none; }
+.order-purchase strong, .order-purchase span { display: block; overflow-wrap: anywhere; }
+.order-purchase strong { font-weight: 600; line-height: 1.35; }
+.order-purchase span { margin-top: 2px; color: var(--purse-muted); font-size: 14px; }
+.order-list .record-table :is(th, td) { padding-inline: 12px; }
+.workspace .thread-filters .filter-chip:not([aria-pressed=true]):not(:hover):not(:focus-visible) { box-shadow: none; border-color: transparent; }
 .order-list tbody tr:hover { background: #f9fbff; }
 .order-list .row-action button { border-color: var(--purse-rule); }
 .workspace[data-tab=Orders] > .page-title { margin-top: 4px; }
@@ -109,11 +127,11 @@ a:hover { color: var(--purse-blue-deep); }
 .waiting-none { margin: 4px 0 0 !important; color: var(--purse-muted); font-size: 14px; }
 .thread { display: flex; flex-direction: column; gap: 16px; max-width: 990px; margin: 0 auto; }
 .thread-empty { padding: 28px 0; color: var(--purse-muted); text-align: center; }
-.thread-fold > summary { display: inline-flex; align-items: center; gap: 8px; min-height: 34px; margin: 0 0 4px 60px; padding: 5px 14px; border: 1px solid var(--purse-rule); border-radius: 999px; background: #f7f8fa; color: var(--purse-muted); font-size: 14px; font-weight: 600; list-style: none; cursor: pointer; }
+.thread-fold > summary { display: inline-flex; align-items: center; gap: 8px; min-height: 34px; margin: 0; padding: 5px 14px; border: 1px solid var(--purse-rule); border-radius: 999px; background: #f7f8fa; color: var(--purse-muted); font-size: 14px; font-weight: 600; list-style: none; cursor: pointer; }
 .thread-fold > summary::-webkit-details-marker { display: none; }
 .thread-fold > summary::after { content: ""; width: 7px; height: 7px; margin: -3px 0 0 4px; border-right: 1.6px solid currentColor; border-bottom: 1.6px solid currentColor; transform: rotate(45deg); }
 .thread-fold[open] > summary::after { margin-top: 3px; transform: rotate(-135deg); }
-.thread-fold[open] { display: flex; flex-direction: column; gap: 18px; padding-bottom: 6px; border-bottom: 1px dashed var(--purse-rule); }
+.thread-fold[open] { display: flex; flex-direction: column; gap: 18px; }
 
 .thread-item { display: grid; grid-template-columns: 46px minmax(0, 1fr); column-gap: 14px; scroll-margin: 96px 0 120px; }
 .thread-item > :not(.ask-head) { grid-column: 2; }
@@ -421,17 +439,19 @@ select:not([multiple],[size]:not([size="1"])):disabled { --rer-select-ink: color
   .record-table-stack td.figure { text-align: left; white-space: normal; }
   .record-table-stack .row-action { width: 100%; text-align: left; }
   .record-table-stack tbody tr:last-child td:not(:last-child) { border-bottom: 1px solid var(--purse-rule); }
-  .order-list .record-table-stack tr { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 42%); padding: 12px 14px; gap: 6px; box-shadow: none; }
+  .order-list .record-table-stack tr { display: grid; grid-template-columns: minmax(0, 1fr) minmax(104px, 34%); padding: 12px 14px; gap: 6px 10px; box-shadow: none; }
   .order-list .record-table-stack tbody tr td { display: block; padding: 0; border: 0; align-self: center; }
+  .order-list .record-table-stack tbody tr:last-child td:not(:last-child) { border: 0; }
   .order-list .record-table-stack td::before { display: none; }
   .order-list .record-table-stack td[data-label=Due]::before { display: inline; content: "Due "; }
   .order-list td[data-label=Due] .cell-value { display: inline; }
-  .order-list td[data-label=Supplier] { grid-row: 2; grid-column: 1 / -1; font-weight: 600; }
+  .order-list .order-purchase { grid-column: 1; grid-row: 2; }
   .order-list td[data-label=Status], .order-list td.row-action { justify-self: end; width: auto; }
   .order-list td.figure { grid-column: 2; grid-row: 1; text-align: right; font-weight: 700; }
-  .order-list td[data-label=Status] { grid-row: 3; grid-column: 2; }
-  .order-list td.row-action { grid-column: 1 / -1; }
-  .order-list .row-action button { width: 100%; }
+  .order-list td.figure .cell-value { justify-self: end; text-align: right; }
+  .order-list td[data-label=Status] { grid-row: 2; grid-column: 2; }
+  .order-list td.row-action { grid-row: 3; grid-column: 2; }
+  .order-list td[data-label=Due] { grid-row: 3; grid-column: 1; }
   .record-table:has(+ .record-sum) tr { margin-bottom: 0; }
   .record-sum { border-top: 1px solid var(--purse-rule); border-radius: 12px; margin-top: 8px; padding: 4px 14px; text-align: left; }
   .sum-sep { display: none; }

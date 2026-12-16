@@ -1,6 +1,6 @@
 import { ProposalMatches } from './supplier-proposals';
 import { useEffect, useRef, useState } from 'react';
-import { call, amountText, money, type D } from './shared';
+import { Details, call, amountText, money, type D } from './shared';
 import { activeChoices } from '../purse/custom-fields';
 import { prefillIntakeFields, shown } from '../purse/intake-fields';
 import { SplitEditor } from './intake-settings';
@@ -61,7 +61,9 @@ export function GuidedIntake({data,mutate,intake}:{data:D;mutate:(op:string,b:D)
     const openDraft = (draft: D, route?: D) => { setSelected(draft.id); setResuming(draft); setInitialRoute(route); setSerial(value => value + 1); };
     if(intake&&!forms.length)return null;
     return <section className="panel" aria-label="Guided purchase intake">
-        {!intake&&<><h3>Draft from a description</h3><DescribePurchase mutate={mutate} onDraft={openDraft}/></>}
+        {!intake && <Details label="Draft from a description">
+            <DescribePurchase mutate={mutate} onDraft={openDraft}/>
+        </Details>}
         {forms.length>0&&<><h3>Purchase by category</h3>
         <label>Start a category request<select aria-label="Start a category request" value={form?.id??''} onChange={e=>{setSelected(e.target.value);setResuming(undefined);setInitialRoute(undefined);setSerial(value=>value+1);}}><option value="">Choose a form…</option>{forms.map((form:D)=><option key={form.id} value={form.id}>{form.name}</option>)}</select></label></>}
         {drafts.length>0&&<ul>{drafts.map((draft:D)=><li key={draft.id}><button type="button" onClick={()=>openDraft(draft)}>Resume {draft.fields.title||'Untitled draft'}</button></li>)}</ul>}

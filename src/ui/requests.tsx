@@ -82,7 +82,7 @@ export function Requests({ data, actor, mutate }: {
             {!shown.length && <p className="thread-empty">{all.length ? 'No requests match these filters.' : `No requests yet.${actor.permissions.includes('request.create') ? ' ' + requestPrompt + ' above.' : ''}`}</p>}
         </div>
         {actor.permissions.includes('request.create') && <>
-            <p><a href="/app?tab=Suppliers">Propose a supplier</a></p>
+            <p className="supplier-link"><a href="/app?tab=Suppliers">Propose a supplier</a></p>
             <TravelNewRequest data={data} actor={actor} mutate={mutate}/><GuidedIntake data={data} mutate={mutate}/>
             <CatalogueRequest data={data} mutate={mutate}/>
         </>}

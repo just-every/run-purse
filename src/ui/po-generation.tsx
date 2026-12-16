@@ -66,7 +66,9 @@ export function PoGeneration({data,mutate}:Props) {
         })}
         {pending.length > 0 && renderRows(pending)}
         {[...generated].map(([reason, rows]) => <details key={reason} className="generation-history">
-            <summary>PO generation history · {rows.length}<span>{reason}</span></summary>
+            <summary>PO generation history · {rows.length}<span>{reason === 'Buyer consent required to send this exact PO and supplier contact'
+                ? 'Buyer consent required to send each exact PO in this group to its specified supplier contact.'
+                : reason}</span></summary>
             {renderRows(rows, true)}
         </details>)}
     </section>;
