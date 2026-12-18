@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.2.7 — 2026-12-18
+
+- Workspace navigation is grouped. On wide screens it is a side rail with icons: Requests, Orders and Overview first, then Sourcing (Suppliers, Catalogue, Agreements, Preparation), Insights (Search, Reports, Value) and Administration (Authority, Settings, Imports, Audit), each shown only to people who may open it, with the signed-in address at the foot. On narrower screens Requests, Orders and Overview stay in the bar and More opens the other groups; choosing a destination or Escape closes it.
+- Requests puts Ask Purse and a new draft above the feed instead of at the foot, with Waiting on you beside the heading. The legal entity, team and channel filters sit under the composer, and on phones fold behind a Filters button that names the active filters. Older decided requests fold under Earlier, now below the live ones, and Draft from a description opens from its own fold.
+- Orders lists purchase orders straight after the procure queue, with status filters that show their counts and a Purchase and supplier column: the request title, or the line descriptions for a split or combined order, with the supplier under it. On phones each order is a compact card. The invoice inbox and receipt rules follow the order list.
+- The procure queue heading shows how many purchases wait for a PO and appears only when some do. Generated POs with no lines left fold into PO generation history, grouped by reason.
+
+There are no migrations.
+
 ## 0.2.6 — 2026-12-12
 
 Business can verify the active Purse owner after setup and retire one agent access token without interrupting other sessions. Native Preview and Demo Open links follow Purse’s owner sign-in destination with rer 0.2.245.
