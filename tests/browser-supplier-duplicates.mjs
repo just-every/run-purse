@@ -1,3 +1,4 @@
+import {openTab} from './workspace-nav.mjs';
 import assert from 'node:assert/strict'
 import {join} from 'node:path'
 import {session,api,current} from './browser-journey.mjs'
@@ -7,7 +8,7 @@ export async function supplierDuplicatesJourney(browser,root,origin,width,eviden
  try{
   const serial=String(parseInt(tag.split('-')[1],16)).padStart(7,'0').slice(-7),tin='98-'+serial,bankAccount='000'+width+serial,address='100 Market Street, Suite '+tag+', Denver CO'
   const original=await api(buyer.context,origin,'supplier',{name:'Summit Facility Supply '+tag,dba:'Mountain Equipment '+tag,address,phone:'+1 303 '+serial,contacts:[{name:'Alex',email:'orders@summit-'+tag+'.example'}],status:'active',reason:'Approved facilities distributor '+tag,matching:{tin,bankRouting:'021000021',bankAccount}})
-  await buyer.page.getByRole('navigation').getByRole('button',{name:'Suppliers',exact:true}).click()
+  await openTab(buyer.page,'Suppliers')
   const inputName='SUMMIT, FACILITY SUPPLY '+tag
   const fillCandidate=async()=>{
    await buyer.page.getByLabel('Supplier name',{exact:true}).fill(inputName)
@@ -58,7 +59,7 @@ export async function supplierDuplicatesJourney(browser,root,origin,width,eviden
     purchases.push({order:o,invoice})
    }
   }finally{await requester.context.close();await approver.context.close();await receiver.context.close()}
-  await buyer.page.reload();await buyer.page.getByRole('navigation').getByRole('button',{name:'Suppliers',exact:true}).click()
+  await buyer.page.reload();await openTab(buyer.page,'Suppliers')
   await buyer.page.getByRole('row').filter({hasText:original.name}).getByRole('button',{name:'Open',exact:true}).click()
   await buyer.page.getByLabel('Duplicate supplier to merge into this record',{exact:true}).selectOption(separate.id)
   await buyer.page.getByRole('button',{name:'Preview supplier merge',exact:true}).click()
@@ -73,7 +74,7 @@ export async function supplierDuplicatesJourney(browser,root,origin,width,eviden
   await buyer.page.screenshot({path:join(evidence,`SUPPLIER-003-merged-${width}.png`),fullPage:true})
   const family=(await current(buyer.context,origin)).data.supplierFamilies.find(f=>f.supplier===original.id)
   assert.equal(family.orders.length,2);assert.equal(family.invoices.length,2)
-  await owner.page.reload();await owner.page.getByRole('navigation').getByRole('button',{name:'Imports',exact:true}).click()
+  await owner.page.reload();await openTab(owner.page,'Imports')
   const csv='kind,sourceId,name,status,email,address,phone,TIN,Bank Routing,Bank Account\nsupplier,duplicate-'+tag+','+original.name+',active,contact@summit-'+tag+'.example,100 Market Street Denver CO,303'+serial+','+tin+',021000021,'+bankAccount+'\n'
   await owner.page.getByLabel('CSV file',{exact:true}).setInputFiles({name:'suppliers-'+tag+'.csv',mimeType:'text/csv',buffer:Buffer.from(csv)})
   await owner.page.getByRole('button',{name:'Preview without writes',exact:true}).click()

@@ -1,3 +1,4 @@
+import {openTab} from './workspace-nav.mjs';
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
@@ -60,7 +61,7 @@ try {
             await capture(requester,'approved-receipt-needed');
             await receipt.getByRole('link',{name:f.order.number,exact:true}).click();
             await requester.page.locator('[data-tab="Orders"]').waitFor();
-            await requester.page.getByRole('button',{name:'Settings',exact:true}).click();
+            await openTab(requester.page,'Settings');
             const preferences=requester.page.getByRole('region',{name:'Notification preferences',exact:true});
             await preferences.getByLabel('Notification channel',{exact:true}).selectOption('in-app');
             await preferences.getByLabel('Notification frequency',{exact:true}).selectOption('daily');
@@ -72,7 +73,7 @@ try {
             await preferences.getByLabel('Your time zone',{exact:true}).waitFor();
             if(width===1440){assert.equal(await preferences.getByLabel('Notification frequency',{exact:true}).inputValue(),'daily');assert.equal(await preferences.getByLabel('Quiet weekends',{exact:true}).inputValue(),'true');}
             await capture({...requester,region:preferences},'recipient-notification-settings');
-            const owner=await open(h.owner);await owner.page.getByRole('button',{name:'Settings',exact:true}).click();
+            const owner=await open(h.owner);await openTab(owner.page,'Settings');
             const ownerSettings=owner.page.getByRole('region',{name:'Notification preferences',exact:true});await ownerSettings.getByText('Urgent notification events',{exact:true}).click();
             await ownerSettings.getByLabel('Notification event',{exact:true}).selectOption('comment-mention');await ownerSettings.getByLabel('Urgency',{exact:true}).selectOption('true');
             await ownerSettings.getByRole('button',{name:'Save notification urgency',exact:true}).click();

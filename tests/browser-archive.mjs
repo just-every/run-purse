@@ -1,3 +1,4 @@
+import {openTab} from './workspace-nav.mjs';
 import assert from 'node:assert/strict';
 import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -78,7 +79,7 @@ export async function restoredContinuation(browser,root,origin,owner,before,evid
  const receiver=await session(browser,root,origin,'receiver',1440);
  for(const op of ['claim','status','resume','undo']) assert.equal((await post(receiver.context,op)).status(),403);
  await receiver.context.close();
- await owner.page.reload(); await owner.page.getByRole('navigation').getByRole('button',{name:'Imports',exact:true}).click();
+ await owner.page.reload(); await openTab(owner.page,'Imports');
  await owner.page.getByRole('listitem').filter({hasText:job.id}).getByRole('button',{name:'Take custody of restored batch'}).click();
  await owner.page.getByRole('heading',{name:'Batch '+job.id,exact:true}).waitFor();
  let response=await post(owner.context,'status');assert.equal(response.status(),200);const status=await response.json();assert.ok(status.originals[0].original.base64);assert.equal(status.job.principalId,job.principalId,'Original principal preserved');

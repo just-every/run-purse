@@ -1,3 +1,4 @@
+import {openTab} from './workspace-nav.mjs';
 import assert from 'node:assert/strict';
 import {build} from 'esbuild';
 import {mkdir} from 'node:fs/promises';
@@ -86,7 +87,7 @@ try {
     await secondPanel.waitFor();
     assert.equal(await secondPanel.getByRole('button',{name:'Approve vendor step',exact:true}).count(),0);
     const first=await open(f.approver,1440,'/app');
-    await first.getByRole('navigation',{name:'Workspace'}).getByRole('button',{name:'Suppliers',exact:true}).click();
+    await openTab(first,'Suppliers');
     const firstPanel=first.getByRole('region',{name:'Supplier review '+guidedInput.name,exact:true});
     await firstPanel.getByLabel('Approval reason',{exact:true}).fill('Reviewed vendor details');
     response=first.waitForResponse(r=>r.url().endsWith('/command/supplier-proposal-approve'));

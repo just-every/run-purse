@@ -1,3 +1,4 @@
+import {openTab} from './workspace-nav.mjs';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {join} from 'node:path';
@@ -97,7 +98,7 @@ export async function nonPoJourney(owner, buyer, approver, origin, supplier, bus
  if(beforeCoverage?.numeratorMinor>0)assert.ok(afterCoverage.rate<beforeCoverage.rate);
  assert.equal(await buyer.page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
  await buyer.page.screenshot({path:join(evidence,`INVOICE-004-cash-${width}.png`),fullPage:true});
- await buyer.page.getByRole('navigation').getByRole('button',{name:'Reports',exact:true}).click();
+ await openTab(buyer.page,'Reports');
  await buyer.page.getByRole('button',{name:'Procurement performance',exact:true}).click();
  await buyer.page.getByRole('button',{name:'PO coverage USD',exact:true}).click();
  const reportRow=buyer.page.getByRole('region',{name:'Performance source records'}).getByRole('row').filter({hasText:reference});

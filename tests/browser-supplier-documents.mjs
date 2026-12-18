@@ -1,3 +1,4 @@
+import {openTab} from './workspace-nav.mjs';
 import assert from 'node:assert/strict'
 import {join} from 'node:path'
 import {session,api,current} from './browser-journey.mjs'
@@ -12,7 +13,7 @@ export async function supplierDocumentsJourney(browser,root,origin,width,evidenc
   const input={name:'Summit Lifting Services '+suffix,status:'preferred',reason:'Site equipment supplier; current safety review',contacts:[{name:'Casey Adams',email:'compliance@summit.example.test'}]};
   const review=await api(buyer.context,origin,'supplier-duplicates',input)
   const supplier=await api(buyer.context,origin,'supplier',{...input,duplicateFingerprint:review.fingerprint,duplicateReason:'Reviewed separate field-service division with its own insurance policy '+suffix})
-  await buyer.page.reload();await buyer.page.getByRole('navigation').getByRole('button',{name:'Suppliers',exact:true}).click()
+  await buyer.page.reload();await openTab(buyer.page,'Suppliers')
   await buyer.page.getByRole('row').filter({hasText:supplier.name}).getByRole('button',{name:'Open',exact:true}).click()
   const panel=buyer.page.getByRole('heading',{name:'Supplier document compliance',exact:true}).locator('..')
   await panel.getByLabel('Private compliance file',{exact:true}).setInputFiles({name:'Summit-COI-2026.txt',mimeType:'text/plain',buffer:Buffer.from('Certificate of insurance: Summit Lifting Services\nPolicy GL-842\nExpiration '+day(-1)+'\n')})
@@ -35,7 +36,7 @@ export async function supplierDocumentsJourney(browser,root,origin,width,evidenc
    await supplierPage.screenshot({path:join(evidence,`SUPPLIER-004-supplier-submitted-${width}.png`),fullPage:true})
    assert.equal(await supplierPage.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false)
   }finally{await publicContext.close()}
-  await buyer.page.reload();await buyer.page.getByRole('navigation').getByRole('button',{name:'Suppliers',exact:true}).click();await buyer.page.getByRole('row').filter({hasText:supplier.name}).getByRole('button',{name:'Open',exact:true}).click()
+  await buyer.page.reload();await openTab(buyer.page,'Suppliers');await buyer.page.getByRole('row').filter({hasText:supplier.name}).getByRole('button',{name:'Open',exact:true}).click()
   await panel.getByRole('heading',{name:'Supplier upload awaiting review',exact:true}).waitFor();await panel.getByText('Lapsed',{exact:true}).waitFor()
   await buyer.page.screenshot({path:join(evidence,`SUPPLIER-004-pending-review-${width}.png`),fullPage:true})
   await panel.getByLabel('Reviewed replacement expiry',{exact:true}).fill(day(365));await panel.getByRole('button',{name:'Accept refreshed document',exact:true}).click()

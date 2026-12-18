@@ -1,3 +1,4 @@
+import {openTab} from './workspace-nav.mjs';
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { session, api, current } from './browser-journey.mjs';
@@ -45,7 +46,7 @@ export async function orderAdoptionJourney(browser, root, origin, width, evidenc
         const cash=owner.page.getByRole('heading',{name:'Payment terms and cash requirements',exact:true}).locator('..');
         await cash.getByText('Record bill terms and cash-planning approval',{exact:true}).click();await cash.getByText('Expected invoices and source POs',{exact:true}).click();
         await cash.getByLabel('Forecast PO',{exact:true}).selectOption(adopted.id);await cash.screenshot({path:join(evidence,`IMPORT-003-cash-${width}.png`)});
-        await owner.page.getByRole('navigation').getByRole('button', { name: 'Reports', exact: true }).click(); await owner.page.getByLabel('Supplier', { exact: true }).selectOption(fixture.ids.supplier);
+        await openTab(owner.page,'Reports'); await owner.page.getByLabel('Supplier', { exact: true }).selectOption(fixture.ids.supplier);
         await Promise.all([owner.page.waitForResponse(response => new URL(response.url()).pathname === '/api/purse/spend-report' && new URL(response.url()).searchParams.get('supplier') === fixture.ids.supplier && response.status() === 200), owner.page.getByRole('button', { name: 'Filter spend', exact: true }).click()]);
         const supplierName = fixture.ids.supplier.replace('procurify:supplier:', ''); await owner.page.getByRole('button', { name: supplierName + ' committed USD', exact: true }).click(); const detail = owner.page.getByRole('region', { name: 'Report source records' }); await detail.getByRole('link', { name: fixture.number, exact: true }).waitFor(); await detail.getByText('Source rows total: $30.00', { exact: true }).waitFor();
         await owner.page.screenshot({ path: join(evidence, `IMPORT-003-report-${width}.png`), fullPage: true });

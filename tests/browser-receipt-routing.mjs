@@ -1,10 +1,11 @@
+import {openTab} from './workspace-nav.mjs';
 import assert from 'node:assert/strict'
 import {join} from 'node:path'
 import {session,api,current} from './browser-journey.mjs'
 export async function receiptRoutingJourney(browser,root,origin,width,evidence){
  const owner=await session(browser,root,origin,'owner',width),buyer=await session(browser,root,origin,'buyer',width),requester=await session(browser,root,origin,'requester',width),approver=await session(browser,root,origin,'approver',width),receiver=await session(browser,root,origin,'receiver',width);
  try{
-  await owner.page.getByRole('navigation').getByRole('button',{name:'Settings',exact:true}).click();await owner.page.getByLabel('Installation timezone',{exact:true}).waitFor();await owner.page.screenshot({path:join(evidence,`RECEIVE-001-timezone-${width}.png`),fullPage:true});
+  await openTab(owner.page,'Settings');await owner.page.getByLabel('Installation timezone',{exact:true}).waitFor();await owner.page.screenshot({path:join(evidence,`RECEIVE-001-timezone-${width}.png`),fullPage:true});
   const category='Building services '+width+' '+crypto.randomUUID().slice(0,6),business=(await current(owner.context,origin)).data.business[0];
   if(!business.locations.includes('Denver'))await api(owner.context,origin,'business',{...business,locations:[...business.locations,'Denver']});
   const state=(await current(buyer.context,origin)).data,supplier=state.supplier.find(s=>s.status==='preferred'&&!s.mergedInto);

@@ -1,3 +1,4 @@
+import {openTab} from './workspace-nav.mjs';
 import assert from 'node:assert/strict'
 import {join} from 'node:path'
 import {session,current} from './browser-journey.mjs'
@@ -5,7 +6,7 @@ import {session,current} from './browser-journey.mjs'
 export async function supplierScreeningJourney(browser,root,origin,width,evidence){
  const owner=await session(browser,root,origin,'owner',width),page=owner.page
  try{
-  await page.getByRole('navigation').getByRole('button',{name:'Suppliers',exact:true}).click()
+  await openTab(page,'Suppliers')
   await page.getByLabel('Supplier name',{exact:true}).fill('AEROCARIBBEAN AIRLINES')
   await page.getByLabel('Address',{exact:true}).fill('Havana, Cuba')
   await page.getByLabel('Reason',{exact:true}).fill('Local screening acceptance scenario '+width+'; no purchase')

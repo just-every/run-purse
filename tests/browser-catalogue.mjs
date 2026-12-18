@@ -1,3 +1,4 @@
+import {openTab} from './workspace-nav.mjs';
 import assert from 'node:assert/strict'
 import {join} from 'node:path'
 import {session,api,current} from './browser-journey.mjs'
@@ -7,7 +8,7 @@ export async function catalogueJourney(browser,root,origin,width,evidence,suppli
  const buyer=await session(browser,root,origin,'buyer',width),requester=await session(browser,root,origin,'requester',width),owner=await session(browser,root,origin,'owner',width)
  try{
   const buyerPage=buyer.page
-  await owner.page.getByRole('navigation').getByRole('button',{name:'Settings',exact:true}).click()
+  await openTab(owner.page,'Settings')
   const grantForm=owner.page.getByRole('button',{name:'Save catalogue membership',exact:true}).locator('..').locator('..')
   const saveScope=async locations=>{
    await grantForm.getByLabel('Catalogue member',{exact:true}).selectOption('requester@dev.localhost')
@@ -20,7 +21,7 @@ export async function catalogueJourney(browser,root,origin,width,evidence,suppli
   await saveScope('Brisbane')
   await grantForm.scrollIntoViewIfNeeded()
   await owner.page.screenshot({path:join(evidence,`CATALOG-001-membership-${width}.png`),fullPage:true})
-  await buyerPage.getByRole('navigation').getByRole('button',{name:'Catalogue',exact:true}).click()
+  await openTab(buyerPage,'Catalogue')
   const itemForm=buyerPage.getByRole('button',{name:'Save catalogue item',exact:true}).locator('..').locator('..')
   const title='Engineering laptop '+tag
   await itemForm.getByLabel('Item or service description',{exact:true}).fill(title)
@@ -43,7 +44,7 @@ export async function catalogueJourney(browser,root,origin,width,evidence,suppli
   const laptop=(await current(buyer.context,origin)).data.catalogue.find(i=>i.description===title)
   const items=[laptop]
   for(const [description,unitMinor] of [['Docking station',15000],['Ergonomic keyboard',8000]])items.push(await api(buyer.context,origin,'catalogue',{description:description+' '+tag,supplier:supplier.id,currency:'AUD',unitMinor,category:'Equipment',project:'Fitout',approved:true}))
-  await buyerPage.reload();await buyerPage.getByRole('navigation').getByRole('button',{name:'Catalogue',exact:true}).click()
+  await buyerPage.reload();await openTab(buyerPage,'Catalogue')
   const bundleForm=buyerPage.getByRole('button',{name:'Save catalogue bundle',exact:true}).locator('..').locator('..')
   await bundleForm.getByLabel('Allowed departments (comma separated)',{exact:true}).fill('Engineering')
   await bundleForm.getByLabel('Bundle name',{exact:true}).fill('New engineer kit '+tag)

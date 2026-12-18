@@ -1,3 +1,4 @@
+import {openTab} from './workspace-nav.mjs';
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { session, api, current } from './browser-journey.mjs';
@@ -26,7 +27,7 @@ export async function integrationTokensJourney(browser, root, origin, width, evi
             currency: business.currencies[0], category, project: business.projects[0],
             limitMinor: 1000000, budgetMinor: 2000000,
         });
-        await owner.page.getByRole('navigation').getByRole('button', { name: 'Settings', exact: true }).click();
+        await openTab(owner.page,'Settings');
         const section = owner.page.getByRole('region', { name: 'Integration tokens', exact: true });
         const screenshot = async (page, name) => {
             assert.equal(await page.getByLabel('New integration token', { exact: true }).count(), 0, 'Dismiss secrets before evidence capture');
@@ -52,7 +53,7 @@ export async function integrationTokensJourney(browser, root, origin, width, evi
         let token = await takeSecret();
         await screenshot(owner.page, 'settings-issued');
         await owner.page.reload();
-        await owner.page.getByRole('navigation').getByRole('button', { name: 'Settings', exact: true }).click();
+        await openTab(owner.page,'Settings');
         const row = section.getByRole('row').filter({ hasText: name });
         await row.waitFor();
         await screenshot(owner.page, 'settings-dismissed');

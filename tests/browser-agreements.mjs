@@ -1,10 +1,11 @@
+import {openTab,workspaceNav} from './workspace-nav.mjs';
 import {agreementValueJourney} from './browser-agreement-value.mjs'
 import assert from 'node:assert/strict'
 import {join} from 'node:path'
 import {session,api,current} from './browser-journey.mjs'
 
 export async function agreementsEmptyJourney(owner,width,evidence){
- await owner.page.setViewportSize({width,height:1000});await owner.page.getByRole('navigation').getByRole('button',{name:'Agreements',exact:true}).click();
+ await owner.page.setViewportSize({width,height:1000});await openTab(owner.page,'Agreements');
  await owner.page.getByText('Set up your business in Settings before recording agreements.',{exact:true}).waitFor();
  assert.equal(await owner.page.getByRole('button',{name:'Confirm agreement terms',exact:true}).count(),0,'CONTRACT-001 empty installation offers setup before a record form');
  assert.equal(await owner.page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false,'CONTRACT-001 empty workspace fits '+width);
@@ -21,7 +22,7 @@ export async function agreementsJourney(browser,root,origin,width,evidence,{site
   await api(requester.context,origin,'submit',{id:r.id,revision:1});await api(approver.context,origin,'decision',{id:r.id,revision:1,decision:'approved',reason:'Agreement service authorized'});
   const order=await api(buyer.context,origin,'convert',{id:r.id,revision:1});await api(buyer.context,origin,'issue',{id:order.id,revision:1,reason:'Approved service order issued in existing channel'});
   const invoice=await api(buyer.context,origin,'invoice',{order:order.id,reference:'SERVICE-'+tag,source:'Original invoice for service visits '+tag,allocations:[{line:order.lines[0].id,quantity:'6',amountMinor:60000}]});
-  await owner.page.reload();await owner.page.getByRole('navigation').getByRole('button',{name:'Agreements',exact:true}).click();
+  await owner.page.reload();await openTab(owner.page,'Agreements');
   await owner.page.getByRole('heading',{name:'Agreements',exact:true}).waitFor();
   const fill=async(label,value)=>owner.page.getByLabel(label,{exact:true}).fill(String(value));
   await fill('Agreement name',name);await fill('Agreement reference',reference);await owner.page.getByLabel('Agreement supplier',{exact:true}).selectOption(supplier.id);await owner.page.getByLabel('Agreement currency',{exact:true}).selectOption('USD');
@@ -46,7 +47,7 @@ export async function agreementsJourney(browser,root,origin,width,evidence,{site
   agreement=await agreementValueJourney(owner,buyer,requester,approver,origin,(await current(owner.context,origin)).data.agreement.find(a=>a.id===agreement.id),width,evidence);
   await buyer.page.goto(origin+'/app?agreement='+agreement.id);await buyer.page.getByRole('heading',{name:name+' · version '+agreement.version,exact:true}).waitFor();assert.equal(await buyer.page.getByRole('button',{name:'Confirm agreement terms',exact:true}).count(),0,'Buyer cannot confirm owner agreement terms');assert.equal(await buyer.page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
   await buyer.page.screenshot({path:join(evidence,`CONTRACT-001-buyer-${width}.png`),fullPage:true});
-  assert.equal((await current(requester.context,origin)).data.agreement.length,0);assert.equal(await requester.page.getByRole('navigation').getByRole('button',{name:'Agreements',exact:true}).count(),0);
+  assert.equal((await current(requester.context,origin)).data.agreement.length,0);assert.equal(await (await workspaceNav(requester.page)).getByRole('button',{name:'Agreements',exact:true}).count(),0);
   await buyer.page.goto(origin+'/app?search=1');await buyer.page.getByRole('heading',{name:'Search purchasing records',exact:true}).waitFor();await buyer.page.getByLabel('Number, supplier or text',{exact:true}).fill(reference);await buyer.page.getByLabel('Record type',{exact:true}).selectOption('agreement');await buyer.page.getByRole('button',{name:'Search records',exact:true}).click();await buyer.page.getByRole('link',{name,exact:true}).waitFor();await buyer.page.getByRole('link',{name,exact:true}).click();await buyer.page.getByRole('region',{name:'Purchasing record'}).waitFor();
   await buyer.page.screenshot({path:join(evidence,`CONTRACT-001-search-${width}.png`),fullPage:true});
   assert.ok(siteOrigin,'CONTRACT-001 uses rer dev’s declared run-site preview');const contract=await owner.context.newPage();const response=await contract.goto(siteOrigin+'/contract?q=CONTRACT-001#clauses');assert.equal(response.status(),200);const clause=contract.locator('[data-id="CONTRACT-001"]');await clause.waitFor();assert.equal(await clause.getAttribute('data-status'),'done');await clause.scrollIntoViewIfNeeded();assert.equal(await contract.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false,'Contract fits '+width);await contract.screenshot({path:join(evidence,`CONTRACT-001-contract-${width}.png`)});await clause.screenshot({path:join(evidence,`CONTRACT-001-contract-row-${width}.png`)});await contract.close();

@@ -1,3 +1,4 @@
+import {openTab} from './workspace-nav.mjs';
 import assert from 'node:assert/strict'
 import {expect} from '@playwright/test'
 import {join} from 'node:path'
@@ -15,7 +16,7 @@ export async function spendReportJourney(browser,root,origin,width,evidence){
   const o=await api(buyer.context,origin,'convert',{id:r.id,revision:1});await api(buyer.context,origin,'issue',{id:o.id,revision:1,reason:'Supplier terms confirmed'});
   await api(owner.context,origin,'receipt',{order:o.id,line:o.lines[0].id,event:'receive',quantity:'4',reason:'Four harnesses accepted'});
   const invoice=await api(buyer.context,origin,'invoice',{order:o.id,reference:'Canyon-'+tag,source:'Supplier invoice PDF retained externally',allocations:[{line:o.lines[0].id,quantity:'4',amountMinor:40000}]});
-  await owner.page.reload();await owner.page.getByRole('navigation').getByRole('button',{name:'Reports',exact:true}).click();
+  await owner.page.reload();await openTab(owner.page,'Reports');
   await owner.page.getByLabel('Department',{exact:true}).selectOption('Operations');await owner.page.getByLabel('Project',{exact:true}).selectOption('Fitout');await owner.page.getByLabel('Category',{exact:true}).selectOption(category);
   // Outstanding orders use the need date, and native invoices use their UTC entry date.
   const [from,through]=[o.needDate,invoice.at.slice(0,10)].sort();

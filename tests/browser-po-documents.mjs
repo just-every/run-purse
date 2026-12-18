@@ -1,3 +1,4 @@
+import {openTab} from './workspace-nav.mjs';
 import assert from 'node:assert/strict'
 import {join} from 'node:path'
 import {readFile,writeFile} from 'node:fs/promises'
@@ -10,10 +11,10 @@ export async function poDocumentsJourney(browser,root,origin,width,evidence){
   const tag=width+'-'+crypto.randomUUID().slice(0,6),category='PO document equipment '+tag;
   const business=(await current(owner.context,origin)).data.business[0];await api(owner.context,origin,'business',{...business,locations:[...new Set([...business.locations,'Denver','Boulder'])]});
   const supplier=(await current(buyer.context,origin)).data.supplier.find(s=>s.status==='preferred'&&!s.mergedInto);
-  await owner.page.reload();await owner.page.getByRole('navigation').getByRole('button',{name:'Suppliers',exact:true}).click();await owner.page.getByRole('row').filter({has:owner.page.getByText(supplier.name,{exact:true})}).getByRole('button',{name:'Open',exact:true}).click();
+  await owner.page.reload();await openTab(owner.page,'Suppliers');await owner.page.getByRole('row').filter({has:owner.page.getByText(supplier.name,{exact:true})}).getByRole('button',{name:'Open',exact:true}).click();
   await owner.page.getByLabel('Address',{exact:true}).fill('100 Supply Road, Denver CO 80202');await owner.page.getByLabel('Remit-to postal address',{exact:true}).fill('PO Box 42, Denver CO 80202');await owner.page.getByLabel('Supplier postal state (two letters)',{exact:true}).fill('CO');await owner.page.getByRole('button',{name:'Save supplier',exact:true}).click();await owner.page.getByText('Saved.',{exact:true}).waitFor();
   await owner.page.getByRole('button',{name:'Save supplier',exact:true}).locator('../..').screenshot({path:join(evidence,`PO-009-supplier-${width}.png`)});
-  await owner.page.getByRole('navigation').getByRole('button',{name:'Settings',exact:true}).click();
+  await openTab(owner.page,'Settings');
   const terms=await termsPdf('Original purchase conditions '+tag),certificate=await termsPdf('Configured Colorado certificate '+tag);
   for(const location of ['Denver','Boulder']){
    await owner.page.getByLabel('Profile location',{exact:true}).selectOption(location);await owner.page.getByLabel('Purchase category (* means all)',{exact:true}).fill(category);await owner.page.getByLabel('Legal entity name',{exact:true}).fill('Front Range '+location+' LLC');

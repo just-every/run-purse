@@ -1,3 +1,4 @@
+import {openTab} from './workspace-nav.mjs';
 import assert from 'node:assert/strict'
 import {join} from 'node:path'
 import {session,api,current} from './browser-journey.mjs'
@@ -7,7 +8,7 @@ export async function stockroomJourney(browser,root,origin,width,evidence,suppli
  try{
   const name='Floor cleaner cases '+width;
   const item=await api(buyer.context,origin,'catalogue',{description:name,supplier:supplier.id,currency:'AUD',unitMinor:4250,category:'Equipment',approved:true});
-  await buyer.page.reload();await buyer.page.getByRole('navigation').getByRole('button',{name:'Catalogue',exact:true}).click();
+  await buyer.page.reload();await openTab(buyer.page,'Catalogue');
   const stock=buyer.page.getByRole('heading',{name:'Stockroom consumables',exact:true}).locator('..');
   await stock.getByText('Add stockroom item',{exact:true}).click();
   for(const [label,value] of Object.entries({'Stockroom item name':name,'Reorder point':'5','Replenish to':'12','Need date':'2026-11-30','Supplier-supplied terms':'Net 30; cleaning supplies'}))await stock.getByLabel(label,{exact:true}).fill(value);

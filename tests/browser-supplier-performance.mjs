@@ -1,3 +1,4 @@
+import {openTab} from './workspace-nav.mjs';
 import assert from 'node:assert/strict'
 import {join} from 'node:path'
 import {session,api,current} from './browser-journey.mjs'
@@ -15,7 +16,7 @@ export async function supplierPerformanceJourney(browser,root,origin,width,evide
   }finally{await owner.context.close()}
   const order=await api(buyer.context,origin,'convert',{id:request.id,revision:1})
   await api(buyer.context,origin,'issue',{id:order.id,revision:1,reason:'Issued through existing supplier channel'})
-  await buyer.page.reload();await buyer.page.getByRole('navigation').getByRole('button',{name:'Suppliers',exact:true}).click();await buyer.page.getByRole('row').filter({hasText:supplier.name}).getByRole('button',{name:'Open',exact:true}).click()
+  await buyer.page.reload();await openTab(buyer.page,'Suppliers');await buyer.page.getByRole('row').filter({hasText:supplier.name}).getByRole('button',{name:'Open',exact:true}).click()
   const panel=buyer.page.getByRole('heading',{name:'Supplier performance',exact:true}).locator('..')
   await panel.getByLabel('Purchase order for communication',{exact:true}).selectOption(order.id)
   const promisedDate=new Date(Date.now()-86400000).toISOString().slice(0,10)
@@ -31,7 +32,7 @@ export async function supplierPerformanceJourney(browser,root,origin,width,evide
    await api(receiver.context,origin,'receipt',{order:order.id,line:order.lines[0].id,event:'return',quantity:'1',reason:'Faulty accepted kit returned'})
   }finally{await receiver.context.close()}
   const invoice=await api(buyer.context,origin,'invoice',{order:order.id,reference:'SR-82-'+width,source:'Supplier invoice PDF SR-82',allocations:[{line:order.lines[0].id,quantity:'2',amountMinor:8500}]})
-  await buyer.page.reload();await buyer.page.getByRole('navigation').getByRole('button',{name:'Suppliers',exact:true}).click();await buyer.page.getByRole('row').filter({hasText:supplier.name}).getByRole('button',{name:'Open',exact:true}).click()
+  await buyer.page.reload();await openTab(buyer.page,'Suppliers');await buyer.page.getByRole('row').filter({hasText:supplier.name}).getByRole('button',{name:'Open',exact:true}).click()
   await panel.getByLabel('Issue purchase order',{exact:true}).selectOption(order.id);await panel.getByLabel('Issue category',{exact:true}).selectOption('damaged');await panel.getByLabel('Issue description',{exact:true}).fill('Broken connector; supplier replacement requested '+width)
   const saved=buyer.page.waitForResponse(r=>r.url().endsWith('/api/purse/command/supplier-issue'));await panel.getByRole('button',{name:'Save supplier issue',exact:true}).click();assert.equal((await saved).status(),200)
   const issue=(await current(buyer.context,origin)).data.supplierScorecards.find(s=>s.supplier===supplier.id).issues.rows.find(i=>i.orderId===order.id)

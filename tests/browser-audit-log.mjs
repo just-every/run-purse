@@ -1,3 +1,4 @@
+import {openTab} from './workspace-nav.mjs';
 import assert from 'node:assert/strict'
 import {join} from 'node:path'
 import {readFile} from 'node:fs/promises'
@@ -14,7 +15,7 @@ export async function auditLogJourney(browser,root,origin,width,evidence){
   const r=await api(requester.context,origin,'request',draft);await api(requester.context,origin,'submit',{id:r.id,revision:1});await api(approver.context,origin,'decision',{id:r.id,revision:1,decision:'approved',reason:'Safety equipment allowance confirmed'});
   const o=await api(buyer.context,origin,'convert',{id:r.id,revision:1});await api(buyer.context,origin,'issue',{id:o.id,revision:1,reason:'Supplier terms confirmed'});
   await api(buyer.context,origin,'amend',{...draft,id:r.id,revision:1,lines:[{...draft.lines[0],id:r.lines[0].id,quantity:'12'}],reason:'Add two spare harnesses'});
-  await owner.page.reload();await owner.page.getByRole('navigation').getByRole('button',{name:'Audit',exact:true}).click();
+  await owner.page.reload();await openTab(owner.page,'Audit');
   await owner.page.getByLabel('Subject ID or PO number',{exact:true}).fill(o.number);await owner.page.getByLabel('Exact action',{exact:true}).fill('decision');await Promise.all([owner.page.waitForResponse(response=>response.url().includes('/api/purse/audit?')&&response.status()===200),owner.page.getByRole('button',{name:'Filter audit history',exact:true}).click()]);
   const row=owner.page.getByRole('row').filter({has:owner.page.getByText('Safety equipment allowance confirmed',{exact:true})}).filter({has:owner.page.getByText(r.id,{exact:true})});await row.waitFor();
   await row.getByRole('button',{name:'Recorded detail',exact:true}).click();const policyPanel=owner.page.getByRole('heading',{name:'Recorded detail · decision',exact:true}).locator('..');await policyPanel.getByText('Safety equipment authority '+tag,{exact:true}).waitFor();

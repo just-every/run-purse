@@ -61,6 +61,7 @@ export async function intakeAssistJourney({ h, context, width, evidence, request
     const draftForm = panel.getByRole('form', { name: 'Assisted purchase draft' });
     const sources = draftForm.getByRole('region', { name: 'Drafting sources' });
     const route = draftForm.getByRole('region', { name: 'Predicted approval route' });
+    await panel.locator('summary').filter({ hasText: 'Draft from a description' }).click();
     await entry.getByLabel('Describe what you need').fill(description);
     await entry.getByRole('button', { name: 'Draft my request' }).click();
     const followUp = entry.getByLabel('How many do you need?');
