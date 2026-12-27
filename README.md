@@ -47,6 +47,10 @@ Its first receipt shows the sample UPC `036000291452` and 10 of the 12 units
 received. Scan the UPC or type it under **Receive by barcode**, then confirm a
 quantity against the two units still open.
 
+For deliveries that arrive in stages, see [Purchase orders and receiving](docs/orders.md#receive-what-arrived).
+The worked example shows how to check an interrupted save and hand over the
+remaining quantities by line.
+
 The saved local port is used; a fresh `rer dev` chooses a free port from 8787. Explicit ports are decimal
 integers from 1 through 65535 and must be free; a busy requested port fails
 instead of silently moving. Only `127.0.0.1`, `localhost` and `::1` are allowed.

@@ -187,6 +187,67 @@ try {
                 assert.deepEqual((await state()).receipts, saved.receipts);
                 assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
                 await page.screenshot({ path: join(evidence, `MOBILE-002-barcode-receiving-${width}.png`), fullPage: true });
+
+                // The dock loses the reply after saving one of four brackets. An identical
+                // later delivery is new work, even on the same line, day and shift.
+                const submit = page.getByRole('button', { name: 'Record receiving event', exact: true });
+                const form = page.locator('form').filter({ has: submit });
+                const enterTray = async () => {
+                    await form.getByLabel('PO line').selectOption(brackets.id);
+                    await form.getByLabel('Event', { exact: true }).selectOption('receive');
+                    await form.getByLabel('Quantity', { exact: true }).fill('1');
+                    await form.getByLabel('Reason or service milestone').fill('Dock tray');
+                };
+                const endpoint = h.origin + '/api/purse/command/receipt';
+                const record = async () => {
+                    const reply = page.waitForResponse(r => r.url() === endpoint);
+                    await submit.click();
+                    const response = await reply;
+                    assert.equal(response.status(), 200);
+                    return response.json();
+                };
+                await enterTray();
+                assert.equal(await form.locator('option[value="return"]').count(), 0, 'No brackets have been accepted yet');
+                await page.route(endpoint, async route => {
+                    await route.fetch();
+                    await route.abort();
+                }, { times: 1 });
+                await submit.click();
+                await form.getByRole('alert').filter({ hasText: 'Retry the same entry unchanged' }).waitFor();
+                const interrupted = await state();
+                const first = interrupted.receipts.find(r => r.line === brackets.id);
+                assert.equal(first.q, 1000);
+                const retry = await record();
+                assert.equal(retry.id, first.id);
+                assert.equal(retry.replayed, true);
+                await h.command('receipt', {
+                    order: order.id, line: brackets.id, event: 'receive', quantity: '2', reason: first.reason,
+                    attempt: first.receiptAttempt, receiptVersion: interrupted.po.receiptVersion,
+                }, receiver, 409);
+                assert.deepEqual((await state()).receipts, interrupted.receipts);
+                const confirmation = page.getByRole('status').filter({ hasText: 'Already recorded' });
+                await confirmation.waitFor();
+                assert.ok((await confirmation.innerText()).includes(first.id.slice(0, 8)));
+                assert.equal(await form.getByLabel('Quantity', { exact: true }).inputValue(), '');
+                await enterTray();
+                const later = await record();
+                assert.notEqual(later.id, first.id);
+                await page.locator('#receipt-' + later.id).waitFor();
+                for (const row of [first, later]) {
+                    const entry = await page.locator('#receipt-' + row.id).innerText();
+                    assert.match(entry, /Shelf brackets/);
+                    assert.ok(entry.includes(row.id.slice(0, 8)), 'The handoff distinguishes otherwise identical trays');
+                }
+                // The buyer is still looking at the balance after only the first tray.
+                await h.command('close-order', {
+                    id: order.id, version: 0, line: brackets.id, receiptVersion: interrupted.po.receiptVersion,
+                    reason: 'Close the shortfall from the first count',
+                }, buyer, 409);
+                const delivered = await state();
+                assert.equal(delivered.receipts.filter(r => r.line === brackets.id).length, 2);
+                assert.equal(delivered.po.positions.find(p => p.line === brackets.id).outstanding, 2000);
+                assert.equal(delivered.po.positions.find(p => p.line === line.id).outstanding, 2000);
+                assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
             } finally {
                 await context.close();
             }

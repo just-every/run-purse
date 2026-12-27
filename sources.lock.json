@@ -112,7 +112,7 @@
       "executable": false
     },
     "API.md": {
-      "sha256": "ec8547954173a0e7fef6d95db0cce66a0d577381773701f87b8857f6e33267d4",
+      "sha256": "f7d7bd0e07983bac6e4358270958144255069a4504380f820ae19a8c5b7ee409",
       "executable": false
     },
     "base-copies.json": {
@@ -164,7 +164,7 @@
       "executable": false
     },
     "docs/introduction.md": {
-      "sha256": "f737d4b25b1f1e9fe4b5ead23af7146d673abd83c841c4473f8bbf23c1545605",
+      "sha256": "4b05123acb254a7fc7d1fe933a472085d40b3476a71ff0ff462fb7ceec8567d3",
       "executable": false
     },
     "docs/invoices.md": {
@@ -176,11 +176,11 @@
       "executable": false
     },
     "docs/orders.md": {
-      "sha256": "bd79df6b5ef4a064b028318979819f3d8826ecfedee42453f93b6a3bcf27e8e4",
+      "sha256": "c4839ae1f7d376eb1fcb016d6e2d1b172efab482ac207ffcb1b4be80b14f991c",
       "executable": false
     },
     "docs/overview.md": {
-      "sha256": "da133d6878f1286f05c81b52a95baab5c1b1f25c0b7aaec1fc4b51d6b6787ac2",
+      "sha256": "703f14c316826220ff6161ef8e3d73d9dc71aff3667409e39b5ac8525aeb8f9b",
       "executable": false
     },
     "docs/requests.md": {
@@ -772,7 +772,7 @@
       "executable": false
     },
     "README.md": {
-      "sha256": "c4b17e926434ab9ef99a1b3117620ce79483b0a09987f32d0983c6b4007334e9",
+      "sha256": "3a6621d82504ff08ae1e7b66906a733817e3d26bcf5094fb610b5d1c16c182a7",
       "executable": false
     },
     "release-history/0.1.0.json": {
@@ -4468,7 +4468,7 @@
       "executable": false
     },
     "src/purse/api.ts": {
-      "sha256": "5d5ac89238aefc1afde16cca3cc866deb98e796f4bca4b8adb522b7c34ef5220",
+      "sha256": "2ec30cc58c247eef449b3b0a1c65bb3c6cd824283e5e4af7c94d83f20c58001d",
       "executable": false
     },
     "src/purse/approval-absence.ts": {
@@ -4912,7 +4912,7 @@
       "executable": false
     },
     "src/purse/order-closure.ts": {
-      "sha256": "a61c34f94f7ec2cd628b68701d2dd151f5031dbb36457e908f80b6f5dacd69a2",
+      "sha256": "0e5ed93c04c545fcf842b48cba4981d7f2f95136cf9edc3402f9b1d72f271d50",
       "executable": false
     },
     "src/purse/order-invoice-consent.ts": {
@@ -5160,7 +5160,7 @@
       "executable": false
     },
     "src/purse/receiving.ts": {
-      "sha256": "fb59c478d730f118c03a95ae19442bc8461510b6afcedcd5e7a11ab9bfdac8a8",
+      "sha256": "087d32c47384af7a948ac1971b40b1f775f6c149f82b794d22aa5fa5d8a95c1f",
       "executable": false
     },
     "src/purse/recurring-discovery-schedule.ts": {
@@ -5960,7 +5960,7 @@
       "executable": false
     },
     "src/ui/invoice-exceptions.tsx": {
-      "sha256": "442c7f844fe654abce0bf92e0b91077f7106d1733e901a9e19fced4cf575de6f",
+      "sha256": "5bb32adc3de6a3bf31a0e40db0a4354bb86be295d6816355f49886dd220af17b",
       "executable": false
     },
     "src/ui/invoice-form.tsx": {
@@ -6004,7 +6004,7 @@
       "executable": false
     },
     "src/ui/order-closure.tsx": {
-      "sha256": "b2c810cce3211e76976fbe5d9d7d5ab35b6a4b85101ce0dd6f5ea90e984a3bf7",
+      "sha256": "c30b928be6d962047884ff8f2ab4cfd779c3626550c2d8ab1c7c236a256dc10f",
       "executable": false
     },
     "src/ui/order-supplier-send.tsx": {
@@ -6016,11 +6016,11 @@
       "executable": false
     },
     "src/ui/orders.tsx": {
-      "sha256": "4f8c2801c81593dd8c24422d9ee7cf435cff19a652c903ca95f8b22cc864cfff",
+      "sha256": "5a8e70d8d561508fc0a161fc15641756a8ff36926de4c54576e09742c793c932",
       "executable": false
     },
     "src/ui/overview.tsx": {
-      "sha256": "2c712fcd00ac17082571de96d7cc05bbebbd7cfb29bebe2d0c3ea2ce450ca646",
+      "sha256": "5b46dd27a641679ead61610b9f00a252dd8e496640d126a8d97019cecc1366c9",
       "executable": false
     },
     "src/ui/pantry.tsx": {
@@ -6068,7 +6068,11 @@
       "executable": false
     },
     "src/ui/receipt-routing.tsx": {
-      "sha256": "1c4c19fbf90c3f8473977f21afbd6535639d82d60d5180b0836157a64fce1b64",
+      "sha256": "b41e76045702564f68a5a97174925c75b0d743c1050df76cbd57eabd049e4917",
+      "executable": false
+    },
+    "src/ui/receiving.tsx": {
+      "sha256": "debc4246907e0b8d1e2a5dff1bdc94ab5e02d685fc37890800431fc2aec4ae2c",
       "executable": false
     },
     "src/ui/recurring-notices.tsx": {
@@ -6468,7 +6472,7 @@
       "executable": false
     },
     "tests/browser-barcode-receiving.mjs": {
-      "sha256": "008c444b55c4fd8b56202547a40c6272672fa61c2bd2efc33f09e51a454eb2cb",
+      "sha256": "4281eab3ac330fcc4292a4b03787641e102687bd044326a17c97681830ff82fa",
       "executable": false
     },
     "tests/browser-blanket-kinds.mjs": {

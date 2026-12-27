@@ -4,8 +4,10 @@ The **Overview** tab sits beside Requests, everyone's home. Under the business n
 
 - **Outstanding commitments**, one card per currency: what's approved and ordered but not yet received or cancelled.
 - **Awaiting approval**: how many requests are pending.
-- **Overdue receiving**: issued orders past their need date with something still outstanding.
+- **Overdue receiving** lists outstanding lines on issued orders once their need date has passed in the business time zone. Select a PO number to open its lines and receipt history.
 - **Supplier renewals**, soonest first.
+
+For a shift handover, check each item separately. A rejected delivery stays due. Returning accepted goods can put a line back on the list. Fully received, cancelled or closed balances drop off. Lines due today or later still appear in **Orders**. See [Purchase orders and receiving](/docs/orders) for a worked example and how to check a save after an interruption.
 
 Before the business is set up, Requests and the Overview show **Set up business**, which opens Settings for the owner.
 

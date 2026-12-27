@@ -5,7 +5,7 @@ Purse keeps the record of what your business buys: what someone asked for, what 
 1. **Request.** Someone with the requester capability drafts a purchase request: the supplier, the lines with their quantities and prices, freight, supplied tax and the supplier's terms. Supplied quotes and evidence files sit beside it.
 2. **Approval.** The request is submitted for approval. The approval policy that matches its category, project and amount names the approver, who approves, returns or rejects it with a reason.
 3. **Purchase order.** A buyer generates a numbered purchase order (PO-000001 and so on) from the approved lines, downloads the printable document and records when it was issued.
-4. **Receiving.** A receiver records what arrived, line by line: received, rejected, returned or cancelled, each with a reason. Every line shows what's ordered, accepted, cancelled and still outstanding.
+4. **Receiving.** A receiver records goods accepted, refused on arrival or returned later. [Purchase orders and receiving](/docs/orders) shows how to check each delivery, cancellation and remaining quantity before handing the order to the next shift.
 5. **Invoice.** A buyer records the supplier's invoice against the order lines. Purse shows any price difference, quantity mismatch or receipt shortfall, and the accounting CSV is ready to download.
 
 ## What you approve is what gets ordered

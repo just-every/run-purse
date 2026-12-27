@@ -11,14 +11,36 @@ export function Overview({ data, onSetUp }: {
     onSetUp: () => void;
 }) {
     if (!data.business.length) return <EmptyWorkspace owner onSetUp={onSetUp}/>;
-    const today = new Date().toISOString().slice(0, 10);
-    const overdue = data.order.filter((o: D) => o.status === 'issued' && o.needDate < today && o.positions.some((p: D) => p.outstanding > 0));
+    // Use the same business day and balances as the order at the receiving desk.
+    const overdue = data.order.flatMap((order: D) => {
+        if (order.status !== 'issued' || order.amendedBy) return [];
+        const lines = order.lines.flatMap((line: D, index: number) => {
+            const balance = order.positions.find((p: D) => p.line === line.id);
+            const due = line.needDate || order.needDate;
+            return balance.outstanding > 0 && due < order.receivingDate ? [{ line, index, due, balance }] : [];
+        });
+        if (!lines.length) return [];
+        const commonDue = lines.every((l: D) => l.due === lines[0].due) ? lines[0].due : null;
+        return [{ order, lines, commonDue }];
+    });
     const renewals = data.supplier.filter((s: D) => s.renewal).sort((a: D, b: D) => a.renewal.localeCompare(b.renewal));
     return <>
         <h1 className="page-title">{data.business[0].name}</h1>
         <section className="figures">{Object.entries(data.totals).map(([c, n]) => <article key={c} className="figure-card"><small>Outstanding commitments</small><h2>{money(n as number, c)}</h2></article>)}<article className="figure-card"><small>Awaiting approval</small><h2>{data.request.filter((r: D) => r.status === 'pending').length}</h2></article></section>
         <h2>Overdue receiving</h2>
-        {overdue.length ? <Table stack heads={['PO', 'Due']}>{overdue.map((o: D) => <tr key={o.id}><td className="record-id">{o.number}</td><td className="figure-cell">{calendarDay(o.needDate)}</td></tr>)}</Table> : <p className="quiet">None</p>}
+        {overdue.length ? <Table stack heads={['PO', 'Outstanding by line']}>
+            {overdue.map(({ order, lines, commonDue }: D) => <tr key={order.id}>
+                <td>
+                    <a className="record-id" href={'/app?receipt=' + encodeURIComponent(order.id)}>{order.number}</a>
+                    {commonDue && <div>Due {calendarDay(commonDue)}</div>}
+                    {order.replenishmentStatus === 'held' && <div className="quiet">Replenishment held for review</div>}
+                </td>
+                <td>{lines.map(({ line, index, balance, due }: D) => <div key={line.id}>
+                    Line {index + 1} · {line.description} · <strong>{line.service ? 'Service outstanding' : [balance.outstanding / 1000, line.unit].filter(Boolean).join(' ')}</strong>
+                    {!commonDue && <> · Due {calendarDay(due)}</>}
+                </div>)}</td>
+            </tr>)}
+        </Table> : <p className="quiet">None</p>}
         <h2>Supplier renewals</h2>
         {renewals.length ? <Table heads={['Supplier', 'Renewal', 'Contract reference']}>{renewals.map((s: D) => <tr key={s.id}><td>{s.name}</td><td className="figure-cell">{calendarDay(s.renewal)}</td><td>{s.contractRef}</td></tr>)}</Table> : <p className="quiet">None</p>}
         <p className="closing-note">Follow a need from request to approval, order, receipt and invoice evidence. Each decision stays attached to the exact revision.</p>

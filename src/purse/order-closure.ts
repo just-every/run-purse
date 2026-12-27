@@ -2,6 +2,7 @@ import { canonicalSupplier } from './supplier-identity';
 import { all, audit, can, get, put, quantity, requireThat, text, uid, type Actor, type Data, type State } from './types';
 import { requireAllocationApproval } from './combined-orders';
 import { commitment, allocatedCommitment, linePosition, requestRemainingValue } from './orders';
+import { receiptVersion } from './receipt-routing';
 import { ledger } from './requests';
 import { currentDecision } from './approval';
 import { supplier } from './admin';
@@ -14,6 +15,10 @@ export function orderClosure(s: State, a: Actor, op: string, b: Data): Data | un
     requireThat(!o.poDetails?.deposit, 'Deposit PO closure needs a reviewed supplier credit or refund disposition', 409);
     requireThat(o.issuedAt && !o.imported && ['issued', 'closed'].includes(o.status), 'An issued current PO is required', 409);
     requireThat(b.version === (o.closureVersion ?? 0), 'PO closure changed; reload', 409);
+    // A physical return can increase the amount "close the rest" would cover
+    // without changing closureVersion.
+    if (b.receiptVersion !== undefined)
+        requireThat(b.receiptVersion === receiptVersion(s, o), 'Receiving changed. Reload the order and review the outstanding quantities before changing a balance.', 409);
     const reason = text(b.reason, op === 'close-order' ? 'Closure reason' : 'Reopen reason');
     if (op === 'close-order') {
         requireThat(o.status === 'issued', 'PO is already closed', 409);

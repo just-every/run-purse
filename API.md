@@ -51,6 +51,19 @@ quantity formatting do not change identity. A changed PO, source, quantity or
 amount under that identity returns 409 with a correction-review message. Two
 different suppliers may use the same reference.
 
+For goods, `receipt` takes `order`, `line`, `event` (`receive`, `reject`, `return` or
+`cancel`), decimal-string `quantity`, `reason` and optional `effectiveDate`. The web
+form submits a fresh `attempt` identifier for each new entry. Supply the current
+`receiptVersion` with any `attempt` (a unique string of up to 100 characters).
+If the reply is lost, the same operator can repeat the same submission
+on the current order. Purse returns the original receipt ID and `replayed: true`
+without another event. Reusing the identifier for different evidence or using
+a stale position for a new entry returns 409. Read the order again before
+recording a separate delivery, even if every quantity matches. Legacy callers
+without `attempt` retain the original behavior and must check history before
+resubmitting. Rejections leave the outstanding balance unchanged. Returns
+reduce accepted quantity and reopen the corresponding balance.
+
 `receipt` always records a valid physical return. If its positive reservation
 would exceed current policy or budget, it returns 200 with
 `replenishmentStatus: "held"`, `replenishmentMinor` and a review reason, and leaves
@@ -74,6 +87,12 @@ A buyer configures `stockroom-item` with `{name,catalogue,location,costCentre,pr
 Pier remains the warehouse inventory system. A Pier operator can send a replenishment need through the same authenticated `POST /api/purse/command/request` door: supply a title, preferred supplier ID, currency, needDate, configured location and costCentre, supplier terms, and `lines:[{catalogue,quantity,project}]`. This creates a draft under the current requester's identity, for human review and submission. It uses a current native session and same-origin request; scoped connector keys remain API-001's unfinished work.
 
 ## Manual PO closure (PO-010)
+
+The web forms include the order's current `receiptVersion` on `close-order`
+and `reopen-order`. Send this field along with `version` to check the receiving
+position that the buyer reviewed. A delivery, return or other position change
+since that review returns 409 without changing the balance. Earlier callers
+can still supply just the closure version.
 
 `close-order` takes `{id,version,reason,line?,quantity?}`. The `version` is the order's `closureVersion` (zero before any closure). Omit line and quantity to close every outstanding balance, select a line to close it, or include its quantity to close part of that line. A buyer and a reason are required. Closure retains supplier issuance, records local closed quantities separately from cancellations, releases the remaining commitment and removes closed quantities from receiving and overdue eligibility; it sends no supplier message. New invoice evidence exceeding a closed balance is saved with `status:"exception"` and a visible closed-balance reason. MATCH-002's broader assignment/resolution workflow remains unfinished.
 

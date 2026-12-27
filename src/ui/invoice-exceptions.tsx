@@ -89,7 +89,13 @@ export function ReceiptCorrections({ order, receipts, mutate }: { order: D; rece
     const beforeQ = original.q + receipts.filter(r => r.correctionOf === original.id).reduce((n, r) => n + r.correctionDelta, 0);
     return <section aria-label="Receipt corrections"><Details label="Correct a recorded receipt">
         <p>Keep the original and append the receiver’s reason. Corrected quantities update matching context and do not approve invoices.</p>
-        <label className="field">Original receipt<select aria-label="Original receipt" value={original.id} onChange={e => setSelected(e.currentTarget.value)}>{originals.map(r => <option key={r.id} value={r.id}>{order.lines.find((l: D) => l.id === r.line)?.description} · {r.quantity} · {when(r.at)}</option>)}</select></label>
+        <label className="field">Original receipt
+            <select aria-label="Original receipt" value={original.id} onChange={e => setSelected(e.currentTarget.value)}>
+                {originals.map(r => <option key={r.id} value={r.id}>
+                    #{r.id.slice(0, 8)} · {order.lines.find((l: D) => l.id === r.line)?.description} · {r.quantity} · {calendarDay(r.effectiveDate ?? r.recordedDate ?? r.at?.slice(0, 10))} · {r.reason}
+                </option>)}
+            </select>
+        </label>
         <p>Currently recorded for this receipt: {beforeQ / 1000}</p>
         <Form key={order.receiptVersion + original.id} label="Record receipt correction" initial={{ receipt: original.id, expectedQ: beforeQ, receiptVersion: order.receiptVersion, attempt: crypto.randomUUID() }} onSubmit={b => mutate('receipt-correction', b)}>
             <Field label="Corrected receipt quantity" name="quantity" defaultValue={String(beforeQ / 1000)}/>
