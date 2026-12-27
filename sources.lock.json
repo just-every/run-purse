@@ -6072,7 +6072,7 @@
       "executable": false
     },
     "src/ui/receiving.tsx": {
-      "sha256": "debc4246907e0b8d1e2a5dff1bdc94ab5e02d685fc37890800431fc2aec4ae2c",
+      "sha256": "fa73a2992313401064ae612177c2bb38ec20eacd0109b7bb8c0c6363a05db0d3",
       "executable": false
     },
     "src/ui/recurring-notices.tsx": {

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import { receiptBarcodeKey } from '../purse/receipt-barcode';
 import { ReceiptCorrections } from './invoice-exceptions';
 import { ReceiptAssignment } from './receipt-routing';
@@ -131,33 +131,67 @@ function availableEvents(order: D, line: D) {
     return events;
 }
 
+type ReceivingDraft = { event: string; quantity: string; effectiveDate: string; reason: string };
+
 function ReceivingForm({ order, lines, record }: { order: D; lines: D[]; record: RecordReceipt }) {
     const [lineId, setLineId] = useState('');
+    const [drafts, setDrafts] = useState(() => new Map<string, ReceivingDraft>());
     const line = lines.find(l => l.id === lineId);
     const balance = line && position(order, line);
     const events = line ? availableEvents(order, line) : [];
+    const lineName = (l: D) => `Line ${order.lines.indexOf(l) + 1} · ${l.description}`;
+    const draft = drafts.get(lineId) ?? { event: '', quantity: '', effectiveDate: order.receivingDate, reason: '' };
+    const otherLines = lines.filter(l => l !== line && drafts.has(l.id)).map(l => order.lines.indexOf(l) + 1);
+
+    function edit(target: EventTarget) {
+        if (!(target instanceof HTMLInputElement || target instanceof HTMLSelectElement)) return;
+        const next = { ...draft, [target.name]: target.value };
+        const updated = new Map(drafts);
+        if (next.event || next.quantity || next.reason || next.effectiveDate !== order.receivingDate) updated.set(lineId, next);
+        else updated.delete(lineId);
+        setDrafts(updated);
+    }
+
     return <>
         <h4 id="receiving-form">Record receiving event</h4>
         <Form label="Record receiving event" onSubmit={record}>
-            <label className="field">PO line
-                <select aria-label="PO line" name="line" value={lineId} onChange={e => setLineId(e.currentTarget.value)} required>
+            <label className="field field-wide">PO line
+                <select aria-label="PO line" aria-describedby="receiving-drafts" name="line" value={lineId} onChange={e => setLineId(e.currentTarget.value)} required>
                     <option value="">Choose…</option>
                     {lines.map(l => <option key={l.id} value={l.id} disabled={!availableEvents(order, l).length}>
-                        Line {order.lines.indexOf(l) + 1} · {l.description} · {position(order, l).outstanding / 1000} outstanding
+                        {drafts.has(l.id) && 'Draft · '}{lineName(l)} · {position(order, l).outstanding / 1000} outstanding
                     </option>)}
                 </select>
             </label>
-            <Field key={lineId} label="Event" name="event" options={events.map(value => ({ value, label: eventLabels[value] }))}/>
-            <Field label="Quantity" name="quantity"/>
-            {balance && <p aria-live="polite">
-                {balance.outstanding / 1000} outstanding · {balance.accepted / 1000} accepted.
-                {balance.outstanding > 0 ? ' Reject goods refused on arrival. They stay outstanding.' : ' Nothing left to receive or reject.'}
-                {balance.accepted > 0 ? ' Return only goods you accepted earlier.' : ' Nothing accepted to return.'}
-                {events.includes('cancel') && ' Cancel only supply no longer needed. Check for an approved reduction first.'}
-            </p>}
-            <Field label="Effective received date" name="effectiveDate" type="date" defaultValue={order.receivingDate} required={false}/>
-            <Field label="Reason or service milestone" name="reason"/>
+            <p className="quiet" id="receiving-drafts">Switch lines to start or resume a draft. Reloading or leaving this order clears all drafts.</p>
+            <fieldset className="record-form" disabled={!line} onChange={e => edit(e.target)}>
+                <legend>{line ? lineName(line) : 'Choose a PO line to begin'}</legend>
+                {balance && <p aria-live="polite">
+                    {balance.outstanding / 1000} outstanding · {balance.accepted / 1000} accepted.
+                    {balance.outstanding > 0 ? ' Reject goods refused on arrival. They stay outstanding.' : ' Nothing left to receive or reject.'}
+                    {balance.accepted > 0 ? ' Return only goods you accepted earlier.' : ' Nothing accepted to return.'}
+                    {events.includes('cancel') && ' Cancel only supply no longer needed. Check for an approved reduction first.'}
+                </p>}
+                <Fragment key={lineId}>
+                    <Field label="Event" name="event" options={events.map(value => ({ value, label: eventLabels[value] }))} defaultValue={draft.event}/>
+                    <Field label="Quantity" name="quantity" defaultValue={draft.quantity}/>
+                    <Field label="Effective received date" name="effectiveDate" type="date" defaultValue={draft.effectiveDate} required={false}/>
+                    <div className="wide"><Field label="Reason or service milestone" name="reason" defaultValue={draft.reason}/></div>
+                </Fragment>
+            </fieldset>
             <p>Identify each delivery in the reason. If the reply is lost, retry the same entry unchanged or <a href={receiptLink(order.id)}>reload and check Receipt history</a>.</p>
+            {line && drafts.has(lineId) && <div className="wide">
+                <strong>Unsaved draft · {lineName(line)}</strong>
+                <div>
+                    {eventLabels[draft.event] || 'No event selected'} · {draft.quantity ? `Quantity ${draft.quantity}` : 'No quantity entered'} ·{' '}
+                    {draft.effectiveDate ? `Effective ${calendarDay(draft.effectiveDate)}` : 'No date entered'}
+                </div>
+                <div>{draft.reason ? `Reason · ${draft.reason}` : 'No reason entered'}</div>
+            </div>}
+            {otherLines.length > 0 && <p className="quiet">
+                {line ? 'Only this line is included. Recording it clears ' : 'Select a line to resume '}
+                {otherLines.length === 1 ? 'the draft on line' : 'the drafts on lines'} {otherLines.join(', ')}.
+            </p>}
         </Form>
     </>;
 }
