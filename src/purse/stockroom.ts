@@ -35,14 +35,18 @@ export function stockroom(s: State, a: Actor, op: string, b: Data): Data | undef
         const location = text(b.location, 'Location'), costCentre = text(b.costCentre, 'Cost centre'), project = text(b.project, 'Project');
         requireThat(business.locations.includes(location) && business.costCentres.includes(costCentre) && business.projects.includes(project), 'Use configured location, cost centre and project');
         requireThat(!all(s, 'stockroom').some(x => x.id !== old?.id && x.catalogue === item.id && x.location === location), 'This catalogue item already has a stockroom at this location', 409);
-        requireThat(!old || !outstanding(s, old.request) || (old.catalogue === item.id && old.location === location), 'Resolve the outstanding replenishment before changing its item or location', 409);
+        const sameStock = old && old.catalogue === item.id && old.location === location;
+        requireThat(!old || !outstanding(s, old.request) || sameStock, 'Resolve the outstanding replenishment before changing its item or location', 409);
         const reorderPointQ = quantity(b.reorderPoint), replenishToQ = quantity(b.replenishTo ?? b.reorderPoint);
         requireThat(replenishToQ >= reorderPointQ, 'Replenish-to quantity must meet the reorder point');
         const id = old?.id ?? uid();
+        // A count describes one item in one place. Another item or location starts uncounted; the audit keeps the old count.
+        const counted: Data = sameStock ? old : {};
         put(s, 'stockroom', id, { ...old, name: text(b.name ?? item.description, 'Stockroom item name'), catalogue: item.id,
             location, costCentre, project, reorderPoint: qty(reorderPointQ), reorderPointQ,
             replenishTo: qty(replenishToQ), replenishToQ, needDate: date(b.needDate), terms: text(b.terms, 'Supplier-supplied terms'),
-            count: old?.count ?? null, countQ: old?.countQ ?? null, request: old?.request ?? null });
+            count: counted.count ?? null, countQ: counted.countQ ?? null, countedAt: counted.countedAt, countedBy: counted.countedBy,
+            request: old?.request ?? null });
         audit(s, a, op, id);
         return get(s, 'stockroom', id);
     }

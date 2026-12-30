@@ -112,7 +112,7 @@
       "executable": false
     },
     "API.md": {
-      "sha256": "ec8547954173a0e7fef6d95db0cce66a0d577381773701f87b8857f6e33267d4",
+      "sha256": "5a0fe35b21778d192b87132bb189798e5ffe0bedb8cf933d08a5a10387ab7bf0",
       "executable": false
     },
     "base-copies.json": {
@@ -5380,7 +5380,7 @@
       "executable": false
     },
     "src/purse/stockroom.ts": {
-      "sha256": "b4122063e267a56bbfb1e8e32748da2f53c3ee70ff3a239be7b30aa76f6b4f69",
+      "sha256": "f663e6f8cdbcd7595cf4ce1fccbf6f0bd38c6278d72a5b5703fb6c95467e063c",
       "executable": false
     },
     "src/purse/store.ts": {
