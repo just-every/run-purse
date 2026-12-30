@@ -25,7 +25,33 @@ export async function stockroomJourney(browser,root,origin,width,evidence,suppli
   await owner.page.getByRole('button',{name:'Submit for approval',exact:true}).click();await owner.page.getByRole('article').filter({hasText:request.title}).locator('[data-status=pending]').waitFor();
   await owner.page.screenshot({path:join(evidence,`STOCK-001-submitted-${width}.png`),fullPage:true});
   assert.equal((await current(owner.context,origin)).data.request.find(r=>r.id===request.id).status,'pending');
+  await reusedShelf(buyer,owner,origin,width,evidence,supplier);
   for(const page of [buyer.page,owner.page])assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false,`STOCK-001 fits ${width}px`);
   return {clause:'STOCK-001',width,request:request.id};
  }finally{await buyer.context.close();await owner.context.close()}
+}
+
+// A count belongs to the item that was counted: a new label keeps it, another item on the shelf does not.
+async function reusedShelf(buyer,owner,origin,width,evidence,supplier){
+ const approved=description=>api(buyer.context,origin,'catalogue',{description,supplier:supplier.id,currency:'AUD',unitMinor:1250,category:'Equipment',approved:true});
+ const wipes=await approved('Surface wipes '+width),gloves=await approved('Nitrile gloves '+width);
+ const shelf=await api(buyer.context,origin,'stockroom-item',{name:'Supply shelf '+width,catalogue:wipes.id,location:'Brisbane',costCentre:'Operations',project:'Fitout',reorderPoint:'5',replenishTo:'12',needDate:'2026-11-30',terms:'Net 30; cleaning supplies'});
+ await api(buyer.context,origin,'stockroom-count',{id:shelf.id,count:'5'});
+ const saved=async()=>{const {data}=await current(owner.context,origin);return {stock:data.stockroom.find(s=>s.id===shelf.id),counts:data.audit.filter(a=>a.action==='stockroom-count'&&a.record===shelf.id),requests:data.request.length}};
+ const before=await saved(),panel=buyer.page.getByRole('heading',{name:'Stockroom consumables',exact:true}).locator('..');
+ assert.equal(before.stock.count,'5');assert.ok(before.stock.countedAt&&before.stock.countedBy);assert.equal(before.stock.request,null);assert.equal(before.counts.length,1);
+ const open=async name=>{await buyer.page.reload();await openTab(buyer.page,'Catalogue');await panel.getByRole('row').filter({hasText:name}).getByRole('button',{name:'Record count / edit'}).click()};
+ const save=async()=>{const response=buyer.page.waitForResponse(r=>r.url()===origin+'/api/purse/command/stockroom-item'&&r.request().method()==='POST');await panel.getByRole('button',{name:'Save stockroom item',exact:true}).click();assert.equal((await response).status(),200);return saved()};
+ await open(shelf.name);await panel.getByText('Edit stockroom item',{exact:true}).click();
+ const name='Hygiene shelf '+width;await panel.getByLabel('Stockroom item name',{exact:true}).fill(name);
+ assert.deepEqual(await save(),{...before,stock:{...before.stock,name}});
+ await open(name);await panel.getByText('Edit stockroom item',{exact:true}).click();
+ await panel.getByLabel('Preferred catalogue item',{exact:true}).selectOption(gloves.id);
+ const {countedAt,countedBy,...uncounted}=before.stock;
+ assert.deepEqual(await save(),{...before,stock:{...uncounted,name,catalogue:gloves.id,count:null,countQ:null}});
+ await open(name);
+ assert.equal(await panel.getByLabel('Count on hand',{exact:true}).inputValue(),'');
+ const row=panel.getByRole('row').filter({hasText:name});
+ assert.equal(await row.locator('td').nth(1).textContent(),'Not counted');
+ await buyer.page.screenshot({path:join(evidence,`STOCK-001-reused-shelf-${width}.png`),fullPage:true});
 }

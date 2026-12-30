@@ -6720,7 +6720,7 @@
       "executable": false
     },
     "tests/browser-stockroom.mjs": {
-      "sha256": "edf04b4ddbc690ef222b20a5614491b30bd5a7afbf1316413725e6aa990e115d",
+      "sha256": "7802bf75897f409a86e3a4d1bff13c5cff7408708b1ba97aa8a174efdabd46df",
       "executable": false
     },
     "tests/browser-supplier-credits.mjs": {
