@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.8 — 2026-12-31
+
+Changing the catalogue item or location of a stockroom shelf clears the previous count, the time and the name of the person who counted it. The shelf shows “Not counted” until you count again. Renaming the shelf alone keeps all three.
+
+A closed replenishment request can still name the previous goods. Before relying on a reused shelf, check the catalogue item and location, then recount. This update cannot correct counts carried over by earlier swaps.
+
+There are no migrations.
+
 ## 0.2.7 — 2026-12-18
 
 - Workspace navigation is grouped. On wide screens it is a side rail with icons: Requests, Orders and Overview first, then Sourcing (Suppliers, Catalogue, Agreements, Preparation), Insights (Search, Reports, Value) and Administration (Authority, Settings, Imports, Audit), each shown only to people who may open it, with the signed-in address at the foot. On narrower screens Requests, Orders and Overview stay in the bar and More opens the other groups; choosing a destination or Escape closes it.
